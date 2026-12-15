@@ -1,0 +1,41 @@
+{
+  "schema": "genesis.structure/v1",
+  "run": {
+    "schema": "genesis.run/v1",
+    "document_id": "book",
+    "revision": 1,
+    "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+    "extraction_sha256": "f2cce829f794a6d91e0ab580894aaf76aac6e1a83fe51b7b71a6e507605ba688",
+    "stage": "structure",
+    "provider": "agent",
+    "model": "default",
+    "effort": "",
+    "language": "pl",
+    "skill_sha256": "dddee4eb9bb5947444d7bdf157cfe61c5e262a9e53cbf948d9df484c38522c5b",
+    "response_schema_sha256": "1d4e46603e4c39169e6ad1ea583e3c7df96092096207826b578c576dbb69d76b",
+    "batches": [
+      "340f12302b7ea5efacf7b82275d9b0cca238d8eb23979605f3f1d0928687de51"
+    ]
+  },
+  "document_type": "opowiadanie",
+  "blocks": [
+    {
+      "id": 1,
+      "fragment": 1,
+      "start_byte": 0,
+      "end_byte": 30
+    }
+  ],
+  "sections": [
+    {
+      "first": 1,
+      "last": 1,
+      "title": "Na łące",
+      "kind": "scena",
+      "summary": "Spotkanie Alicji z Kotem.",
+      "topics": [
+        "łąka"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+// Package genesis provides the same local operations used by the Genesis CLI.
+// GUI callers pass an explicit workspace path and need not change process cwd.
+package genesis
+
+import (
+	"fmt"
+
+	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/workspace"
+)
+
+type Registration = workspace.Registration
+type RegisteredWorkspace = workspace.RegisteredWorkspace
+type AddResult = workspace.AddResult
+type MediaResult = workspace.MediaResult
+type DocumentSummary = workspace.DocumentSummary
+type HistoryEntry = workspace.HistoryEntry
+type Difference = workspace.Difference
+
+func History(root, id string) ([]HistoryEntry, error) { return workspace.History(root, id) }
+func Show(root, id string, revision int, sha, part string) ([]byte, error) {
+	return workspace.Show(root, id, revision, sha, part)
+}
+func Diff(root, id string, from, to int) (Difference, error) {
+	return workspace.Diff(root, id, from, to)
+}
+
+func Init(directory, name string) (Registration, error) {
+	root, err := workspace.Init(directory)
+	if err != nil {
+		return Registration{}, err
+	}
+	entry, err := Register(root, name)
+	if err != nil {
+		return entry, fmt.Errorf("could not register initialized workspace at %s: %w", root, err)
+	}
+	return entry, nil
+}
+func Resolve(name string) (string, error) { return workspace.Resolve(name) }
+func Register(directory, name string) (Registration, error) {
+	return workspace.Register(directory, name)
+}
+func Unregister(name string) error                           { return workspace.Unregister(name) }
+func ListRegistered(all bool) ([]RegisteredWorkspace, error) { return workspace.ListRegistered(all) }
+func Add(root, path, id string, tags []string) (AddResult, error) {
+	if err := workspace.Check(root); err != nil {
+		return AddResult{}, err
+	}
+	return workspace.AddWithProjections(root, path, id, tags, analysis.ArchiveViews)
+}
+func List(root string, tags []string) ([]DocumentSummary, error) {
+	if err := workspace.Check(root); err != nil {
+		return nil, err
+	}
+	return workspace.List(root, tags)
+}
+
+func ProjectMedia(root, id string) (MediaResult, error) {
+	return workspace.ProjectMedia(root, id)
+}

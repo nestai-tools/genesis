@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:artifact",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.artifact/v1"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "label": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "description": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "type",
+    "label",
+    "aliases",
+    "description"
+  ],
+  "additionalProperties": false
+}

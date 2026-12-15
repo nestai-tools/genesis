@@ -1,0 +1,254 @@
+package cli
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/nestai-tools/genesis"
+	"github.com/nestai-tools/genesis/ai"
+	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/skills"
+)
+
+const analyzeUsage = `Usage: genesis analyze <id> [--workspace <name>] [--stage structure|knowledge|media]
+  [--provider codex|claude] [--model <model>] [--effort low|medium|high|xhigh]
+  [--language <language>] [--json]
+  --prepare                       Return the next task as JSON for this agent.
+  --submit <file> --ticket <hash> Validate one agent response and return JSON.
+  --parallel                      Prepare independent analysis parts or submit
+                                  their reviewed JSON array in source order.
+  --validate-only                 Check saved structure or a parallel submission
+                                  without publishing or calling a provider.
+Default: structure, using workspace AI settings. Provider mode sends document batches to the selected provider.`
+const projectUsage = `Usage: genesis project markdown <id> [--workspace <name>] [--json]
+       genesis project media <id> [--workspace <name>] [--json]
+       genesis project knowledge [--plan] [--rebuild] [--workspace <name>] [--json]
+Rebuild Markdown, extract images or project knowledge locally without AI.`
+const aiUsage = `Usage:
+  genesis ai status [--provider codex|claude] [--json]
+  genesis ai test --provider codex|claude [--model <model>] [--effort <level>] [--json]`
+
+func fail(stderr io.Writer, command string, err error) int {
+	fmt.Fprintf(stderr, "genesis %s: %v\n", command, err)
+	return 1
+}
+
+func runSkills(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("genesis skills", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	asJSON := flags.Bool("json", false, "Write JSON output.")
+	if err := flags.Parse(args); err != nil {
+		return flagExitCode(err)
+	}
+	if flags.NArg() != 0 {
+		flags.Usage()
+		return 2
+	}
+	if *asJSON {
+		return writeResultJSON(stdout, stderr, "skills", skills.Actions())
+	}
+	listed := make(map[string]bool)
+	for _, a := range skills.Actions() {
+		fmt.Fprintf(stdout, "%s\t%s\t%s\n", a.Skill, a.ID, a.Label)
+		listed[a.Skill] = true
+	}
+	for _, name := range skills.Names() {
+		if !listed[name] {
+			fmt.Fprintf(stdout, "%s\t-\tAgent instructions only\n", name)
+		}
+	}
+	return 0
+}
+
+func runAI(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
+		fmt.Fprintln(stdout, aiUsage)
+		return 0
+	}
+	flags := flag.NewFlagSet("genesis ai", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = func() { fmt.Fprintln(stderr, aiUsage) }
+	asJSON := flags.Bool("json", false, "Write JSON output.")
+	provider := flags.String("provider", "", "Local provider.")
+	model := flags.String("model", "default", "Model ID.")
+	effort := flags.String("effort", "", "Reasoning effort.")
+	if err := flags.Parse(args[1:]); err != nil {
+		return flagExitCode(err)
+	}
+	if flags.NArg() != 0 {
+		flags.Usage()
+		return 2
+	}
+	ctx := context.Background()
+	switch args[0] {
+	case "status":
+		names := []string{"codex", "claude"}
+		if *provider != "" {
+			names = []string{*provider}
+		}
+		statuses := []ai.ProviderStatus{}
+		for _, name := range names {
+			status, err := ai.Status(ctx, name)
+			if err != nil {
+				return fail(stderr, "ai status", err)
+			}
+			statuses = append(statuses, status)
+			if !*asJSON {
+				fmt.Fprintf(stdout, "%s installed=%t logged_in=%t %s\n", name, status.Installed, status.LoggedIn, status.Auth)
+			}
+		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, "ai status", statuses)
+		}
+	case "test":
+		if *provider == "" {
+			flags.Usage()
+			return 2
+		}
+		if err := ai.Test(ctx, analysis.Settings{Provider: *provider, Model: *model, Effort: *effort}); err != nil {
+			return fail(stderr, "ai test", err)
+		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, "ai test", map[string]string{"provider": *provider, "status": "ok"})
+		}
+		fmt.Fprintf(stdout, "%s OK\n", *provider)
+	default:
+		flags.Usage()
+		return 2
+	}
+	return 0
+}
+
+func localModel(settings *analysis.Settings, defaults analysis.Settings) (analysis.Generate, error) {
+	if settings.Provider == "" {
+		settings.Provider = defaults.Provider
+	}
+	if settings.Model == "" && settings.Provider == defaults.Provider {
+		settings.Model = defaults.Model
+	}
+	if settings.Effort == "" {
+		settings.Effort = defaults.Effort
+	}
+	return ai.Local(*settings)
+}
+
+func runAnalysis(command string, args []string, stdout, stderr io.Writer) int {
+	usage := analyzeUsage
+	media := false
+	if command == "project" {
+		usage = projectUsage
+		if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+			fmt.Fprintln(stdout, usage)
+			return 0
+		}
+		media = args[0] == "media"
+		if args[0] != "markdown" && !media {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		args = args[1:]
+	}
+	flags := flag.NewFlagSet("genesis "+command, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = func() { fmt.Fprintln(stderr, usage) }
+	selected := flags.String("workspace", "", "Registered workspace.")
+	asJSON := flags.Bool("json", false, "Write JSON output.")
+	var opt analysis.Options
+	var prepare bool
+	var submit string
+	if command == "analyze" {
+		flags.StringVar(&opt.Stage, "stage", "structure", "Analysis stage.")
+		flags.StringVar(&opt.Provider, "provider", "", "Local provider.")
+		flags.StringVar(&opt.Model, "model", "", "Model ID.")
+		flags.StringVar(&opt.Effort, "effort", "", "Reasoning effort.")
+		flags.StringVar(&opt.Language, "language", "", "Output language.")
+		flags.BoolVar(&prepare, "prepare", false, "Prepare next task.")
+		flags.BoolVar(&opt.Parallel, "parallel", false, "Exchange all analysis parts with the coordinating agent.")
+		flags.BoolVar(&opt.ValidateOnly, "validate-only", false, "Check saved structure or a parallel submission.")
+		flags.StringVar(&submit, "submit", "", "JSON response file.")
+		flags.StringVar(&opt.Ticket, "ticket", "", "Task ticket.")
+	}
+	if err := flags.Parse(args); err != nil {
+		return flagExitCode(err)
+	}
+	if flags.NArg() == 0 {
+		flags.Usage()
+		return 2
+	}
+	opt.ID = flags.Arg(0)
+	if err := flags.Parse(flags.Args()[1:]); err != nil {
+		return flagExitCode(err)
+	}
+	agent := prepare || submit != "" || opt.ValidateOnly
+	if (opt.Parallel && !agent) ||
+		(opt.ValidateOnly && ((!opt.Parallel && opt.Stage != "structure") || prepare || opt.Parallel != (submit != ""))) {
+		flags.Usage()
+		return 2
+	}
+	if flags.NArg() != 0 || prepare && submit != "" || (submit == "") != (opt.Ticket == "") || agent && (opt.Provider != "" || opt.Effort != "") {
+		flags.Usage()
+		return 2
+	}
+	root, err := genesis.Resolve(*selected)
+	if err != nil {
+		return fail(stderr, command, err)
+	}
+	if media {
+		result, err := genesis.ProjectMedia(root, opt.ID)
+		if err != nil {
+			return fail(stderr, "project media", err)
+		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, "project media", result)
+		}
+		fmt.Fprintf(stdout, "%s r%d · %d images · %d occurrences\n", result.ID, result.Revision, result.Images, result.Occurrences)
+		if result.Index != "" {
+			fmt.Fprintln(stdout, result.Index)
+		}
+		return 0
+	}
+	var result analysis.Result
+	if command == "project" {
+		result, err = analysis.Project(root, opt.ID)
+	} else {
+		defaults, errConfig := analysis.Defaults(root)
+		if errConfig != nil {
+			return fail(stderr, command, errConfig)
+		}
+		if opt.Language == "" {
+			opt.Language = defaults.Language
+		}
+		var generate analysis.Generate
+		if agent {
+			if submit != "" {
+				opt.Answer, err = os.ReadFile(submit)
+				if err != nil {
+					return fail(stderr, command, err)
+				}
+			}
+		} else {
+			generate, err = localModel(&opt.Settings, defaults)
+			if err != nil {
+				return fail(stderr, command, err)
+			}
+		}
+		result, err = analysis.Analyze(context.Background(), root, opt, generate)
+	}
+	if err != nil {
+		return fail(stderr, command, err)
+	}
+	if *asJSON || agent {
+		return writeResultJSON(stdout, stderr, command, result)
+	}
+	fmt.Fprintf(stdout, "%s r%d %s (%s)\n", result.ID, result.Revision, result.Stage, result.Status)
+	if result.Path != "" {
+		fmt.Fprintln(stdout, result.Path)
+	}
+	if result.Index != "" {
+		fmt.Fprintln(stdout, result.Index)
+	}
+	return 0
+}

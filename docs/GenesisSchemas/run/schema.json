@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:run",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.run/v1"
+    },
+    "document_id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "extraction_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "stage": {
+      "enum": [
+        "structure",
+        "knowledge",
+        "media"
+      ]
+    },
+    "provider": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "model": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "effort": {
+      "type": "string"
+    },
+    "language": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "skill_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "response_schema_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "batches": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "schema",
+    "document_id",
+    "revision",
+    "source_sha256",
+    "extraction_sha256",
+    "stage",
+    "provider",
+    "model",
+    "effort",
+    "language",
+    "skill_sha256",
+    "response_schema_sha256",
+    "batches"
+  ],
+  "additionalProperties": false
+}

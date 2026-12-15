@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:delta",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.delta/v1"
+    },
+    "run": {
+      "$ref": "urn:genesis:v1:run"
+    },
+    "structure_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "status": {
+      "const": "proposed"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:genesis:v1:artifact"
+      }
+    },
+    "mentions": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:genesis:v1:mention"
+      }
+    },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:genesis:v1:assertion"
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:genesis:v1:relation"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:genesis:v1:evidence"
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "run",
+    "structure_sha256",
+    "status",
+    "artifacts",
+    "mentions",
+    "assertions",
+    "relations",
+    "evidence"
+  ],
+  "additionalProperties": false
+}

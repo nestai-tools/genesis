@@ -1,0 +1,66 @@
+package schemas_test
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"testing"
+
+	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+)
+
+func TestDocumentedExample(t *testing.T) {
+	read := func(filename string) []byte {
+		t.Helper()
+		data, err := os.ReadFile("example/" + filename)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	source := read("report.txt")
+	structure := read("structure.json")
+	delta := read("delta.json")
+	for name, data := range map[string][]byte{"structure": structure, "delta": delta} {
+		if err := schemas.Validate(name, data); err != nil {
+			t.Fatal(err)
+		}
+		var record struct {
+			Run struct {
+				Source   string `json:"source_sha256"`
+				Response string `json:"response_schema_sha256"`
+				Stage    string `json:"stage"`
+			}
+		}
+		if err := json.Unmarshal(data, &record); err != nil {
+			t.Fatal(err)
+		}
+		schema, err := schemas.Response(record.Run.Stage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if record.Run.Source != fmt.Sprintf("%x", sha256.Sum256(source)) || record.Run.Response != fmt.Sprintf("%x", sha256.Sum256(schema)) {
+			t.Fatalf("stale source or response schema in example %s", name)
+		}
+	}
+	var d struct {
+		Structure string `json:"structure_sha256"`
+		Evidence  []struct {
+			Start int    `json:"start_byte"`
+			End   int    `json:"end_byte"`
+			Quote string `json:"quote"`
+		}
+	}
+	if err := json.Unmarshal(delta, &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Structure != fmt.Sprintf("%x", sha256.Sum256(structure)) || len(d.Evidence) == 0 {
+		t.Fatal("example delta does not reference the example structure and evidence")
+	}
+	for _, e := range d.Evidence {
+		if e.Start < 0 || e.Start >= e.End || e.End > len(source) || string(source[e.Start:e.End]) != e.Quote {
+			t.Errorf("example quotation does not match byte range %+v", e)
+		}
+	}
+}

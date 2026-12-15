@@ -1,0 +1,37 @@
+# Pytania z cytatami
+
+Po analizie i [zatwierdzeniu wiedzy](knowledge.md) zadaj pytanie z dowolnego katalogu. Zobacz [porównanie trzech książek w demo1](demo1-queries.md).
+
+```bash
+genesis ask "Co wiadomo o kotce Dinah w obu powieściach?" --workspace demo1
+genesis ask "Jak zmieniono wierszyk o krokodylu w śpiewniku?" --workspace demo1 --json
+```
+
+Domyślnie Genesis używa ustawień `ai` z `genesis.init.json` i lokalnego logowania do CLI dostawcy. Na czas jednego pytania można wybrać `--provider codex` lub `--provider claude`, `--model`, `--effort` i `--language`. Do dostawcy trafiają pytanie, część katalogu, a następnie wybrane oryginalne fragmenty i powiązane wpisy wiedzy. Te wywołania mogą zużywać limit konta. Genesis nie zapisuje pytań ani odpowiedzi w repozytorium.
+
+## Jak powstaje odpowiedź
+
+1. Genesis sprawdza aktualne źródła i ładuje zatwierdzoną wiedzę. Model widzi pytanie i listę typów oraz nazw artefaktów do 32 000 bajtów etykiet. Zwraca plan zawierający od 1 do 16 krótkich haseł.
+2. Silnik wyszukuje nazwy, aliasy, tematy, twierdzenia, relacje i cytaty. Do dopasowań dobiera całe bloki z tych samych sekcji, m.in. wypowiedź poprzedzającą cytat. Pobiera bloki na przemian z poszczególnych dokumentów i haseł. Powtórzenia tego samego bloku usuwa.
+3. Model odpowiada na podstawie tekstu, wskazując cytaty. Genesis sprawdza, czy każdy cytat występuje dokładnie raz we wskazanym bloku, i oblicza zakres bajtów w oryginalnym fragmencie ekstrakcji. Przy zmianie stanu wiedzy odrzuca stary wynik. Trafność interpretacji można ocenić w podlinkowanej sekcji.
+
+`--budget` domyślnie wynosi 12 000 szacowanych tokenów. Obejmuje tablicę JSON z blokami przekazaną do syntezy. Plan, pytanie, instrukcje i odpowiedź liczą się osobno. `included_blocks` i `omitted_blocks` dotyczą bloków wybranych przez plan. Nawet przy zerowej liczbie pominięć wyszukiwanie może nie objąć wszystkich istotnych miejsc. W przypadku wątpliwości sprawdź też [nawigację](navigation.md) i pełne sekcje. Polecenie korzysta z tekstu bieżących rewizji. Nie interpretuje obrazów ani nut.
+
+## Praca w bieżącej sesji
+
+Poproś agenta o użycie [genesis-ask](../skills/genesis-ask/SKILL.md). Host może również wywoływać [akcję Go](agents.md) albo obsłużyć zadania w terminalu. Uruchom następujące etapy w prywatnym katalogu tymczasowym, zapisując odpowiedź na każde zadanie w osobnym pliku. Zastąp znaczniki odpowiednimi wartościami `task.ticket`.
+
+```bash
+q='Jak zmieniono wierszyk o krokodylu w śpiewniku?'
+genesis ask "$q" --workspace demo1 --prepare
+genesis ask "$q" --workspace demo1 --submit plan.json --ticket "<ticket-1>"
+genesis ask "$q" --workspace demo1 --queries plan.json --submit answer.json --ticket "<ticket-2>"
+```
+
+Opcje agentowe zwracają JSON i nie uruchamiają dodatkowego dostawcy. Zachowaj identyczne pytanie, budżet, język i model. [Schematy](GenesisSchemas/ask/README.md) opisują oba pliki i wynik. `status=pending` oznacza kolejne zadanie. Pozostałe wartości kończą przebieg.
+
+| Status | Znaczenie |
+| --- | --- |
+| `answered` | Model odpowiedział i wskazał zweryfikowane cytaty. |
+| `partial` | Model znalazł podstawę do odpowiedzi na część pytania. |
+| `insufficient` | Pole `reason` wskazuje brak aktualnej wiedzy, brak dopasowań, zbyt mały budżet lub niewystarczające dowody. |

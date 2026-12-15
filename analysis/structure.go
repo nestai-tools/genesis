@@ -1,0 +1,145 @@
+package analysis
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/nestai-tools/genesis/internal/workspace"
+)
+
+// Blocks are addresses only. The model decides which belong together.
+func blocksFor(fragments []workspace.SourceFragment) []block {
+	return splitBlocks(fragments, true)
+}
+
+func splitBlocks(fragments []workspace.SourceFragment, preformatted bool) []block {
+	var blocks []block
+	for i, f := range fragments {
+		for start := 0; start < len(f.Text); {
+			rest := f.Text[start:]
+			n := min(len(rest), 1800)
+			// Indented Markdown from <pre> keeps four spaces on blank
+			// lines. Treat a run as one paragraph boundary, keeping bytes intact.
+			p := strings.Index(rest[:n], "\n\n")
+			const gap = "\n    \n"
+			if q := strings.Index(rest[:n], gap); preformatted && q >= 0 && (p < 0 || q < p) {
+				end := q + len(gap)
+				for strings.HasPrefix(rest[end:n], "    \n") {
+					end += 5
+				}
+				n = end
+			} else if p >= 0 {
+				n = p + 2
+			} else if n < len(rest) {
+				if p := strings.LastIndexAny(rest[:n], " \n\t"); p > n/2 {
+					n = p + 1
+				}
+				for !utf8.RuneStart(rest[n]) {
+					n--
+				}
+			}
+			blocks = append(blocks, block{len(blocks) + 1, i + 1, start, start + n})
+			start += n
+		}
+	}
+	return blocks
+}
+
+func (s *source) text(b block) string {
+	return s.fragments[b.Fragment-1].Text[b.Start:b.End]
+}
+
+func (s *source) readStructure() (structure, *Validation, error) {
+	var st structure
+	data, err := s.dir.ReadFile(s.base + "/structure.json")
+	if err != nil {
+		return st, nil, fmt.Errorf("run structure analysis for %s r%d first: %w", s.id, s.rev.Number, err)
+	}
+	if err := validate("structure", data, &st); err != nil {
+		return st, nil, err
+	}
+	report, err := s.checkStructure(st, digest(data))
+	return st, report, err
+}
+
+func (s *source) checkStructure(st structure, sha string) (*Validation, error) {
+	r := st.Run
+	if r.Stage != "structure" || r.DocumentID != s.id || r.Revision != s.rev.Number || r.SourceSHA != s.rev.SHA256 || r.ExtractionSHA != s.extractionSHA || !slices.Equal(st.Blocks, s.blocks) {
+		return nil, fmt.Errorf("structure does not match the current source")
+	}
+	report := &Validation{StructureSHA: sha, Fragments: len(s.fragments), Blocks: len(s.blocks), Sections: len(st.Sections)}
+	for _, f := range s.fragments {
+		report.SourceBytes += len(f.Text)
+	}
+	first := 1
+	for i, sec := range st.Sections {
+		if sec.First != first || sec.Last < first || sec.Last > len(s.blocks) {
+			return nil, fmt.Errorf("section %d: expected block %d, got range %d–%d", i+1, first, sec.First, sec.Last)
+		}
+		for _, b := range s.blocks[sec.First-1 : sec.Last] {
+			report.CoveredBytes += b.End - b.Start
+		}
+		first = sec.Last + 1
+	}
+	if first != len(s.blocks)+1 || report.CoveredBytes != report.SourceBytes {
+		return nil, fmt.Errorf("incomplete structure: covered %d of %d blocks and %d of %d bytes", first-1, report.Blocks, report.CoveredBytes, report.SourceBytes)
+	}
+	return report, nil
+}
+
+func (st *structure) extend(data []byte, batch []block, requireSameType bool) error {
+	var reply struct {
+		DocumentType string `json:"document_type"`
+		Sections     []struct {
+			section
+			Continues bool `json:"continues"`
+		} `json:"sections"`
+	}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return err
+	}
+	if strings.TrimSpace(reply.DocumentType) == "" {
+		return fmt.Errorf("document_type is empty")
+	}
+	if st.DocumentType == "" {
+		st.DocumentType = reply.DocumentType
+	} else if requireSameType && st.DocumentType != reply.DocumentType {
+		return fmt.Errorf("expected document_type %q, got %q", st.DocumentType, reply.DocumentType)
+	}
+	first, last := batch[0].ID, batch[len(batch)-1].ID
+	for i, next := range reply.Sections {
+		if next.First != first || next.Last < first || next.Last > last {
+			return fmt.Errorf("expected a section starting at block %d and ending by %d", first, last)
+		}
+		if blank(next.Title, next.Kind, next.Summary) || blank(next.Topics...) {
+			return fmt.Errorf("empty section metadata at block %d", first)
+		}
+		first = next.Last + 1
+		if next.Continues {
+			if i != 0 || len(st.Sections) == 0 {
+				return fmt.Errorf("invalid continuation at block %d", next.First)
+			}
+			prev := len(st.Sections) - 1
+			next.First = st.Sections[prev].First
+			st.Sections[prev] = next.section
+		} else {
+			st.Sections = append(st.Sections, next.section)
+		}
+	}
+	if first != last+1 {
+		return fmt.Errorf("missing coverage from block %d to %d", first, last)
+	}
+	return nil
+}
+
+func blank(values ...string) bool {
+	for _, v := range values {
+		if strings.TrimSpace(v) == "" {
+			return true
+		}
+	}
+	return false
+}

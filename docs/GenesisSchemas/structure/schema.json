@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:structure",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.structure/v1"
+    },
+    "run": {
+      "$ref": "urn:genesis:v1:run"
+    },
+    "document_type": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fragment": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "start_byte": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end_byte": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "fragment",
+          "start_byte",
+          "end_byte"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "first": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "last": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "summary": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "title",
+          "kind",
+          "summary",
+          "topics"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "schema",
+    "run",
+    "document_type",
+    "blocks",
+    "sections"
+  ],
+  "additionalProperties": false
+}

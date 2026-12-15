@@ -1,0 +1,124 @@
+{
+  "schema": "genesis.delta/v1",
+  "run": {
+    "schema": "genesis.run/v1",
+    "document_id": "book",
+    "revision": 1,
+    "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+    "extraction_sha256": "f2cce829f794a6d91e0ab580894aaf76aac6e1a83fe51b7b71a6e507605ba688",
+    "stage": "knowledge",
+    "provider": "agent",
+    "model": "default",
+    "effort": "",
+    "language": "pl",
+    "skill_sha256": "15895109441e5e98d1891b8d0a73d94c215fc83b3bd35fdfb34142eeb1c8c66c",
+    "response_schema_sha256": "a2bca6d19396890e1a151ab253b0bdcebced2592b8619f22627fb195265e2629",
+    "batches": [
+      "9ae917ec034e9f369e7c5c156c258ecc764581c1e273244a28693bd41cb90de7"
+    ]
+  },
+  "structure_sha256": "c5f1f0be89f57338a1ce74fba29b4c21c731921091dff60e759aeb0be31492ac",
+  "status": "proposed",
+  "artifacts": [
+    {
+      "schema": "genesis.artifact/v1",
+      "id": "4f1107b6-eda7-5ca3-908d-99048bdb91ae",
+      "type": "Person",
+      "label": "Alicja",
+      "aliases": [],
+      "description": "Bohaterka"
+    },
+    {
+      "schema": "genesis.artifact/v1",
+      "id": "7766b428-bea1-59c8-9404-149823c81449",
+      "type": "Animal",
+      "label": "Kot",
+      "aliases": [
+        "Kota"
+      ],
+      "description": "Zwierzę"
+    }
+  ],
+  "mentions": [
+    {
+      "schema": "genesis.mention/v1",
+      "id": "2780c106-53cf-5d0c-a407-48d3402a12cf",
+      "artifact": "4f1107b6-eda7-5ca3-908d-99048bdb91ae",
+      "name": "Alicja",
+      "evidence": "9a1bd669-9bf5-51ef-8ce8-0aaecd0d0ef5"
+    },
+    {
+      "schema": "genesis.mention/v1",
+      "id": "23eaf7a7-8a1a-5d87-8527-b3c5c29ede03",
+      "artifact": "7766b428-bea1-59c8-9404-149823c81449",
+      "name": "Kota",
+      "evidence": "4a1e17fc-544c-5ef1-bbe5-2c415c5d9554"
+    }
+  ],
+  "assertions": [
+    {
+      "schema": "genesis.assertion/v1",
+      "id": "5ee2e139-1577-5307-bc89-534561db7f32",
+      "subject": "4f1107b6-eda7-5ca3-908d-99048bdb91ae",
+      "predicate": "spotkała",
+      "value": "Kota",
+      "evidence": "37e8de56-b1ca-5639-ae25-0291fce9b9b8"
+    }
+  ],
+  "relations": [
+    {
+      "schema": "genesis.relation/v1",
+      "id": "a481cbbb-a221-5bbf-bfac-b70ef8b8b152",
+      "subject": "4f1107b6-eda7-5ca3-908d-99048bdb91ae",
+      "predicate": "spotkała",
+      "target": "7766b428-bea1-59c8-9404-149823c81449",
+      "evidence": "0b69ae71-defb-58fd-81c3-12e1efc39003"
+    }
+  ],
+  "evidence": [
+    {
+      "schema": "genesis.evidence/v1",
+      "id": "9a1bd669-9bf5-51ef-8ce8-0aaecd0d0ef5",
+      "document_id": "book",
+      "revision": 1,
+      "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+      "fragment": 1,
+      "start_byte": 8,
+      "end_byte": 14,
+      "quote": "Alicja"
+    },
+    {
+      "schema": "genesis.evidence/v1",
+      "id": "4a1e17fc-544c-5ef1-bbe5-2c415c5d9554",
+      "document_id": "book",
+      "revision": 1,
+      "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+      "fragment": 1,
+      "start_byte": 25,
+      "end_byte": 29,
+      "quote": "Kota"
+    },
+    {
+      "schema": "genesis.evidence/v1",
+      "id": "37e8de56-b1ca-5639-ae25-0291fce9b9b8",
+      "document_id": "book",
+      "revision": 1,
+      "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+      "fragment": 1,
+      "start_byte": 8,
+      "end_byte": 30,
+      "quote": "Alicja spotkała Kota."
+    },
+    {
+      "schema": "genesis.evidence/v1",
+      "id": "0b69ae71-defb-58fd-81c3-12e1efc39003",
+      "document_id": "book",
+      "revision": 1,
+      "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+      "fragment": 1,
+      "start_byte": 8,
+      "end_byte": 30,
+      "quote": "Alicja spotkała Kota."
+    }
+  ]
+}

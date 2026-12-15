@@ -1,0 +1,104 @@
+package analysis
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"slices"
+	"strings"
+)
+
+// Keep a stable entry point even before the first approval. The review links
+// and accepted records are separate so a pending card never appears accepted.
+func navigation(dir *os.Root, files map[string][]byte) error {
+	const root = "knowledge/index.md"
+	const header = "# Baza wiedzy\n\n"
+	const marker = "<!-- genesis:catalog -->\n"
+	body := "Brak zatwierdzonych artefaktów.\n"
+	if data, ok := files[root]; ok {
+		body = strings.TrimPrefix(string(data), header)
+	} else if data, err := dir.ReadFile(root); err == nil {
+		_, tail, ok := strings.Cut(string(data), marker)
+		if !ok {
+			return fmt.Errorf("unrecognized %s, preserving existing contents", root)
+		}
+		body = tail
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	var out strings.Builder
+	out.WriteString(header)
+	for _, folder := range []string{"reviews", "accepted", "crosschecks"} {
+		pattern := "knowledge/" + folder + "/*/index.md"
+		if folder == "accepted" {
+			pattern = "knowledge/accepted/*.md"
+		}
+		paths, err := fs.Glob(dir.FS(), pattern)
+		if err != nil {
+			return err
+		}
+		for name := range files {
+			if ok, _ := path.Match(pattern, name); ok {
+				paths = append(paths, name)
+			}
+		}
+		slices.Sort(paths)
+		var list strings.Builder
+		for _, name := range slices.Compact(paths) {
+			id := path.Base(path.Dir(name))
+			if folder == "accepted" {
+				id = strings.TrimSuffix(path.Base(name), ".md")
+			}
+			if !changeID.MatchString(id) {
+				continue
+			}
+			title := "Kontrola " + id[:12]
+			if folder == "accepted" {
+				body, ok := files[name]
+				if !ok {
+					body, err = dir.ReadFile(name)
+					if err != nil {
+						return err
+					}
+				}
+				line, _, _ := strings.Cut(string(body), "\n")
+				title = plain(strings.TrimPrefix(line, "# ")) + " · " + id[:12]
+			}
+			if folder == "reviews" {
+				if closed, err := closedChange(dir, id, files); err != nil {
+					return err
+				} else if closed != "" {
+					continue
+				}
+				filename := "knowledge/changes/" + id + ".json"
+				var d delta
+				if data, ok := files[filename]; ok {
+					if err := validate("delta", data, &d); err != nil {
+						return err
+					}
+				} else {
+					d, err = readChange(dir, id)
+					if err != nil {
+						return err
+					}
+				}
+				title = fmt.Sprintf("%s · r%d · %s", plain(d.Run.DocumentID), d.Run.Revision, id[:12])
+			}
+			fmt.Fprintf(&list, "- [%s](%s)\n", title, strings.TrimPrefix(name, "knowledge/"))
+		}
+		if list.Len() > 0 {
+			heading := "Propozycje do przeglądu"
+			if folder == "accepted" {
+				heading = "Decyzje po zatwierdzeniu"
+			}
+			if folder == "crosschecks" {
+				heading = "Kontrole między dokumentami"
+			}
+			fmt.Fprintf(&out, "## %s\n\n%s\n", heading, list.String())
+		}
+	}
+	out.WriteString("## Zatwierdzona wiedza\n\n" + marker + body)
+	files[root] = []byte(out.String())
+	return nil
+}

@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "properties": {
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "heading_before",
+              "heading_after",
+              "alt",
+              "title",
+              "page_text",
+              "unresolved"
+            ]
+          },
+          "quote": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "field",
+          "quote",
+          "confidence",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "matches"
+  ],
+  "additionalProperties": false
+}

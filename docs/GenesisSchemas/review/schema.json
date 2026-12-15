@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:review",
+  "type": "object",
+  "properties": {
+    "schema": {"const": "genesis.review/v1"},
+    "change": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "sequence": {"type": "integer", "minimum": 1},
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "incoming": {"type": "string", "format": "uuid"},
+          "candidate": {"type": "string", "format": "uuid"},
+          "name": {"type": "string", "pattern": "\\S"}
+        },
+        "required": ["incoming", "candidate", "name"],
+        "additionalProperties": false
+      }
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "artifact": {"$ref": "urn:genesis:v1:artifact"},
+          "excerpts": {"type": "array", "items": {"$ref": "urn:genesis:v1:evidence"}}
+        },
+        "required": ["artifact", "excerpts"],
+        "additionalProperties": false
+      }
+    },
+    "decisions": {"type": "object", "additionalProperties": {"type": "string", "format": "uuid"}},
+    "history": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {"type": "string", "pattern": "\\S"},
+          "actor": {"enum": ["ai", "manual", "automatic"]},
+          "model": {
+            "type": "object",
+            "properties": {
+              "provider": {"type": "string"},
+              "model": {"type": "string"},
+              "language": {"type": "string"},
+              "effort": {"type": "string"}
+            },
+            "required": ["provider", "model", "language", "effort"],
+            "additionalProperties": false
+          },
+          "ticket": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "incoming": {"type": "string", "format": "uuid"},
+                "target": {"type": "string", "format": "uuid"},
+                "confidence": {"enum": ["high", "medium", "low"]},
+                "reason": {"type": "string", "pattern": "\\S"}
+              },
+              "required": ["incoming", "target"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["at", "actor", "choices"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["schema", "change", "matches", "history"],
+  "additionalProperties": false
+}

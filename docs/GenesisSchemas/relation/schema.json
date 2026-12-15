@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:relation",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.relation/v1"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "subject": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "predicate": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "target": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "evidence": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "subject",
+    "predicate",
+    "target",
+    "evidence"
+  ],
+  "additionalProperties": false
+}
