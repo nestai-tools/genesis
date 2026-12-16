@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "reviewed_types": {"type": "array", "items": {"type": "string"}},
+    "summary": {"type": "string"},
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "action": {"type": "string", "enum": ["merge_type", "set_parent", "merge_field", "merge_relation", "include", "keep_separate", "ambiguous"]},
+          "source": {"type": "string"},
+          "target": {"type": "string"},
+          "reason": {"type": "string"}
+        },
+        "required": ["action", "source", "target", "reason"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["reviewed_types", "summary", "operations"],
+  "additionalProperties": false
+}

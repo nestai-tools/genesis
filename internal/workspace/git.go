@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,7 +43,14 @@ func (r repository) command(args ...string) *exec.Cmd {
 }
 
 func (r repository) git(args ...string) ([]byte, error) {
+	return r.gitInput("", args...)
+}
+
+func (r repository) gitInput(input string, args ...string) ([]byte, error) {
 	cmd := r.command(args...)
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -136,13 +144,104 @@ func (r repository) lock() (*os.File, error) {
 	return lock, nil
 }
 
+// Include space for separators and argv pointers. Keep even the read-only
+// commands within the platform's argument limit on large knowledge graphs.
+func pathChunk(paths []string) int {
+	const budget = 24 << 10
+	size := 0
+	for i, path := range paths {
+		size += len(path) + 10
+		if i > 0 && size > budget {
+			return i
+		}
+	}
+	return len(paths)
+}
+
+// Status and diff only need the first batch with changes. An empty path
+// list retains Git's usual whole-repository behavior.
+func (r repository) firstChanged(paths []string, args ...string) (string, error) {
+	for {
+		n := pathChunk(paths)
+		out, err := r.text(append(args, paths[:n]...)...)
+		if err != nil || out != "" || n == len(paths) {
+			return out, err
+		}
+		paths = paths[n:]
+	}
+}
+
+// Each managed path names one file. Feeding exact names to update-index
+// avoids Git matching tens of thousands of pathspecs against every entry.
+func (r repository) stagePaths(paths []string) error {
+	if pathChunk(paths) == len(paths) {
+		_, err := r.git(append([]string{"add", "--"}, paths...)...)
+		return err
+	}
+	for _, path := range paths {
+		if path == "" || strings.ContainsRune(path, 0) || strings.HasPrefix(path, ":") {
+			return errors.New("invalid Git path")
+		}
+	}
+	input := strings.Join(paths, "\x00") + "\x00"
+	// update-index bypasses .gitignore. Like git add, refuse ignored new
+	// files. check-ignore accepts plain names only, not pathspec magic.
+	ignored, err := r.gitInput(input, "--no-literal-pathspecs", "check-ignore", "-z", "--stdin")
+	var exit *exec.ExitError
+	if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
+		return err
+	}
+	if len(ignored) != 0 {
+		return fmt.Errorf("Git ignores %s", bytes.SplitN(ignored, []byte{0}, 2)[0])
+	}
+	_, err = r.gitInput(input, "update-index", "--add", "--remove", "-z", "--stdin")
+	return err
+}
+
+// Refresh only the published files. ls-tree's NUL-delimited entries are
+// valid --index-info input. Mode zero removes a file absent from the commit.
+// One writer keeps the refresh atomic even for very large publications.
+func (r repository) refreshPaths(paths []string, hash string) error {
+	if pathChunk(paths) == len(paths) {
+		_, err := r.git(append([]string{"restore", "--staged", "--source=" + hash, "--"}, paths...)...)
+		return err
+	}
+	tree, err := r.git("ls-tree", "-rz", "--full-tree", hash)
+	if err != nil {
+		return err
+	}
+	missing := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		missing[path] = true
+	}
+	var updates bytes.Buffer
+	for entry := range bytes.SplitSeq(tree, []byte{0}) {
+		_, path, ok := bytes.Cut(entry, []byte{'\t'})
+		if ok && missing[string(path)] {
+			updates.Write(entry)
+			updates.WriteByte(0)
+			delete(missing, string(path))
+		}
+	}
+	remove := "0 " + strings.Repeat("0", len(hash)) + "\t"
+	for _, path := range paths {
+		if missing[path] {
+			updates.WriteString(remove)
+			updates.WriteString(path)
+			updates.WriteByte(0)
+		}
+	}
+	_, err = r.gitInput(updates.String(), "update-index", "-z", "--index-info")
+	return err
+}
+
 func (r repository) clean(paths ...string) error {
 	args := []string{"status", "--porcelain=v1", "--untracked-files=all"}
 	if len(paths) > 0 {
 		args = append(args, "--ignored=matching")
 	}
 	args = append(args, "--")
-	out, err := r.text(append(args, paths...)...)
+	out, err := r.firstChanged(paths, args...)
 	if err != nil {
 		return err
 	}
@@ -170,7 +269,7 @@ func (r repository) checkpoint(message string, paths []string) (string, error) {
 	if !r.auto || len(paths) == 0 {
 		return "", nil
 	}
-	staged, err := r.text(append([]string{"diff", "--cached", "--name-only", "--"}, paths...)...)
+	staged, err := r.firstChanged(paths, "diff", "--cached", "--name-only", "--")
 	if err != nil {
 		return "", err
 	}
@@ -193,7 +292,7 @@ func (r repository) checkpoint(message string, paths []string) (string, error) {
 			return "", err
 		}
 	}
-	if _, err := temp.git(append([]string{"add", "--"}, paths...)...); err != nil {
+	if err := temp.stagePaths(paths); err != nil {
 		return "", err
 	}
 	// A user-defined Git filter or EOL conversion must not silently change
@@ -231,7 +330,7 @@ func (r repository) checkpoint(message string, paths []string) (string, error) {
 	if err != nil {
 		return "HEAD", err
 	}
-	_, err = r.git(append([]string{"restore", "--staged", "--source=" + hash, "--"}, paths...)...)
+	err = r.refreshPaths(paths, hash)
 	if err != nil {
 		return hash, fmt.Errorf("saved %s, could not refresh Git index: %w", hash, err)
 	}
@@ -335,4 +434,25 @@ func (lock *RevisionLock) saveAnalysis(stage, path string, data []byte, view []r
 	}
 	_, err = r.replace(message, append([]replacement{{path, tmp.Name()}}, view...))
 	return err
+}
+
+// ProjectionHead is a cheap fast path for a clean, versioned workspace.
+// Without a trustworthy head callers must validate the full file snapshot.
+func ProjectionHead(root string) string {
+	r, err := openRepository(root)
+	if err != nil {
+		return ""
+	}
+	// Use only the Git trees that back the graph. Generated delta reports,
+	// agent instructions and UI projections change independently of this index.
+	paths := []string{"sources", "documents", "projection-inputs", "knowledge/artifacts", "knowledge/changes", "knowledge/reviews", "knowledge/accepted", "knowledge/superseded", "knowledge/relations", "knowledge/assertions", "knowledge/mentions", "knowledge/evidence", "knowledge/discoveries", "knowledge/temporal", "knowledge/reconcile"}
+	tree, err := r.git(append([]string{"ls-tree", "-z", "HEAD", "--"}, paths...)...)
+	if err != nil || len(tree) == 0 {
+		return ""
+	}
+	dirty, err := r.git(append([]string{"--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--"}, paths...)...)
+	if err != nil || len(dirty) > 0 {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(tree))
 }

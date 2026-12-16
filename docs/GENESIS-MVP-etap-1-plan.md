@@ -1,6 +1,6 @@
 # Genesis MVP — plan etapu 1
 
-Aktualny zakres jest w [indeksie implementacji](README.md). [Genesis Knowledge Schema v1](GenesisSchemas/README.md) opisuje format danych oraz oba etapy analizy. [Historia Git](git.md) obejmuje także porównywanie i przywracanie wydań.
+[Stan sześciu kryteriów odbioru](roadmap.md#odbiór-etapu-1) i [lista pozostałych prób](TODO.md#najbliższe-próby-odbiorowe) są aktualizowane oddzielnie. [Przewodnik funkcjonalny](features.md) opisuje aktualną składnię i przebieg. [Genesis Knowledge Schema v1](GenesisSchemas/README.md) opisuje format danych oraz oba etapy analizy. [Historia Git](git.md) obejmuje także porównywanie i przywracanie wydań.
 
 ## Cel
 
@@ -39,7 +39,7 @@ genesis diff manual --from 1 --to 2 --json
 | `list [--documents] [--workspace <name>] [--tag <tag>[,<tag>...]]...` | Wyświetla dokumenty, najnowszą rewizję i tagi. Przy kilku filtrach dokument musi mieć wszystkie wskazane tagi. `--json` zwraca listę w formacie JSON. Samo `list` pokazuje pomoc z opcjami i przykładami. |
 | `list --workspaces [--all]` | Sprawdza konfigurację każdego zarejestrowanego workspace’u. `--all` pokazuje także niedostępne katalogi, a `--json` zwraca nazwę, ścieżkę i dostępność. |
 | `workspace register [directory] [--name <name>]` | Rejestruje istniejący workspace. Domyślna nazwa pochodzi z katalogu. Użycie `--name` dla zarejestrowanego katalogu zmienia nazwę wpisu. |
-| `workspace unregister <name>` | Usuwa wpis z rejestru użytkownika. |
+| `workspace unregister <name>` | Usuwa lokalny alias. Szczegóły zachowania tożsamości i indeksów opisuje [rejestr projektów](workspaces.md). |
 | `analyze <id> --provider codex\|claude` | Analizuje aktualną rewizję w partiach. Zapisuje krótkie opisy sekcji ze wskazaniami do fragmentów i metadanymi przebiegu. |
 | `project markdown <id>` | Odtwarza `index.md`, sekcje i manifest JSON z zapisanej struktury bieżącej rewizji. Gotowe linki działają po otwarciu plików w zwykłym edytorze. |
 | `analyze <id> --stage knowledge` | Na podstawie struktury i tekstów źródłowych proponuje deltę do przeglądu w `knowledge/changes/`. |
@@ -51,9 +51,9 @@ W `add` i `list` można podać tagi po przecinkach, powtarzać flagę `--tag` lu
 
 Rejestr znajduje się w `~/.local/share/genesis/workspaces.json` lub w `$XDG_DATA_HOME/genesis/workspaces.json`, jeśli ustawiono bezwzględną ścieżkę `XDG_DATA_HOME`. Flaga `--workspace` wybiera katalog po nazwie z rejestru. Bez flagi Genesis szuka konfiguracji w katalogu bieżącym i jego katalogach nadrzędnych. Względna ścieżka do importowanego pliku zawsze odnosi się do katalogu, z którego uruchomiono polecenie.
 
-`add` obsługuje PDF, DOC, DOCX, ODT, XLSX, XLSM, ODS, EPUB, TXT, MD, CSV, HTML, JSON i XML. Oryginał, `extraction.json` i znormalizowany `content.md` bieżącej rewizji są zapisywane w `sources/<id>/`. Wcześniejsze wersje przechowuje Git. PDF zachowuje numery stron. W pozostałych formatach zakresy bajtów wskazują fragmenty w `content.md`. Ekstrakcja arkuszy zachowuje nazwy arkuszy, adresy komórek, zapisane wartości i formuły. EPUB zachowuje kolejność czytania z pakietu oraz ścieżkę źródłową każdej odczytanej części książki.
+`add` obsługuje PDF, [TeX i PDF z TeX-em](tex.md), DOC, DOCX, ODT, XLSX, XLSM, ODS, EPUB, TXT, MD, CSV, HTML, JSON i XML. Oryginał, `extraction.json` i znormalizowany `content.md` bieżącej rewizji są zapisywane w `sources/<id>/`. Wcześniejsze wersje przechowuje Git. PDF zachowuje numery stron. W pozostałych formatach zakresy bajtów wskazują fragmenty w `content.md`. Ekstrakcja arkuszy zachowuje nazwy arkuszy, adresy komórek, zapisane wartości i formuły. EPUB zachowuje kolejność czytania z pakietu oraz ścieżkę źródłową każdej odczytanej części książki.
 
-Import PDF-u używa `pdftotext` z pakietu Poppler (`poppler-utils` w Ubuntu i Debianie), a binarny DOC korzysta z `wvWare` (pakiet `wv`). Tekst i formaty Office oparte na XML są odczytywane lokalnie przez Genesis. Tagi są wspólne dla wszystkich rewizji dokumentu, a Genesis zapisuje je małymi literami.
+Import PDF-u używa `pdftotext` i `pdfimages` z pakietu Poppler (`poppler-utils` w Ubuntu i Debianie), a binarny DOC korzysta z `wvWare` (pakiet `wv`). Tekst i formaty Office oparte na XML są odczytywane lokalnie przez Genesis. Tagi są wspólne dla wszystkich rewizji dokumentu, a Genesis zapisuje je małymi literami.
 
 ## Kolejność implementacji
 
@@ -75,5 +75,7 @@ Agent uruchomiony przez użytkownika może korzystać z komend Genesis, manifest
 - PDF z drugiej domeny przechodzi ten sam import, analizę i projekcję bez dodatkowego kodu domenowego. Agent może przejść od wpisu w indeksie do właściwego źródła.
 
 ## Kolejne etapy
+
+Poniższa lista przedstawia pierwotne kierunki prac. [Zestawienie MVP](roadmap.md#realizacja-mvp) uwzględnia m.in. wdrożone formaty i działające elementy silnika projekcji.
 
 OCR, kolejne formaty, twierdzenia dziedzinowe, semantyczna analiza wpływu zmian, pełny runtime projekcji, Evolution Guard i integracja z panelem Grantozy rozwijają się po zweryfikowaniu tego przebiegu. Pierwsze wydanie Grantozy korzystające z Genesis może oprzeć się na CLI i wynikach JSON, dodając własne powiązania `REQ → Q` w swoim module.

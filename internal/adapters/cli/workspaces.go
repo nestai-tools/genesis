@@ -1,15 +1,18 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"text/tabwriter"
+	"time"
 
 	"github.com/nestai-tools/genesis"
 )
 
-const registerUsage = "Usage: genesis workspace register [directory] [--name <name>]"
+const registerUsage = "Usage: genesis workspace register [directory] [--name <name>] [--move | --copy]"
 const unregisterUsage = "Usage: genesis workspace unregister <name>"
 
 func runWorkspace(args []string, stdout, stderr io.Writer) int {
@@ -24,11 +27,17 @@ func runWorkspace(args []string, stdout, stderr io.Writer) int {
 		flags.SetOutput(stderr)
 		flags.Usage = func() { fmt.Fprintln(stderr, registerUsage) }
 		name := flags.String("name", "", "Name in the workspace registry.")
+		move := flags.Bool("move", false, "Reattach a missing instance at a new path.")
+		copyFolder := flags.Bool("copy", false, "Register a separate local copy.")
 		directory, err := parseDirectory(flags, args[1:])
 		if err != nil {
 			return flagExitCode(err)
 		}
-		entry, err := genesis.Register(directory, *name)
+		if *copyFolder && *move {
+			flags.Usage()
+			return 2
+		}
+		entry, err := genesis.RegisterWithOptions(directory, *name, genesis.RegisterOptions{Move: *move, Copy: *copyFolder})
 		if err != nil {
 			fmt.Fprintf(stderr, "genesis workspace register: %v\n", err)
 			return 1
@@ -86,12 +95,60 @@ func runListWorkspaces(stdout, stderr io.Writer, all, asJSON bool) int {
 	if asJSON {
 		return writeResultJSON(stdout, stderr, "list", entries)
 	}
+	if len(entries) == 0 {
+		return 0
+	}
+	w := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "WORKSPACE\tSTATUS\tGRAPH\tRAG\tLAST SEEN\tPATH")
 	for _, entry := range entries {
-		if entry.Available {
-			fmt.Fprintf(stdout, "%s\t%s\n", entry.Name, entry.Path)
-		} else {
-			fmt.Fprintf(stdout, "%s\t%s (unavailable)\n", entry.Name, entry.Path)
+		seen := "–"
+		if !entry.LastSeen.IsZero() {
+			seen = entry.LastSeen.Local().Format(time.DateTime)
 		}
+		graph, rag := "–", "–"
+		if entry.Generation != "" {
+			graph = fmt.Sprint(entry.Nodes)
+			rag = fmt.Sprint(entry.Entries)
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", printable(entry.Name), entry.Status, graph, rag, seen, printable(entry.Path))
+	}
+	w.Flush()
+	return 0
+}
+
+func runGC(args []string, out, stderr io.Writer) int {
+	f := flag.NewFlagSet("genesis gc", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	apply := f.Bool("apply", false, "Delete only eligible unused projections.")
+	asJSON := f.Bool("json", false, "Write JSON.")
+	if err := f.Parse(args); err != nil {
+		return flagExitCode(err)
+	}
+	if f.NArg() != 0 {
+		f.Usage()
+		return 2
+	}
+	report, err := genesis.GC(context.Background(), *apply)
+	if err != nil {
+		return fail(stderr, "gc", err)
+	}
+	if *asJSON {
+		return writeResultJSON(out, stderr, "gc", report)
+	}
+	fmt.Fprintf(out, "GENESIS GC · %d live generations · %d orphaned spaces · %d unused vectors\n", report.Retained, report.Orphans, report.Unused)
+	for _, item := range report.Items {
+		state := "protected"
+		if item.Eligible {
+			state = "eligible"
+		}
+		if item.Removed {
+			state = "removed"
+		}
+		fmt.Fprintf(out, "%s %s · %.12s %.12s · %d nodes · %d entries · %d unused vectors\n", item.Reason, state, printable(item.Space), printable(item.Generation), item.Nodes, item.Entries, item.Unused)
+	}
+	fmt.Fprintf(out, "%d eligible · %d removed · %.1f MiB estimated PostgreSQL data\n", report.Eligible, report.Removed, float64(report.Bytes)/(1<<20))
+	if !*apply {
+		fmt.Fprintln(out, "Report only. Use genesis gc --apply to clean eligible data.")
 	}
 	return 0
 }

@@ -10,8 +10,9 @@ import (
 
 const historyUsage = `Usage:
   genesis history <id> [--workspace <name>] [--json]
-  genesis show <id> --revision <n> [--sha256 <hex>] [--part markdown|original|metadata|extraction] [--workspace <name>]
+  genesis show <id> --revision <n> [--sha256 <hex>] [--part markdown|original|tex|metadata|extraction] [--workspace <name>]
   genesis diff <id> --from <n> --to <n> [--workspace <name>] [--json]
+  genesis diff <id> --knowledge [--from <n> --to <n>] [--workspace <name>] [--json]
 
 For workspace history, run git log --oneline in the workspace.
 Show writes raw file contents to stdout. Redirect --part original to a file.`

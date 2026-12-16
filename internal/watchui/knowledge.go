@@ -1,0 +1,113 @@
+package watchui
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	lg "charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/nestai-tools/genesis/analysis"
+)
+
+func number(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + " " + s[i:]
+	}
+	return s
+}
+
+// KnowledgeRows is shared by the plain status command and the dashboard.
+// Transpose the table on narrow terminals to keep all five measurements.
+func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string {
+	title, label, extracted, approved := blue, muted, bold, mint
+	if !styled {
+		title, label, extracted, approved = lg.Style{}, lg.Style{}, lg.Style{}, lg.Style{}
+	}
+	x, a := s.Extracted, s.Counts
+	columns := []struct {
+		name            string
+		draft, accepted int
+	}{
+		{"Artifacts", x.Artifacts, a.Artifacts},
+		{"Mentions", x.Mentions, a.Mentions},
+		{"Assertions", x.Assertions, a.Assertions},
+		{"Relations", x.Relations, a.Relations},
+		{"Evidence", x.Evidence, a.Evidence},
+	}
+	var rows []string
+	if width >= 74 {
+		size := min(17, (width-10)/len(columns))
+		top, draft, final := "KNOWLEDGE ", "EXTRACTED ", "APPROVED  "
+		for _, c := range columns {
+			top += fmt.Sprintf("%*s", size, strings.ToUpper(c.name))
+			draft += fmt.Sprintf("%*s", size, number(c.draft))
+			final += fmt.Sprintf("%*s", size, number(c.accepted))
+		}
+		rows = append(rows, title.Render(top[:10])+label.Render(top[10:]), extracted.Render(draft), approved.Render(final))
+	} else {
+		size := min(16, (width-10)/2)
+		rows = append(rows, title.Render("KNOWLEDGE ")+label.Render(fmt.Sprintf("%*s", size, "EXTRACTED"))+approved.Render(fmt.Sprintf("%*s", size, "APPROVED")))
+		for _, c := range columns {
+			rows = append(rows, label.Render(fmt.Sprintf("%-10s", c.name))+extracted.Render(fmt.Sprintf("%*s", size, number(c.draft)))+approved.Render(fmt.Sprintf("%*s", size, number(c.accepted))))
+		}
+	}
+	line := func(name string, values ...string) {
+		s := title.Render(name) + "  " + strings.Join(values, " · ")
+		rows = append(rows, strings.Split(ansi.Wrap(s, width, ""), "\n")...)
+	}
+	if a.Evidence != s.ActiveEvidence {
+		line("CURRENT", number(s.ActiveEvidence)+" active evidence")
+	}
+	if p := s.Progress; p != nil && len(p.Tasks) > 0 {
+		task := p.Tasks[0]
+		switch p.Stage {
+		case "knowledge.crosscheck":
+			c := task.Check
+			if c.Artifacts > 0 {
+				line("CROSS-CHECK", number(c.Checked)+"/"+number(c.Artifacts)+" checked", number(c.Findings)+" findings", number(c.NewRelations)+" new relations", number(c.Conflicts)+" conflicts", number(c.Ambiguous)+" ambiguous")
+			}
+		case "knowledge.temporal":
+			d := task.Synthesis
+			line("TEMPORAL", number(d.Events)+" events", number(d.Links)+" links", number(d.Reviewed)+" reviewed")
+		case "knowledge.reconcile":
+			d := task.Synthesis
+			line("RECONCILE", number(d.Cases)+" comparisons", number(d.Conflicts)+" conflicts", number(d.Ambiguous)+" ambiguous")
+		case "knowledge.discover":
+			d := task.Discovery
+			if d.Proposed > 0 {
+				line("AUTO REVIEW", number(d.Reviewed)+"/"+number(d.Proposed)+" reviewed", number(d.Accepted)+" accepted", number(d.Rejected)+" rejected", number(d.Ambiguous)+" ambiguous", number(d.Explicit)+" explicit")
+			}
+		case "knowledge.review":
+			r := task.Review
+			line("REVIEW", clean(task.ID), number(r.Reviewed)+"/"+number(r.Candidates)+" candidates reviewed", number(r.Merges)+" merges", number(r.Uncertain)+" uncertain")
+			if r.RecheckWorkers > 0 {
+				line("MERGE CHECKS", number(r.Resolved)+"/"+number(r.Candidates)+" resolved", number(r.Waiting)+" waiting on dependencies")
+				line("DECISIONS", number(r.Confirmed)+" confirmed", number(r.Separate)+" kept separate", number(r.Redirected)+" redirected")
+			} else if r.Rechecks > 0 {
+				info := []string{number(task.Rechecked()) + " rechecked"}
+				if r.Resolved > 0 {
+					info = append(info, number(r.Resolved)+"/"+number(r.Candidates)+" identities resolved")
+				}
+				line("MERGE CHECKS", info...)
+			}
+		}
+	}
+	if s.DiscoveryGroups > 0 && s.Discovery == "" {
+		line("DISCOVERY", number(s.DiscoveryGroups)+" candidate groups")
+	}
+	if s.Discovery != "" {
+		line("DISCOVERY", number(s.Inferred)+" inferred", number(s.AmbiguousRelations)+" ambiguous")
+	}
+	if s.Temporal != "" && (s.Progress == nil || s.Progress.Stage != "knowledge.temporal" || s.Progress.Phase != "running") {
+		line("CHRONOLOGY", number(s.Events)+" events", number(s.TimeLinks)+" links", number(s.TemporalAmbiguous)+" ambiguous")
+	}
+	if s.Reconcile != "" && (s.Progress == nil || s.Progress.Stage != "knowledge.reconcile" || s.Progress.Phase != "running") {
+		line("SOURCES", number(s.Comparisons)+" comparisons", number(s.Conflicts)+" conflicts", number(s.Unresolved)+" ambiguous")
+	}
+	if s.Status == "ready" && a.Artifacts > 0 {
+		line("PUBLISHED", number(a.Artifacts)+" unique artifacts")
+	}
+	return rows
+}

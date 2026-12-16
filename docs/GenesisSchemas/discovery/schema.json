@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:discovery",
+  "type": "object",
+  "properties": {
+    "schema": {"const": "genesis.discovery/v1"},
+    "snapshot_sha256": {"$ref": "#/definitions/hash"},
+    "crosscheck_sha256": {"$ref": "#/definitions/hash"},
+    "model": {
+      "type": "object",
+      "properties": {
+        "provider": {"type": "string"}, "model": {"type": "string"},
+        "effort": {"type": "string"}, "language": {"type": "string"}
+      },
+      "required": ["provider", "model", "effort", "language"],
+      "additionalProperties": false
+    },
+    "fallback": {"$ref": "#/properties/model"},
+    "fallback_groups": {"type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
+    "groups": {"type": "integer", "minimum": 1},
+    "proposals": {"type": "array", "items": {"$ref": "#/definitions/proposal"}}
+  },
+  "required": ["schema", "snapshot_sha256", "model", "groups", "proposals"],
+  "additionalProperties": false,
+  "definitions": {
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "uuid": {"type": "string", "format": "uuid"},
+    "text": {"type": "string", "pattern": "\\S"},
+    "proposal": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/definitions/uuid"},
+        "kind": {"const": "inferred"},
+        "via": {"$ref": "#/definitions/uuid"},
+        "subject": {"$ref": "#/definitions/uuid"},
+        "predicate": {"$ref": "#/definitions/text"},
+        "target": {"$ref": "#/definitions/uuid"},
+        "reason": {"$ref": "#/definitions/text"},
+        "confidence": {"enum": ["low", "medium", "high"]},
+        "evidence": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"$ref": "#/definitions/uuid"}},
+        "history": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "actor": {"enum": ["ai", "manual"]},
+              "decision": {"enum": ["accept", "reject", "ambiguous", "explicit"]},
+              "reason": {"$ref": "#/definitions/text"}
+            },
+            "required": ["actor", "decision", "reason"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["id", "kind", "via", "subject", "predicate", "target", "reason", "confidence", "evidence", "history"],
+      "additionalProperties": false
+    }
+  }
+}

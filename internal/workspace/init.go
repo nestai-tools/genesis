@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -19,6 +21,7 @@ const (
 type config struct {
 	Version   int `json:"version"`
 	Workspace struct {
+		ID   string `json:"id,omitempty"`
 		Name string `json:"name"`
 	} `json:"workspace"`
 	AI  AISettings   `json:"ai"`
@@ -57,6 +60,9 @@ func Init(directory string) (string, error) {
 	head, err := r.head()
 	if err != nil {
 		return root, err
+	}
+	if _, err := r.ensureProjectID(); err != nil {
+		return "", err
 	}
 	var paths []string
 	if err := installSkills(root, &paths, head == ""); err != nil {
@@ -115,6 +121,7 @@ func prepareWorkspace(directory string) (string, error) {
 		return "", err
 	}
 	metadata := config{Version: schemaVersion, AI: DefaultAISettings(), Git: &gitSettings{AutoCommit: !exists}}
+	metadata.Workspace.ID = uuid.NewString()
 	metadata.Workspace.Name = filepath.Base(root)
 	data, err := json.MarshalIndent(metadata, "", "  ")
 	if err != nil {
@@ -137,21 +144,30 @@ func Check(root string) error {
 }
 
 func readConfig(path string) error {
+	_, err := projectID(path)
+	return err
+}
+
+func projectID(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var metadata config
 	if err := json.Unmarshal(data, &metadata); err != nil {
-		return fmt.Errorf("read %s: %w", path, err)
+		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	if metadata.Version != schemaVersion {
-		return fmt.Errorf("%s: unsupported workspace schema version %d (expected %d)", path, metadata.Version, schemaVersion)
+		return "", fmt.Errorf("%s: unsupported workspace schema version %d (expected %d)", path, metadata.Version, schemaVersion)
 	}
 	if metadata.Workspace.Name == "" {
-		return fmt.Errorf("%s: workspace.name is required", path)
+		return "", fmt.Errorf("%s: workspace.name is required", path)
 	}
-	return nil
+	id := metadata.Workspace.ID
+	if id != "" && !validUUID(id) {
+		return "", fmt.Errorf("%s: invalid workspace.id UUID", path)
+	}
+	return id, nil
 }
 
 func initRepository(root string) error {

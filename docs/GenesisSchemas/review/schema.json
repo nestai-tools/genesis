@@ -4,6 +4,7 @@
   "type": "object",
   "properties": {
     "schema": {"const": "genesis.review/v1"},
+    "process": {"type": "boolean"},
     "change": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "sequence": {"type": "integer", "minimum": 1},
     "matches": {

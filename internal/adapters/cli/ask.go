@@ -68,7 +68,7 @@ func runAsk(args []string, stdout, stderr io.Writer) int {
 		if opt.Language == "" {
 			opt.Language = defaults.Language
 		}
-		generate, err = localModel(&opt.Settings, defaults)
+		generate, err = localModel(root, "ask", &opt.Settings, defaults)
 		if err != nil {
 			return fail(stderr, "ask", err)
 		}

@@ -15,11 +15,11 @@ var files embed.FS
 
 func Response(stage string) (json.RawMessage, error) {
 	switch stage {
-	case "ask-plan", "ask":
+	case "schema-global-review", "schema-discovery", "schema-review", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "reconcile":
 		return files.ReadFile(stage + "/response.schema.json")
 	case "structure":
 		return files.ReadFile("structure/response.schema.json")
-	case "knowledge":
+	case "knowledge", "schema-enrich":
 		return files.ReadFile("delta/response.schema.json")
 	case "review":
 		return files.ReadFile("review/response.schema.json")
@@ -32,7 +32,7 @@ func Response(stage string) (json.RawMessage, error) {
 
 var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 	loader := gojsonschema.NewSchemaLoader()
-	names := []string{"artifact", "mention", "assertion", "relation", "evidence", "run", "structure", "delta", "review", "media", "media-context"}
+	names := []string{"profile", "artifact", "mention", "assertion", "relation", "evidence", "run", "structure", "delta", "review", "media", "media-context", "knowledge-delta", "discovery", "event", "temporal", "reconcile"}
 	for _, name := range names {
 		data, err := files.ReadFile(name + "/schema.json")
 		if err != nil {
@@ -50,7 +50,7 @@ var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 		}
 		out[name] = schema
 	}
-	for _, stage := range []string{"structure", "knowledge", "review", "media", "ask-plan", "ask"} {
+	for _, stage := range []string{"schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "reconcile"} {
 		data, err := Response(stage)
 		if err != nil {
 			return nil, err
@@ -63,6 +63,15 @@ var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 	}
 	return out, nil
 })
+
+// Violation exposes the failed schema rule separately from a message which
+// may contain submitted values. Callers must still check field names.
+type Violation struct {
+	Field, Rule string
+	message     string
+}
+
+func (v *Violation) Error() string { return v.message }
 
 func Validate(name string, data []byte) error {
 	all, err := compiled()
@@ -81,7 +90,18 @@ func Validate(name string, data []byte) error {
 		return err
 	}
 	if !result.Valid() {
-		return fmt.Errorf("%s: %s", name, result.Errors()[0])
+		first := result.Errors()[0]
+		field := first.Field()
+		if first.Type() == "required" {
+			if key, ok := first.Details()["property"].(string); ok {
+				if field == "(root)" {
+					field = key
+				} else {
+					field += "." + key
+				}
+			}
+		}
+		return &Violation{Field: field, Rule: first.Type(), message: fmt.Sprintf("%s: %s", name, first)}
 	}
 	return nil
 }

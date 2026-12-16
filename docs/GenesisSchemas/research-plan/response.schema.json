@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "actions": {
+      "type": "array", "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "tool": {"type": "string", "enum": ["search", "retrieve", "artifact", "relations", "timeline", "compare", "read_section", "expand"]},
+          "query": {"type": "string", "minLength": 1, "maxLength": 256}
+        },
+        "required": ["tool", "query"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["actions"],
+  "additionalProperties": false
+}

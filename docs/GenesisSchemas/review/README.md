@@ -5,6 +5,7 @@ Po przyjęciu [propozycji](../delta/README.md) Genesis zapisuje [rekord `genesis
 | Pole | Znaczenie |
 | --- | --- |
 | `change` | SHA-256 niezmiennej propozycji |
+| `process` | Opcjonalne oznaczenie zatwierdzenia w automatycznym przebiegu |
 | `sequence` | Kolejność przyjęcia propozycji w workspace, używana przy odtwarzaniu wiedzy |
 | `matches` | Pary `incoming` i `candidate` z nazwą lub aliasem, które wywołały wątpliwość |
 | `profiles` | Opisy obiektów i próbka ich dowodów z chwili przeglądu, dostępne także po scaleniu |

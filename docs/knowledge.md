@@ -18,6 +18,24 @@ Genesis sprawdza aktualność planu, identyfikatory, odwołania, granice partii 
 
 ## Drugi przebieg od wszystkich artefaktów do dokumentów
 
+Ten przebieg jest opcjonalny. Domyślnie [process](process.md#opcjonalny-cross-check) po ekstrakcji przechodzi do przeglądu tożsamości i zachowuje dostęp do wcześniej zapisanych raportów.
+
+### Samodzielna kontrola z dostawcą AI
+
+`--plan` oblicza zakres lokalnie. `--auto` przekazuje opisy artefaktów i wybrane bloki skonfigurowanemu dostawcy. Działa również wtedy, gdy `process` uznaje starszy raport za wystarczający. W drugim terminalu można obserwować kontrolę przez `status --watch`.
+
+```bash
+genesis knowledge crosscheck --workspace library --mode adaptive --plan
+genesis knowledge crosscheck --workspace library --mode adaptive --auto --workers 4
+genesis status --workspace library --watch
+```
+
+[Ustawienia AI](models.md) opisują dobór modelu, poziomu rozumowania i wznowienie przez `--reuse-from`. Wybierz `--mode strict` do pełnego przeglądu. `--auto` korzysta z mechanizmu partii, ponowień i walidacji z `process`. Zmiana liczby pracowników (1–32) nie zmienia zakresu. Poprawne wyniki z pamięci podręcznej można wykorzystać ponownie. W razie przerwania ponów tę samą komendę. Wynik zawiera ścieżkę do raportu w `knowledge/crosschecks/`. Samodzielne uruchomienie nie stosuje uwag, nie zatwierdza propozycji i nie uruchamia następnych etapów. W Go wywołaj akcję `knowledge.crosscheck` z `Auto: true` i funkcją `analysis.Generate`.
+
+### Kontrola przez zewnętrznego agenta
+
+Poniższy przykład dotyczy kontroli pełnej (`--mode strict`). Po zbudowaniu [indeksów](indexes.md) dostępna jest również kontrola wybranych fragmentów. Przy `--mode adaptive` zachowaj ten sam tryb przy przygotowaniu i wysyłaniu odpowiedzi. Użyj zakresów `selected_windows` oraz pustego `reviewed_sections`. W `process` po kontroli działa wtedy [osobna weryfikacja uzupełnień](GenesisSchemas/crosscheck-review/README.md).
+
 Opcjonalny [genesis-crosscheck](../skills/genesis-crosscheck/SKILL.md) działa w obrębie jednego workspace. Przykładowe polecenie dla agenta brzmi „Użyj genesis-crosscheck. Sprawdź równolegle wszystkie artefakty w każdym opracowanym dokumencie, po 12 artefaktów na grupę”.
 
 ```bash
@@ -67,6 +85,14 @@ genesis knowledge review "$change" --auto --submit answer.json --ticket "$ticket
 
 `--prepare` zwraca zadanie bez publikacji. [Odpowiedź](GenesisSchemas/review/README.md) musi zawierać jedną decyzję dla każdego spornego UUID. AI podaje cel, powód i pewność. Wspólna nazwa może dotyczyć dwóch obiektów, np. zegarków różnych właścicieli. Przy wątpliwościach AI zachowuje je oddzielnie. Scalenie przez AI wymaga wysokiej pewności. Genesis ponownie weryfikuje źródło, stan bazy, dozwolone cele, typy i spójność relacji. Automatyczny przegląd rozstrzyga tożsamości. Uwagi `ambiguous` i `conflict` z osobnego raportu `crosscheck` pozostają w raporcie. Ocena wszystkich twierdzeń w dokumentach wymaga osobnego przebiegu.
 
+### Równoległa kontrola scaleń
+
+Przy `genesis process --adaptive-batching --workers 8` pierwsze partie AI oceniają tożsamości niezależnie. Do pierwszej oceny Genesis przekazuje wyłącznie cele o takim samym typie artefaktu, z pominięciem wielkości liter. Gdy żaden cel nie spełnia tego warunku, w zadaniu zostaje tylko własny UUID i model podaje uzasadnienie pozostawienia artefaktu osobno. Oryginalne dopasowania pozostają w historii przeglądu. Genesis ponownie weryfikuje odpowiedzi AI, również te zachowane sprzed filtrowania.
+
+Następnie Genesis buduje w pamięci graf zależności decyzji w obrębie jednej propozycji. Uwzględnia wszystkich wcześniejszych kandydatów na cel scalenia i wcześniejsze końce relacji. Dzięki temu wybór alternatywnego celu zależy od tych samych ocen, co w przebiegu sekwencyjnym.
+
+Gdy decyzja pozwalałaby scalić artefakt z już scalonym obiektem albo połączyć oba końce jednej relacji, AI ponownie ocenia tę tożsamość z ograniczoną listą celów. Po każdej odpowiedzi ruszają kolejne gotowe zadania. Blokada w jednej gałęzi wstrzymuje jej zależne decyzje, a pozostałe gałęzie mogą zakończyć pracę. Genesis publikuje dopiero komplet zwalidowanych decyzji w pierwotnej kolejności. Po wznowieniu z innym limitem pracowników ponownie sprawdza pasujące zapisane odpowiedzi. [Liczniki w statusie](process.md#liczniki-wiedzy) pokazują postęp kontroli.
+
 ## Sprawdzenie i zmiana decyzji
 
 Po zatwierdzeniu `review` nadal pokazuje pierwotne dopasowania, fragmenty źródeł, bieżące decyzje i historię. W `knowledge/index.md` otwórz wpis w sekcji „Decyzje po zatwierdzeniu”. Ścieżkę do tego pliku zwraca pole `audit`. Ponowne `--auto` dla przyjętej propozycji zwraca zapisane decyzje, w tym ręczne korekty.
@@ -103,7 +129,7 @@ Po zatwierdzeniu skorzystaj z [nawigacji po wiedzy](navigation.md) w `projection
 | `index.md` | Indeks workspace |
 | `changes/<sha>.json` | Niezmienna propozycja |
 | `reviews/<sha>/index.md` i `artifacts/*.md` pod tym samym katalogiem | Podgląd do oceny |
-| `crosschecks/<sha>/index.md` i `report.json` | Kontrola pełnego zbioru, zakres i uwagi |
+| `crosschecks/<sha>/index.md` i `report.json` | Kontrola pełna lub selektywna, zakres i uwagi |
 | `superseded/<sha>.json` | Powiązanie poprzedniej i nowej propozycji z zastosowanymi korektami |
 | `accepted/<sha>.json` i `accepted/<sha>.md` | [Decyzje o tożsamościach i ich historia](GenesisSchemas/review/README.md) |
 | `artifacts/<uuid>.json` i `artifacts/<uuid>.md` | Zatwierdzony artefakt i karta |

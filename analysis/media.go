@@ -68,7 +68,22 @@ func (s *session) media(ctx context.Context, opt Options, generate Generate, res
 	}
 	doc := mediaContext{Schema: "genesis.media-context/v1", ManifestSHA: sha}
 	pageText := map[int]string{}
-	for _, f := range s.fragments {
+	fragments := s.fragments
+	if s.rev.TeX != "" {
+		// Captions belong to physical pages, never to approximate TeX matches.
+		raw, err := s.dir.ReadFile(s.rev.Extraction)
+		if err != nil {
+			return Result{}, err
+		}
+		var pdf struct {
+			Pages []workspace.SourceFragment `json:"pdf_fragments"`
+		}
+		if err := json.Unmarshal(raw, &pdf); err != nil {
+			return Result{}, err
+		}
+		fragments = pdf.Pages
+	}
+	for _, f := range fragments {
 		if f.Page > 0 {
 			r := []rune(f.Text)
 			pageText[f.Page] = string(r[:min(len(r), 1200)])

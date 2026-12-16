@@ -170,6 +170,19 @@ func (s *source) checkDelta(d *delta, known []artifact) error {
 			return fmt.Errorf("invalid source quotation %s", e.ID)
 		}
 	}
+	if r.DomainSHA != "" {
+		frozen, err := readSchemaVersion(s.dir, r.DomainSHA)
+		if err != nil {
+			return err
+		}
+		draft := *d
+		draft.Artifacts = slices.Clone(d.Artifacts)
+		draft.Assertions = slices.Clone(d.Assertions)
+		draft.Relations = slices.Clone(d.Relations)
+		if err = frozen.validateFacts(&draft, known); err != nil {
+			return err
+		}
+	}
 	return d.references(known)
 }
 
@@ -190,8 +203,15 @@ func readChange(dir *os.Root, id string) (delta, error) {
 }
 
 func (s *source) propose(lock *workspace.RevisionLock, d *delta, result Result, dry bool, amendment *amendment) (Result, error) {
+	return s.prepareProposal(d, result, dry, amendment, lock.SaveKnowledge)
+}
+
+func (s *source) prepareProposal(d *delta, result Result, dry bool, amendment *amendment, save func(string, map[string][]byte) error) (Result, error) {
 	known, err := loadArtifacts(s.dir)
 	if err != nil {
+		return Result{}, err
+	}
+	if err = s.domain.validateFacts(d, known); err != nil {
 		return Result{}, err
 	}
 	if err = s.checkDelta(d, known); err != nil {
@@ -262,7 +282,7 @@ func (s *source) propose(lock *workspace.RevisionLock, d *delta, result Result, 
 	if amendment != nil {
 		action = "revise"
 	}
-	return result, lock.SaveKnowledge(fmt.Sprintf("knowledge: %s %s r%d\n\nGenesis-Document: %s", action, s.id, s.rev.Number, s.id), files)
+	return result, save(fmt.Sprintf("knowledge: %s %s r%d\n\nGenesis-Document: %s", action, s.id, s.rev.Number, s.id), files)
 }
 
 func newReview(id string, d *delta, known []artifact) Review {
@@ -293,6 +313,8 @@ func ReviewChange(ctx context.Context, root, id string, accept bool, decisions m
 
 type ReviewOptions struct {
 	Settings
+	process  bool
+	workers  int
 	Auto     bool
 	Ticket   string
 	Answer   json.RawMessage
@@ -333,7 +355,7 @@ func ReviewKnowledge(ctx context.Context, root, id string, opt ReviewOptions, ge
 		return out, err
 	}
 	opt.Ticket = out.Task.Ticket
-	opt.Answer, err = out.generateChoices(ctx, opt.Settings, generate)
+	opt.Answer, err = out.generateChoices(ctx, root, opt, generate)
 	if err != nil {
 		return Review{}, err
 	}
@@ -407,6 +429,10 @@ func reviewLocked(ctx context.Context, root, id string, opt ReviewOptions, accep
 		return Review{}, err
 	}
 	out = newReview(id, &d, g.Artifacts)
+	if opt.Auto {
+		out.semanticCandidates(signals(ctx), g.Artifacts, d.Artifacts)
+	}
+	out.Process = opt.process
 	out.Decisions = decisions
 	out.capture(g, d)
 	if opt.Auto {
@@ -489,6 +515,10 @@ func publishReview(ctx context.Context, dir *os.Root, lock *workspace.RevisionLo
 	view, err := makeView(ctx, dir, g, &out.DecisionLog, edition{}, nil)
 	if err != nil {
 		return Review{}, err
+	}
+	for id := range view.Inferred {
+		file := view.ByID[id].Card
+		files[file] = append(files[file], inferenceMarker+view.inferenceMarkdown(id)...)
 	}
 	_, nextViews, priorViews, err := prepareViews(ctx, dir, view, false)
 	if err != nil {

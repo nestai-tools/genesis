@@ -9,10 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
+
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/skills"
@@ -20,6 +19,10 @@ import (
 
 // The reverse pass is opt-in. It never writes into accepted knowledge.
 type CheckOptions struct {
+	ReuseFrom string `json:"reuse_from,omitempty"`
+	model     *Settings
+	prior     []Settings
+	Mode      string          `json:"mode,omitempty"`
 	GroupSize int             `json:"group_size"`
 	Workers   int             `json:"workers"`
 	Ticket    string          `json:"ticket,omitempty"`
@@ -52,6 +55,7 @@ type Finding struct {
 	Target    string `json:"target,omitempty"`
 }
 type CheckAnswer struct {
+	compact   bool
 	Group     int       `json:"group"`
 	Document  string    `json:"document_id"`
 	Artifacts []string  `json:"reviewed_artifacts"`
@@ -59,28 +63,42 @@ type CheckAnswer struct {
 	Findings  []Finding `json:"findings"`
 }
 type CheckPlan struct {
-	Groups       [][]artifact    `json:"groups"`
-	Documents    []CheckDocument `json:"documents"`
-	Jobs         []CheckJob      `json:"jobs"`
-	Changes      []string        `json:"pending_changes"`
-	Skipped      []string        `json:"skipped"`
-	KnowledgeSHA string          `json:"knowledge_sha256"`
-	SkillSHA     string          `json:"skill_sha256"`
+	strictBatches  int
+	FullDocuments  []string      `json:"full_documents,omitempty"`
+	Mode           string        `json:"mode,omitempty"`
+	Windows        []CheckWindow `json:"selected_windows,omitempty"`
+	IndexSHA       string        `json:"index_sha256,omitempty"`
+	knownRelations map[relationKey]bool
+	Groups         [][]artifact    `json:"groups"`
+	Documents      []CheckDocument `json:"documents"`
+	Jobs           []CheckJob      `json:"jobs"`
+	Changes        []string        `json:"pending_changes"`
+	Skipped        []string        `json:"skipped"`
+	KnowledgeSHA   string          `json:"knowledge_sha256"`
+	SkillSHA       string          `json:"skill_sha256"`
 }
 type CheckResult struct {
-	Status    string     `json:"status"`
-	Ticket    string     `json:"ticket"`
-	Artifacts int        `json:"artifacts"`
-	Documents int        `json:"documents"`
-	Groups    int        `json:"groups"`
-	Checks    int        `json:"checks"`
-	Pairs     int        `json:"artifact_document_pairs"`
-	Sections  int        `json:"artifact_section_pairs"`
-	Findings  int        `json:"findings"`
-	Skipped   []string   `json:"skipped"`
-	Index     string     `json:"index,omitempty"`
-	Path      string     `json:"path,omitempty"`
-	Plan      *CheckPlan `json:"plan,omitempty"`
+	Model         *Settings  `json:"model,omitempty"`
+	ReuseFrom     []Settings `json:"reuse_from,omitempty"`
+	StrictBatches int        `json:"strict_batches,omitempty"`
+	FullDocuments []string   `json:"full_documents,omitempty"`
+	Mode          string     `json:"mode,omitempty"`
+	Selected      int        `json:"selected_artifact_blocks,omitempty"`
+	Possible      int        `json:"possible_artifact_blocks,omitempty"`
+	Batches       int        `json:"selected_batches,omitempty"`
+	Status        string     `json:"status"`
+	Ticket        string     `json:"ticket"`
+	Artifacts     int        `json:"artifacts"`
+	Documents     int        `json:"documents"`
+	Groups        int        `json:"groups"`
+	Checks        int        `json:"checks"`
+	Pairs         int        `json:"artifact_document_pairs"`
+	Sections      int        `json:"artifact_section_pairs"`
+	Findings      int        `json:"findings"`
+	Skipped       []string   `json:"skipped"`
+	Index         string     `json:"index,omitempty"`
+	Path          string     `json:"path,omitempty"`
+	Plan          *CheckPlan `json:"plan,omitempty"`
 }
 
 func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
@@ -121,7 +139,23 @@ func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
 			return plan, fmt.Errorf("structure %s: %w", doc.ID, err)
 		}
 		active[s.id] = report.StructureSHA
-		plan.Documents = append(plan.Documents, CheckDocument{ID: s.id, Revision: s.rev.Number, SourceSHA: s.rev.SHA256, StructureSHA: report.StructureSHA, Sections: st.Sections, Blocks: s.inputBlocks(s.blocks), addresses: s.blocks})
+		blocks := s.inputBlocks(s.blocks)
+		for i, sec := range st.Sections {
+			page := fmt.Sprintf("documents/%s/sections/%04d.md", s.id, i+1)
+			raw, err := dir.ReadFile(page)
+			if err != nil {
+				return plan, err
+			}
+			text := string(raw)
+			for k := sec.First - 1; k < sec.Last; k++ {
+				value, err := verifiedBlock(page, text, blocks[k].ID, blocks[k].Text)
+				if err != nil {
+					return plan, err
+				}
+				blocks[k].Text = value
+			}
+		}
+		plan.Documents = append(plan.Documents, CheckDocument{ID: s.id, Revision: s.rev.Number, SourceSHA: s.rev.SHA256, StructureSHA: report.StructureSHA, Sections: st.Sections, Blocks: blocks, addresses: s.blocks})
 	}
 	if len(plan.Documents) == 0 {
 		return plan, errors.New("no documents with current structure")
@@ -130,6 +164,8 @@ func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
 	if err != nil {
 		return plan, err
 	}
+	plan.knownRelations = make(map[relationKey]bool)
+	plan.rememberRelations(g.Relations)
 	known := slices.Clone(g.Artifacts)
 	seen := map[string]bool{}
 	for _, a := range known {
@@ -159,6 +195,7 @@ func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
 		if err != nil {
 			return plan, err
 		}
+		plan.rememberRelations(d.Relations)
 		plan.Changes = append(plan.Changes, id)
 		for _, a := range d.Artifacts {
 			if !seen[a.ID] {
@@ -189,63 +226,14 @@ func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
 
 // Names are recall hints only. Scan every block, with Unicode boundaries, even
 // for groups without a single literal hit. The host still reads the full text.
-func (p *CheckPlan) scan(ctx context.Context, workers int) error {
-	patterns := map[string]*regexp.Regexp{}
-	for _, group := range p.Groups {
-		for _, a := range group {
-			names := append([]string{a.Label}, a.Aliases...)
-			for i, n := range names {
-				names[i] = regexp.QuoteMeta(n)
-			}
-			re, err := regexp.Compile(`(?i)(^|[^\pL\pN])(?:` + strings.Join(names, "|") + `)(?:$|[^\pL\pN])`)
-			if err != nil {
-				return err
-			}
-			patterns[a.ID] = re
-		}
-	}
-	jobs := make(chan int, len(p.Jobs))
-	for i := range p.Jobs {
-		jobs <- i
-	}
-	close(jobs)
-	var wg sync.WaitGroup
-	for range min(workers, len(p.Jobs)) {
-		wg.Go(func() {
-			for n := range jobs {
-				j := &p.Jobs[n]
-				j.Matches = map[string][]int{}
-				for _, a := range p.Groups[j.Group-1] {
-					if ctx.Err() != nil {
-						return
-					}
-					var hits []int
-					for _, b := range p.Documents[n%len(p.Documents)].Blocks {
-						if patterns[a.ID].MatchString(b.Text) {
-							hits = append(hits, b.ID)
-						}
-					}
-					if len(hits) > 0 {
-						j.Matches[a.ID] = hits
-					}
-				}
-			}
-		})
-	}
-	wg.Wait()
-	return ctx.Err()
-}
-
 func Crosscheck(ctx context.Context, root string, opt CheckOptions) (CheckResult, error) {
 	var result CheckResult
-	if opt.GroupSize == 0 {
-		opt.GroupSize = 12
-	}
+	opt.GroupSize = checkGroupSize(opt.Mode, opt.GroupSize)
 	if opt.Workers == 0 {
 		opt.Workers = 4
 	}
-	if opt.GroupSize < 1 || opt.Workers < 1 || (len(opt.Answer) == 0) != (opt.Ticket == "") {
-		return result, errors.New("positive group size and workers required, submit with ticket")
+	if opt.GroupSize < 1 || opt.GroupSize > 100 || opt.Workers < 1 || (len(opt.Answer) == 0) != (opt.Ticket == "") {
+		return result, errors.New("expected group size 1..100 and positive workers, submit with ticket")
 	}
 	lock, err := workspace.LockKnowledge(root)
 	if err != nil {
@@ -264,6 +252,13 @@ func Crosscheck(ctx context.Context, root string, opt CheckOptions) (CheckResult
 	if err = p.scan(ctx, opt.Workers); err != nil {
 		return result, err
 	}
+	if opt.Mode == "adaptive" {
+		if err := p.selectWindows(ctx, dir, opt.Workers); err != nil {
+			return result, err
+		}
+	} else if opt.Mode != "" && opt.Mode != "strict" {
+		return result, errors.New("expected strict or adaptive cross-check")
+	}
 	key, err := json.Marshal(p)
 	if err != nil {
 		return result, err
@@ -280,6 +275,27 @@ func Crosscheck(ctx context.Context, root string, opt CheckOptions) (CheckResult
 	result.Pairs = result.Artifacts * result.Documents
 	for _, d := range p.Documents {
 		result.Sections += len(d.Sections) * result.Artifacts
+		result.Possible += len(d.Blocks) * result.Artifacts
+		if p.Mode != "adaptive" {
+			size := 0
+			for i, b := range d.Blocks {
+				if i == 0 || size+len(b.Text) > checkWindowBytes {
+					result.StrictBatches += len(p.Groups)
+					size = 0
+				}
+				size += len(b.Text)
+			}
+		}
+	}
+	if p.Mode == "adaptive" {
+		result.Mode = p.Mode
+		result.Batches = len(p.Windows)
+		result.StrictBatches = p.strictBatches
+		result.FullDocuments = p.FullDocuments
+		result.Sections = 0
+		for _, w := range p.Windows {
+			result.Selected += len(w.Artifacts) * (w.Last - w.First + 1)
+		}
 	}
 	if opt.Ticket == "" {
 		result.Plan = &p
@@ -296,6 +312,7 @@ func Crosscheck(ctx context.Context, root string, opt CheckOptions) (CheckResult
 		result.Findings += len(a.Findings)
 	}
 	result.Status = "reviewed"
+	result.Model, result.ReuseFrom = opt.model, opt.prior
 	type address struct {
 		Group    int    `json:"group"`
 		Finding  int    `json:"finding"`
@@ -357,18 +374,13 @@ func (p CheckPlan) validate(data []byte) ([]CheckAnswer, error) {
 	if len(replies) != len(p.Jobs) {
 		return nil, fmt.Errorf("expected %d checks, got %d", len(p.Jobs), len(replies))
 	}
-	targets := map[string]bool{}
-	for _, group := range p.Groups {
-		for _, a := range group {
-			targets[a.ID] = true
-		}
-	}
+	targets := p.targets()
 	for i, j := range p.Jobs {
 		doc := p.Documents[i%len(p.Documents)]
 		group := p.Groups[j.Group-1]
 		answer := replies[i]
 		bad := fmt.Errorf("incomplete or out-of-order review of group %d and %s", j.Group, doc.ID)
-		if answer.Group != j.Group || answer.Document != doc.ID || len(answer.Artifacts) != len(group) || len(answer.Sections) != len(doc.Sections) || answer.Findings == nil {
+		if answer.Group != j.Group || answer.Document != doc.ID || len(answer.Artifacts) != len(group) || len(answer.Sections) != p.sectionCount(doc) || answer.Findings == nil {
 			return nil, bad
 		}
 		for n, a := range group {
@@ -381,38 +393,65 @@ func (p CheckPlan) validate(data []byte) ([]CheckAnswer, error) {
 				return nil, bad
 			}
 		}
-		seen := map[Finding]bool{}
-		for _, f := range answer.Findings {
-			if !slices.Contains(answer.Artifacts, f.Artifact) || f.Block < 1 || f.Block > len(doc.Blocks) || blank(f.Quote, f.Note) || seen[f] {
-				return nil, fmt.Errorf("invalid or duplicate finding in group %d for %s", j.Group, doc.ID)
+		if p.Mode == "adaptive" {
+			for _, f := range answer.Findings {
+				if !p.Covers(doc.ID, f.Artifact, f.Block) {
+					return nil, errors.New("finding outside selected cross-check windows")
+				}
 			}
-			seen[f] = true
-			text := doc.Blocks[f.Block-1].Text
-			if i := strings.Index(text, f.Quote); i < 0 || strings.LastIndex(text, f.Quote) != i {
-				return nil, fmt.Errorf("expected unique quotation in %s block %d", doc.ID, f.Block)
-			}
-			valid := false
-			switch f.Kind {
-			case "mention":
-				valid = !blank(f.Name) && strings.Contains(f.Quote, f.Name) && f.Target == "" && f.Value == "" && f.Predicate == ""
-			case "assertion":
-				valid = !blank(f.Predicate, f.Value) && f.Target == "" && f.Name == ""
-			case "relation":
-				valid = !blank(f.Predicate) && targets[f.Target] && f.Name == "" && f.Value == ""
-			case "ambiguous", "conflict":
-				valid = f.Name == "" && f.Value == "" && f.Target == "" && f.Predicate == ""
-			}
-			if !valid {
-				return nil, fmt.Errorf("invalid %s finding at block %d", f.Kind, f.Block)
-			}
+		}
+		if err := validateFindings(answer, doc, targets); err != nil {
+			return nil, err
 		}
 	}
 	return replies, nil
 }
 
+func (p CheckPlan) targets() map[string]bool {
+	targets := map[string]bool{}
+	for _, group := range p.Groups {
+		for _, a := range group {
+			targets[a.ID] = true
+		}
+	}
+	return targets
+}
+
+func validateFindings(answer CheckAnswer, doc CheckDocument, targets map[string]bool) error {
+	seen := map[Finding]bool{}
+	for _, f := range answer.Findings {
+		if !slices.Contains(answer.Artifacts, f.Artifact) || f.Block < 1 || f.Block > len(doc.Blocks) || blank(f.Quote, f.Note) || seen[f] {
+			return fmt.Errorf("invalid or duplicate finding in group %d for %s", answer.Group, doc.ID)
+		}
+		seen[f] = true
+		text := doc.Blocks[f.Block-1].Text
+		if i := strings.Index(text, f.Quote); i < 0 || strings.LastIndex(text, f.Quote) != i {
+			return fmt.Errorf("expected unique quotation in %s block %d", doc.ID, f.Block)
+		}
+		valid := false
+		switch f.Kind {
+		case "mention":
+			valid = !blank(f.Name) && strings.Contains(f.Quote, f.Name) && f.Target == "" && f.Value == "" && f.Predicate == ""
+		case "assertion":
+			valid = !blank(f.Predicate, f.Value) && f.Target == "" && f.Name == ""
+		case "relation":
+			valid = !blank(f.Predicate) && targets[f.Target] && f.Name == "" && f.Value == ""
+		case "ambiguous", "conflict":
+			valid = f.Name == "" && f.Value == "" && f.Target == "" && f.Predicate == ""
+		}
+		if !valid {
+			return fmt.Errorf("invalid %s finding at block %d", f.Kind, f.Block)
+		}
+	}
+	return nil
+}
+
 func (p CheckPlan) markdown(c CheckResult, replies []CheckAnswer) []byte {
 	var out strings.Builder
 	fmt.Fprintf(&out, "# Kontrola wiedzy w dokumentach\n\n[Indeks wiedzy](../../index.md) · [Raport JSON](report.json) · Do przeglądu\n\n| Artefakty | Dokumenty | Grupy | Pary artefakt–sekcja | Uwagi |\n|---|---|---|---|---|\n| %d | %d | %d | %d | %d |\n\n", c.Artifacts, c.Documents, c.Groups, c.Sections, c.Findings)
+	if p.Mode == "adaptive" {
+		fmt.Fprintf(&out, "**Kontrola selektywna** · %d z %d par artefakt–blok · %d partii. Zakres określa `selected_windows` w raporcie JSON. Zero w kolumnie sekcji oznacza brak deklaracji pełnego przeglądu sekcji.\n\n", c.Selected, c.Possible, c.Batches)
+	}
 	kinds := map[string]string{"assertion": "Twierdzenie", "mention": "Wzmianka", "relation": "Relacja", "ambiguous": "Niejednoznaczność", "conflict": "Możliwa nieścisłość"}
 	counts := map[string]int{}
 	for _, r := range replies {

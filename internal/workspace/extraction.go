@@ -26,7 +26,8 @@ type documentExtraction struct {
 	Converter        string `json:"converter"`
 	ConverterVersion string `json:"converter_version"`
 	*PDFPages
-	Fragments []SourceFragment `json:"fragments"`
+	Fragments    []SourceFragment `json:"fragments"`
+	PDFFragments []SourceFragment `json:"pdf_fragments,omitempty"`
 }
 
 type textSection struct {
@@ -36,13 +37,14 @@ type textSection struct {
 	hasHeading bool
 }
 
-func prepareRevision(staging, input, format string, images int) error {
+func prepareRevision(staging, input string, rev DocumentRevision, images int) error {
+	format := rev.Format
 	original := filepath.Join(staging, "original")
 	namedOriginal := filepath.Join(staging, "original."+format)
 	if err := os.Rename(original, namedOriginal); err != nil {
 		return err
 	}
-	extraction, markdown, err := extractDocument(namedOriginal, format)
+	extraction, markdown, err := extractDocument(namedOriginal, rev)
 	if err != nil {
 		return fmt.Errorf("%s: %w", filepath.Base(input), err)
 	}
@@ -71,7 +73,7 @@ func sourceFormat(input, original string) (string, error) {
 	}
 	extension := strings.ToLower(filepath.Ext(input))
 	switch extension {
-	case ".pdf", ".doc", ".docx", ".odt", ".xlsx", ".xlsm", ".ods", ".epub", ".txt", ".md", ".csv", ".html", ".json", ".xml":
+	case ".pdf", ".doc", ".docx", ".odt", ".xlsx", ".xlsm", ".ods", ".epub", ".txt", ".md", ".csv", ".html", ".json", ".xml", ".tex":
 		return extension[1:], nil
 	case ".htm":
 		return "html", nil
@@ -82,9 +84,19 @@ func sourceFormat(input, original string) (string, error) {
 	return "", fmt.Errorf("unsupported document format for %q", filepath.Base(input))
 }
 
-func extractDocument(path, format string) (documentExtraction, string, error) {
+func extractDocument(path string, rev DocumentRevision) (documentExtraction, string, error) {
+	format := rev.Format
+	// Links must work both in sources/<id> and the documents/<id> snapshot.
+	base := "../../" + filepath.ToSlash(filepath.Dir(rev.Original)) + "/"
+	if format == "tex" {
+		return extractTeX(path, base, documentExtraction{Format: format})
+	}
 	if format == "pdf" {
-		return extractPDF(path)
+		pdf, md, err := extractPDF(path)
+		if err != nil || rev.TeX == "" {
+			return pdf, md, err
+		}
+		return extractTeX(filepath.Join(filepath.Dir(path), "source.tex"), base, pdf)
 	}
 	sections, converter, version, err := readDocumentSections(path, format)
 	if err != nil {

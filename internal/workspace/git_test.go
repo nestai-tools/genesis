@@ -225,3 +225,65 @@ func TestMigrateRevisions(t *testing.T) {
 		})
 	}
 }
+
+func TestLargeLiteralPathList(t *testing.T) {
+	r := testRepo(t)
+	dir := filepath.Join(r.root, "knowledge")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(r.root, "user.txt"), "staged")
+	mustGit(t, r, "add", "user.txt")
+	write(t, filepath.Join(r.root, "user.txt"), "working")
+	before := mustGit(t, r, "status", "--porcelain")
+	var paths []string
+	for i := range 320 {
+		paths = append(paths, fmt.Sprintf("knowledge/%04d [raw] %s.md", i, strings.Repeat("x", 90)))
+	}
+	if pathChunk(paths) >= len(paths) {
+		t.Fatal("need more than one batch")
+	}
+	if err := r.clean(paths...); err != nil {
+		t.Fatal(err)
+	}
+	last := paths[len(paths)-1]
+	write(t, filepath.Join(r.root, last), "original")
+	if err := r.clean(paths...); err == nil || !strings.Contains(err.Error(), last) {
+		t.Fatal("missed last dirty path", err)
+	}
+	mustGit(t, r, "add", "--", last)
+	if _, err := r.checkpoint("must fail", paths); err == nil || !strings.Contains(err.Error(), "already staged") {
+		t.Fatal(err)
+	}
+	mustGit(t, r, "restore", "--staged", "--", last)
+	for _, path := range paths {
+		write(t, filepath.Join(r.root, path), "generated")
+	}
+	excludes := filepath.Join(r.root, ".git", "info", "exclude")
+	write(t, excludes, "/knowledge/0319*\n")
+	if _, err := r.checkpoint("must refuse ignored", paths); err == nil || !strings.Contains(err.Error(), last) {
+		t.Fatal("ignored path was not protected", err)
+	}
+	write(t, excludes, "")
+	for _, msg := range []string{"create", "modify", "delete"} {
+		if msg == "modify" {
+			write(t, filepath.Join(r.root, last), "updated")
+		}
+		if msg == "delete" {
+			for _, path := range paths {
+				if err := os.Remove(filepath.Join(r.root, path)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if hash, err := r.checkpoint(msg, paths); err != nil || hash == "" {
+			t.Fatal(hash, err)
+		}
+		if after := mustGit(t, r, "status", "--porcelain"); after != before || mustGit(t, r, "show", ":user.txt") != "staged" {
+			t.Fatal("unrelated changes affected", after)
+		}
+		if err := r.clean(paths...); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

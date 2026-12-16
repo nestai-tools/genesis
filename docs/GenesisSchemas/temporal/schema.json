@@ -1,0 +1,147 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:temporal",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.temporal/v1"
+    },
+    "snapshot_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "effort",
+        "language"
+      ],
+      "additionalProperties": false
+    },
+    "groups": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:genesis:v1:event"
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "before",
+              "after",
+              "during",
+              "overlaps"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "source": {
+            "$ref": "urn:genesis:v1:event#/properties/source"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "enum": [
+                    "ai",
+                    "manual"
+                  ]
+                },
+                "decision": {
+                  "type": "string",
+                  "enum": [
+                    "accept",
+                    "reject",
+                    "ambiguous"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "actor",
+                "decision",
+                "reason",
+                "at"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to",
+          "kind",
+          "reason",
+          "source",
+          "history"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "snapshot_sha256",
+    "model",
+    "groups",
+    "recorded_at",
+    "events",
+    "links"
+  ],
+  "additionalProperties": false
+}

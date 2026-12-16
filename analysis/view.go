@@ -18,14 +18,25 @@ import (
 // View is a read-only snapshot for navigation and custom projections.
 // The ordering of Rows is textual within each document, not historical time.
 type View struct {
-	Snapshot string
-	Entities []Entity
-	ByID     map[string]Entity
-	Rows     map[string][]Fact
-	Sections []TopicSection
+	Snapshot         string
+	base             string
+	relationSnapshot string
+	Temporal         *TemporalReport
+	Reconcile        *ReconcileReport
+	Events           []Event
+	TimeLinks        []TemporalLink
+	Compared         map[string]ReconcileFact
+	discovery        *DiscoveryReport
+	Inferred         map[string][]Fact
+	Entities         []Entity
+	ByID             map[string]Entity
+	Rows             map[string][]Fact
+	Sections         []TopicSection
 	// Indexed by visible section. Kept in memory for questions about the
 	// passages surrounding an accepted fact. Never serialized as facts.
-	passages map[string][]passage
+	passages    map[string][]passage
+	reviewHints []reviewContext
+	retrieved   []passage
 }
 type Entity struct {
 	ID          string         `json:"id"`
@@ -64,13 +75,16 @@ type Citation struct {
 	Archived bool   `json:"archived"`
 }
 type Fact struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
-	Subject   string    `json:"subject"`
-	Predicate string    `json:"predicate,omitempty"`
-	Value     string    `json:"value,omitempty"`
-	Target    string    `json:"target,omitempty"`
-	Source    *Citation `json:"source"`
+	ID         string      `json:"id"`
+	Kind       string      `json:"kind"`
+	Subject    string      `json:"subject"`
+	Predicate  string      `json:"predicate,omitempty"`
+	Value      string      `json:"value,omitempty"`
+	Target     string      `json:"target,omitempty"`
+	Source     *Citation   `json:"source,omitempty"`
+	Sources    []*Citation `json:"sources,omitempty"`
+	Reason     string      `json:"reason,omitempty"`
+	Confidence string      `json:"confidence,omitempty"`
 }
 
 func KnowledgeView(ctx context.Context, root string) (*View, error) {
@@ -101,6 +115,9 @@ type edition struct {
 }
 
 func makeView(ctx context.Context, dir *os.Root, g delta, pending *DecisionLog, update edition, passages map[string][]passage) (*View, error) {
+	if passages == nil {
+		passages = map[string][]passage{}
+	}
 	v := &View{ByID: map[string]Entity{}, Rows: map[string][]Fact{}, passages: passages}
 	for _, a := range g.Artifacts {
 		v.ByID[a.ID] = Entity{ID: a.ID, Type: a.Type, Label: a.Label, Aliases: a.Aliases, Description: a.Description, Card: "knowledge/artifacts/" + a.ID + ".md"}
@@ -195,7 +212,14 @@ func makeView(ctx context.Context, dir *os.Root, g delta, pending *DecisionLog, 
 	if err != nil {
 		return nil, err
 	}
-	v.Snapshot = digest(raw)
+	v.base = digest(raw)
+	v.Snapshot = v.base
+	if err := v.loadDiscovery(dir); err != nil {
+		return nil, err
+	}
+	if err := v.loadSynthesis(dir, "", nil); err != nil {
+		return nil, err
+	}
 	return v, nil
 }
 
@@ -313,6 +337,8 @@ func (v *View) reviews(dir *os.Root, pending *DecisionLog) error {
 func (v *View) statement(f Fact) string {
 	name := v.ByID[f.Subject].Label
 	switch f.Kind {
+	case "inferred":
+		return "[inferred] " + name + " → " + f.Predicate + " → " + v.ByID[f.Target].Label + " · " + f.Reason
 	case "mention":
 		return name + " · „" + f.Value + "”"
 	case "assertion":

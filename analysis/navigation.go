@@ -29,7 +29,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 	}
 	var out strings.Builder
 	out.WriteString(header)
-	for _, folder := range []string{"reviews", "accepted", "crosschecks"} {
+	for _, folder := range []string{"reviews", "accepted", "crosschecks", "discoveries", "temporal", "reconcile", "deltas"} {
 		pattern := "knowledge/" + folder + "/*/index.md"
 		if folder == "accepted" {
 			pattern = "knowledge/accepted/*.md"
@@ -54,7 +54,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 				continue
 			}
 			title := "Kontrola " + id[:12]
-			if folder == "accepted" {
+			if folder == "accepted" || folder == "deltas" || folder == "discoveries" || folder == "temporal" || folder == "reconcile" {
 				body, ok := files[name]
 				if !ok {
 					body, err = dir.ReadFile(name)
@@ -94,6 +94,18 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 			}
 			if folder == "crosschecks" {
 				heading = "Kontrole między dokumentami"
+			}
+			if folder == "discoveries" {
+				heading = "Relacje wnioskowane · historia"
+			}
+			if folder == "temporal" {
+				heading = "Analiza czasu · historia"
+			}
+			if folder == "reconcile" {
+				heading = "Porównania źródeł · historia"
+			}
+			if folder == "deltas" {
+				heading = "Zmiany wiedzy między wydaniami"
 			}
 			fmt.Fprintf(&out, "## %s\n\n%s\n", heading, list.String())
 		}

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "complete": {"type": "boolean"},
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim": {"type": "integer", "minimum": 1},
+          "decision": {"type": "string", "enum": ["supported", "unsupported", "uncertain"]}
+        },
+        "required": ["claim", "decision"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["complete", "verdicts"],
+  "additionalProperties": false
+}

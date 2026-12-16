@@ -114,6 +114,10 @@ func (d *delta) extend(s *source, batch []block, known []artifact, ticket string
 			return "", fmt.Errorf("expected a unique verbatim quote in block %d", c.Block)
 		}
 		start := b.Start + offset
+		owned := batch[c.Block-batch[0].ID]
+		if start < owned.Start || start+len(c.Quote) > owned.End {
+			return "", fmt.Errorf("quote outside assigned rows in block %d", c.Block)
+		}
 		id := newID("evidence", len(d.Evidence))
 		d.Evidence = append(d.Evidence, evidence{"genesis.evidence/v1", id, s.id, s.rev.Number, s.rev.SHA256, b.Fragment, start, start + len(c.Quote), c.Quote})
 		return id, nil
@@ -152,5 +156,5 @@ func (d *delta) extend(s *source, batch []block, known []artifact, ticket string
 		}
 		d.Relations = append(d.Relations, relation{"genesis.relation/v1", newID("relation", i), ids[r.Subject], r.Predicate, ids[r.Target], e})
 	}
-	return nil
+	return s.domain.validateFacts(d, known)
 }

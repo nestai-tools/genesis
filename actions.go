@@ -13,54 +13,166 @@ import (
 // Input describes the arguments of a UI action listed in skills.Actions.
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
-	Patch     analysis.KnowledgePatch `json:"patch,omitempty"`
-	Root      string                  `json:"root,omitempty"`
-	Directory string                  `json:"directory,omitempty"`
-	Name      string                  `json:"name,omitempty"`
-	Path      string                  `json:"path,omitempty"`
-	ID        string                  `json:"id,omitempty"`
-	Tags      []string                `json:"tags,omitempty"`
-	All       bool                    `json:"all,omitempty"`
-	Revision  int                     `json:"revision,omitempty"`
-	SHA256    string                  `json:"sha256,omitempty"`
-	Part      string                  `json:"part,omitempty"`
-	From      int                     `json:"from,omitempty"`
-	To        int                     `json:"to,omitempty"`
+	Until             string                            `json:"until,omitempty"`
+	Profiles          []string                          `json:"profiles,omitempty"`
+	Bundle            json.RawMessage                   `json:"bundle,omitempty"`
+	SchemaDecision    string                            `json:"schema_decision,omitempty"`
+	Move              bool                              `json:"move,omitempty"`
+	Copy              bool                              `json:"copy,omitempty"`
+	Apply             bool                              `json:"apply,omitempty"`
+	Providers         map[string]analysis.StageProvider `json:"-"`
+	DiscoveryFallback bool                              `json:"discovery_fallback,omitempty"`
+	Rounds            int                               `json:"rounds,omitempty"`
+	History           []analysis.ResearchTurn           `json:"history,omitempty"`
+	Crosscheck        string                            `json:"crosscheck,omitempty"`
+	Reconcile         bool                              `json:"reconcile,omitempty"`
+	Backend           string                            `json:"backend,omitempty"`
+	IndexStatus       bool                              `json:"index_status,omitempty"`
+	Disable           bool                              `json:"disable,omitempty"`
+	Draft             bool                              `json:"draft,omitempty"`
+	TeX               string                            `json:"tex,omitempty"`
+	Patch             analysis.KnowledgePatch           `json:"patch,omitempty"`
+	Root              string                            `json:"root,omitempty"`
+	Directory         string                            `json:"directory,omitempty"`
+	Name              string                            `json:"name,omitempty"`
+	Path              string                            `json:"path,omitempty"`
+	ID                string                            `json:"id,omitempty"`
+	Tags              []string                          `json:"tags,omitempty"`
+	All               bool                              `json:"all,omitempty"`
+	Revision          int                               `json:"revision,omitempty"`
+	SHA256            string                            `json:"sha256,omitempty"`
+	Part              string                            `json:"part,omitempty"`
+	From              int                               `json:"from,omitempty"`
+	To                int                               `json:"to,omitempty"`
 	analysis.Settings
-	Ticket       string            `json:"ticket,omitempty"`
-	Answer       json.RawMessage   `json:"answer,omitempty"`
-	Parallel     bool              `json:"parallel,omitempty"`
-	ValidateOnly bool              `json:"validate_only,omitempty"`
-	Change       string            `json:"change,omitempty"`
-	Decisions    map[string]string `json:"decisions,omitempty"`
-	Auto         bool              `json:"auto,omitempty"`
-	Override     map[string]string `json:"override,omitempty"`
-	Reason       string            `json:"reason,omitempty"`
-	GroupSize    int               `json:"group_size,omitempty"`
-	Workers      int               `json:"workers,omitempty"`
-	Query        string            `json:"query,omitempty"`
-	Queries      []string          `json:"queries,omitempty"`
-	Type         string            `json:"type,omitempty"`
-	Depth        int               `json:"depth,omitempty"`
-	Limit        int               `json:"limit,omitempty"`
-	Offset       int               `json:"offset,omitempty"`
-	Budget       int               `json:"budget,omitempty"`
-	Plan         bool              `json:"plan,omitempty"`
-	Rebuild      bool              `json:"rebuild,omitempty"`
+	Ticket           string            `json:"ticket,omitempty"`
+	Answer           json.RawMessage   `json:"answer,omitempty"`
+	Parallel         bool              `json:"parallel,omitempty"`
+	ValidateOnly     bool              `json:"validate_only,omitempty"`
+	Change           string            `json:"change,omitempty"`
+	Decisions        map[string]string `json:"decisions,omitempty"`
+	ReuseFrom        string            `json:"reuse_from,omitempty"`
+	Auto             bool              `json:"auto,omitempty"`
+	Override         map[string]string `json:"override,omitempty"`
+	Reason           string            `json:"reason,omitempty"`
+	GroupSize        int               `json:"group_size,omitempty"`
+	Workers          int               `json:"workers,omitempty"`
+	BatchSections    int               `json:"batch_sections,omitempty"`
+	BatchBytes       int               `json:"batch_bytes,omitempty"`
+	AdaptiveBatching bool              `json:"adaptive_batching,omitempty"`
+	Query            string            `json:"query,omitempty"`
+	Queries          []string          `json:"queries,omitempty"`
+	Type             string            `json:"type,omitempty"`
+	Chronological    bool              `json:"chronological,omitempty"`
+	Depth            int               `json:"depth,omitempty"`
+	Limit            int               `json:"limit,omitempty"`
+	Offset           int               `json:"offset,omitempty"`
+	Budget           int               `json:"budget,omitempty"`
+	Plan             bool              `json:"plan,omitempty"`
+	Rebuild          bool              `json:"rebuild,omitempty"`
 }
 
 // Invoke maps a catalog ID to the same functions used by the CLI.
 // For analyze.* a nil callback exchanges one task with the calling agent.
 // No separate model process is started unless the host supplies ai.Local.
 func Invoke(ctx context.Context, action string, in Input, generate analysis.Generate) (any, error) {
+	result, err := invoke(ctx, action, in, generate)
+	if err != nil {
+		return result, err
+	}
+	// Process schedules its own refresh after each group of parallel writes.
+	refresh := false
+	switch r := result.(type) {
+	case analysis.Result:
+		refresh = action == "knowledge.revise" && r.Status == "proposed"
+	case analysis.Review:
+		refresh = r.Status == "accepted" && (action == "knowledge.accept" || in.Auto || len(in.Override) > 0)
+	case analysis.DiscoveryResult:
+		refresh = r.Status == "complete"
+	case analysis.SynthesisResult:
+		refresh = r.Status == "complete"
+	}
+	if refresh {
+		err = analysis.RefreshIndexes(ctx, in.Root)
+	}
+	return result, err
+}
+
+func invoke(ctx context.Context, action string, in Input, generate analysis.Generate) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	switch action {
+	case "project.indexes":
+		return analysis.ProjectIndexes(ctx, in.Root, analysis.IndexOptions{Backend: in.Backend, Rebuild: in.Rebuild, Status: in.IndexStatus, Disable: in.Disable})
+	case "retrieve":
+		return analysis.Retrieve(ctx, in.Root, in.Query, in.Limit, in.Draft)
+	case "status":
+		return analysis.Status(ctx, in.Root)
+	case "plan":
+		return analysis.Plan(ctx, in.Root, analysis.PlanOptions{Until: in.Until, GroupSize: in.GroupSize, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile})
+	case "process", "knowledge.delta", "knowledge.discover", "knowledge.temporal", "knowledge.reconcile":
+		opt := analysis.WorkflowOptions{Settings: in.Settings, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}
+		if in.DiscoveryFallback {
+			if (action != "process" && action != "knowledge.discover") || generate == nil || len(in.Override) > 0 {
+				return nil, fmt.Errorf("discovery fallback requires provider mode")
+			}
+			primary := in.Settings
+			if stage, ok := in.Providers["knowledge.discover"]; ok && action == "process" {
+				primary = stage.Settings
+			}
+			fb, ok := in.Providers["knowledge.discover.fallback"]
+			if !ok {
+				fb, ok = in.Providers["knowledge.verify"]
+			}
+			if !ok || fb.Generate == nil || fb.Settings.Model == primary.Model || fb.Settings.Provider != primary.Provider || fb.Settings.Language != primary.Language {
+				return nil, fmt.Errorf("discovery fallback requires a distinct knowledge.verify model with the same provider and language")
+			}
+			opt.DiscoveryFallback = &fb
+		}
+		if action == "knowledge.temporal" || action == "knowledge.reconcile" {
+			options := analysis.SynthesisOptions{WorkflowOptions: opt, Override: in.Override, Reason: in.Reason}
+			if action == "knowledge.temporal" {
+				return analysis.Temporal(ctx, in.Root, options, generate)
+			}
+			return analysis.Reconcile(ctx, in.Root, options, generate)
+		}
+		if action == "knowledge.discover" {
+			return analysis.Discover(ctx, in.Root, analysis.DiscoveryOptions{WorkflowOptions: opt, Override: in.Override, Reason: in.Reason}, generate)
+		}
+		if action == "knowledge.delta" {
+			return analysis.KnowledgeDelta(ctx, in.Root, analysis.DeltaOptions{WorkflowOptions: opt, ID: in.ID, From: in.From, To: in.To}, generate)
+		}
+		return analysis.Process(ctx, in.Root, analysis.ProcessOptions{Until: in.Until, Providers: in.Providers, WorkflowOptions: opt, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile, GroupSize: in.GroupSize, Parallel: in.Parallel,
+			BatchSections: in.BatchSections, BatchBytes: in.BatchBytes, AdaptiveBatching: in.AdaptiveBatching}, generate)
+	case "schema.show", "schema.export":
+		r, err := analysis.ShowSchema(in.Root)
+		if action == "schema.export" && err == nil {
+			if r.Version == 0 {
+				return nil, fmt.Errorf("enable a profile before export")
+			}
+			return r.State.Active, nil
+		}
+		return r, err
+	case "schema.use":
+		return analysis.ConfigureSchema(ctx, in.Root, in.Profiles, nil)
+	case "schema.import":
+		return analysis.ConfigureSchema(ctx, in.Root, nil, in.Bundle)
+	case "schema.override":
+		return analysis.CorrectSchema(ctx, in.Root, in.Change, in.SchemaDecision, in.Reason)
+	case "schema.discover", "schema.review", "schema.enrich":
+		return analysis.RunSchema(ctx, in.Root, action, analysis.WorkflowOptions{Settings: in.Settings, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}, generate)
 	case "init":
-		return Init(in.Directory, in.Name)
+		if err := analysis.ValidateProfiles(in.Profiles); err != nil {
+			return nil, err
+		}
+		entry, err := Init(in.Directory, in.Name)
+		if err == nil && len(in.Profiles) > 0 {
+			_, err = analysis.ConfigureSchema(ctx, entry.Path, in.Profiles, nil)
+		}
+		return entry, err
 	case "add":
-		return Add(in.Root, in.Path, in.ID, in.Tags)
+		return AddWithTeX(in.Root, in.Path, in.ID, in.Tags, in.TeX)
 	case "history":
 		return History(in.Root, in.ID)
 	case "show":
@@ -72,12 +184,24 @@ func Invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	case "list.workspaces":
 		return ListRegistered(in.All)
 	case "workspace.register":
-		return Register(in.Directory, in.Name)
+		return RegisterWithOptions(in.Directory, in.Name, RegisterOptions{Move: in.Move, Copy: in.Copy})
+	case "gc":
+		return GC(ctx, in.Apply)
 	case "workspace.unregister":
 		if err := Unregister(in.Name); err != nil {
 			return nil, err
 		}
 		return map[string]string{"name": in.Name, "status": "unregistered"}, nil
+	case "ai.models":
+		var defaults analysis.Settings
+		if in.Root != "" {
+			var err error
+			defaults, err = analysis.Defaults(in.Root)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return ai.LoadModels(in.Root, defaults)
 	case "ai.status":
 		return ai.Status(ctx, in.Provider)
 	case "ai.test":
@@ -111,17 +235,33 @@ func Invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	case "knowledge.accept":
 		return analysis.ReviewChange(ctx, in.Root, in.Change, true, in.Decisions)
 	case "knowledge.crosscheck":
-		return analysis.Crosscheck(ctx, in.Root, analysis.CheckOptions{GroupSize: in.GroupSize, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer})
+		if in.Plan && (in.Auto || in.Ticket != "" || len(in.Answer) > 0) {
+			return nil, fmt.Errorf("cannot run or submit a check in preview mode")
+		}
+		if !in.Auto && in.ReuseFrom != "" {
+			return nil, fmt.Errorf("reuse_from requires an automatic check")
+		}
+		opt := analysis.CheckOptions{ReuseFrom: in.ReuseFrom, Mode: in.Crosscheck, GroupSize: in.GroupSize, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}
+		if in.Auto {
+			return analysis.AutoCrosscheck(ctx, in.Root, opt, in.Settings, generate)
+		}
+		r, err := analysis.Crosscheck(ctx, in.Root, opt)
+		if in.Plan {
+			r.Plan = nil
+		}
+		return r, err
 	case "project.markdown":
 		return analysis.Project(in.Root, in.ID)
 	case "project.media":
 		return ProjectMedia(in.Root, in.ID)
 	case "project.knowledge":
 		return analysis.ProjectKnowledge(ctx, in.Root, in.Plan, in.Rebuild)
+	case "research":
+		return analysis.Research(ctx, in.Root, analysis.ResearchOptions{Settings: in.Settings, Query: in.Query, Budget: in.Budget, Rounds: in.Rounds, Ticket: in.Ticket, Answer: in.Answer, History: in.History}, generate)
 	case "ask":
 		return analysis.Ask(ctx, in.Root, analysis.AskOptions{Settings: in.Settings, Query: in.Query, Budget: in.Budget, Queries: in.Queries, Ticket: in.Ticket, Answer: in.Answer}, generate)
 	case "search", "artifact", "relations", "timeline", "context":
-		return analysis.Navigate(ctx, in.Root, action, analysis.NavigationOptions{Query: in.Query, ID: in.ID, Type: in.Type, Depth: in.Depth, Limit: in.Limit, Offset: in.Offset, Budget: in.Budget})
+		return analysis.Navigate(ctx, in.Root, action, analysis.NavigationOptions{Chronological: in.Chronological, From: in.From, To: in.To, Query: in.Query, ID: in.ID, Type: in.Type, Depth: in.Depth, Limit: in.Limit, Offset: in.Offset, Budget: in.Budget})
 	default:
 		return nil, fmt.Errorf("unknown Genesis action %q", action)
 	}

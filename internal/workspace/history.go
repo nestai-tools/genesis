@@ -165,6 +165,14 @@ func Show(root, id string, number int, sha, part string) ([]byte, error) {
 		path = rec.Markdown
 	case "original":
 		path = rec.Original
+	case "tex":
+		path = rec.TeX
+		if rec.Format == "tex" {
+			path = rec.Original
+		}
+		if path == "" {
+			return nil, fmt.Errorf("r%d has no TeX source", number)
+		}
 	case "extraction":
 		path = rec.Extraction
 	case "metadata":
@@ -179,7 +187,11 @@ func Show(root, id string, number int, sha, part string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if part == "original" && fmt.Sprintf("%x", sha256.Sum256(data)) != rec.SHA256 {
+	want := rec.originalDigest()
+	if part == "tex" && rec.TeX != "" {
+		want = rec.TeXSHA
+	}
+	if (part == "original" || part == "tex") && fmt.Sprintf("%x", sha256.Sum256(data)) != want {
 		return nil, errors.New("historical original does not match SHA-256")
 	}
 	return data, nil

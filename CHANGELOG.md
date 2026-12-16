@@ -1,5 +1,158 @@
 # Historia zmian
 
+## 2026-12-16 · Stan workspace w TUI
+
+- `genesis status --watch` pokazuje `READY` dla gotowego workspace z pustą kolejką. Po zatrzymaniu lub zakończeniu przebiegu jego liczniki nie przesłaniają stanu dokumentów. Szczegóły `Last run` można otworzyć klawiszem `b`.
+
+## 2026-12-16 · Delta między wydaniami jednego dokumentu
+
+- [Delta](docs/process.md#c--zmiana-wiedzy) pomija pierwsze zatwierdzenie dokumentu i analizuje zmiany między dwiema zatwierdzonymi rewizjami. Samodzielna komenda zwraca `no_previous_revision`, jeśli brakuje wcześniejszego zatwierdzenia.
+- Porównania między dokumentami pozostają dostępne przez opcjonalny Reconcile. Starsze raporty Delty zachowują swoje adresy.
+
+## 2026-12-16 · Automatyczna naprawa Temporal
+
+- [Ekstrakcja i recenzja](docs/GenesisSchemas/temporal/README.md#automatyczna-naprawa-partii) po dwóch nieudanych próbach dzielą zadanie i po naprawie kontynuują pracę. Wznowienie odtwarza podziały oraz ponownie sprawdza poprawne wyniki.
+- Dziennik prób i widok blokad wskazują przyczynę odrzucenia bez zapisywania cytatów i treści odrzuconej odpowiedzi.
+
+## 2026-12-16 · Globalna ocena schematu
+
+- `schema review` oraz `process` kończą ocenę partii [przeglądem całego katalogu](docs/profiles.md#globalny-przegląd-w-schema-review). Starsze projekty wykorzystują zapisane decyzje. Globalny przegląd może łączyć typy, pola i relacje, doprecyzować dziedziczenie oraz odzyskiwać zgodne elementy z zablokowanych scaleń.
+- W projekcie pozostają aliasy, raporty kolejnych rund i powody niejednoznaczności. CLI i podgląd terminala pokazują etap globalny.
+
+## 2026-12-16 · Przebieg do etapu struktury
+
+- `process --until structure` przygotowuje strukturę i Markdown dla wszystkich oczekujących dokumentów. [Zakres przebiegu](docs/process.md#tylko-struktura-i-markdown) działa też w `plan`, `--dry-run`, trybie agenta i API Go.
+
+## 2026-12-16 · Profile dziedzinowe
+
+- [Profile](docs/profiles.md) można wybrać przy `init --profile` i w istniejącym workspace. Komenda `schema` oraz skill `genesis-schema` obsługują odkrywanie, ocenę, korekty, eksport i import.
+- `process` wykonuje ocenę propozycji po analizie struktury oraz ponownie dla nowo wykrytych pól szkicu. Wybrane sekcje starszych dokumentów mogą dostarczyć uzupełnień. [Schemat](docs/GenesisSchemas/profile/README.md) ma wersje, historię decyzji i dowody w `schemas/`.
+- Dodano [fikcyjny regulamin](docs/examples/grants/zasady.md) oraz testy walidacji, równoległego odkrywania, zgodności z poprzednimi wynikami i działania CLI.
+
+## 2026-12-16 · Wznowienie Relation Discovery
+
+- [Discovery](docs/process.md#wznowienie-relation-discovery) dzieli problematyczne grupy z zachowaniem par przesłanek między dokumentami. Zapisuje powody odrzucenia i wznawia pracę z udanych części.
+- `process` i `knowledge discover` obsługują opcjonalne `--discovery-fallback`. TUI pokazuje liczbę dodatkowych wywołań. Raport zachowuje profil zapasowy i numery grup, w których wykorzystano jego wynik.
+
+## 2026-12-16 · Dokumentacja i odbiór MVP
+
+- [Przewodnik funkcjonalny](docs/features.md) obejmuje przykład porównania wydań, drogę od importu do cytatu i katalog akcji CLI oraz Go.
+- [Stan realizacji planu](docs/roadmap.md) zestawia kryteria pierwszego etapu i MVP z testami oraz raportami. [Lista zadań](docs/TODO.md) rozdziela najbliższe próby odbiorowe i prace odłożone na później.
+
+## 2026-12-16 · Trwały UUID projektu
+
+- [Projekt i lokalne kopie](docs/workspaces.md) mają osobne identyfikatory. Przeniesienie zachowuje indeksy, a identyczne kopie mogą współdzielić generację do czasu zmiany treści.
+- `list --workspaces --all` pokazuje stan, liczbę węzłów i wpisów RAG oraz czas ostatniej obserwacji. `workspace register` rozpoznaje przenosiny i kopie. Opcje `--move` oraz `--copy` rozstrzygają niejednoznaczność.
+- `genesis gc` raportuje nieużywane dane lokalne. `--apply` stosuje okresy ochronne i sprawdza aktywne odwołania.
+
+## 2026-12-16 · Równoległa kontrola scaleń
+
+- [Auto review](docs/knowledge.md#równoległa-kontrola-scaleń) sprawdza niezależne scalenia współbieżnie w ramach `--workers` w trybie adaptacyjnym. Zachowuje kolejność publikacji i korzysta z pamięci podręcznej wcześniejszych przebiegów.
+- Pierwszy przegląd w trybie adaptacyjnym pomija niedopuszczalne cele scalenia o innym typie. Odpowiedzi z poprzednich przebiegów nadal przechodzą walidację.
+- `status`, TUI i JSON pokazują liczbę rozstrzygniętych tożsamości, zależności i wyniki dodatkowych ocen. Mapa pierwszego przeglądu ma stały rozmiar, a każdy pracownik ma osobny wskaźnik. Podgląd nie skanuje pełnej bazy co 30 sekund podczas przeglądu jednego dokumentu.
+- [Zapis do Git](docs/git.md) obsługuje dziesiątki tysięcy plików w jednym commicie. Genesis przekazuje duże listy ścieżek przez standardowe wejście i zachowuje pozostałe zmiany przygotowane przez użytkownika.
+
+## 2026-12-16 · Liczniki kontroli scaleń
+
+- [Podgląd przeglądu tożsamości](docs/process.md#liczniki-wiedzy) rozdziela zależne oceny scaleń i ponowienia błędnych wywołań. Mapa zachowuje rozmiar, a podczas dodatkowych ocen TUI i A2UI pomijają prognozę czasu. Obsługa obejmuje uruchomione wcześniej procesy.
+
+## 2026-12-16 · Reconcile na żądanie
+
+- Zwykłe `plan` i `process` pomijają pełne porównanie źródeł. [Reconcile](docs/process.md#opcjonalny-reconcile) można zlecić przez `--reconcile` lub samodzielnie przez `knowledge reconcile`. Zapisane aktualne raporty pozostają dostępne. W JSON `reconcile_enabled` dotyczy planu, a `reconcile` wskazuje raport.
+- [Instrukcja dla modelu](skills/genesis-reconcile/SKILL.md) wymaga uwzględnienia autorów wypowiedzi i znaczenia porównywanej cechy. Nowa instrukcja zmienia klucz pamięci podręcznej dla niezakończonych partii Reconcile. Dotychczasowe pliki pozostają na dysku.
+- [Plan `enhance`](docs/TODO.md#porównanie-pojedynczych-twierdzeń-w-enhance) obejmuje ocenę wybranych twierdzeń z kontekstem i oba przykłady testowe.
+
+## 2026-12-16 · Cross-check na żądanie
+
+- `plan` i `process` domyślnie pomijają `knowledge.crosscheck` oraz `knowledge.verify`, także z pgvector i Neo4j. [Audyt](docs/process.md#opcjonalny-cross-check) można zlecić przez `--crosscheck strict`, `--crosscheck adaptive` lub osobno przez `knowledge crosscheck`.
+- [Relation Discovery](docs/GenesisSchemas/discovery/README.md) działa na zatwierdzonych relacjach i cytatach. Zachowuje obsługę wcześniejszych raportów. W `genesis.discovery/v1` pole `crosscheck_sha256` jest teraz opcjonalne.
+- [Plan dalszych prac](docs/TODO.md#sprzężenie-zwrotne-podczas-pracy-z-dokumentami) wiąże pomysł `enhance` z trybem `on-discovery` opisanym w architekturze.
+
+## 2026-12-16 · Modele dla etapów
+
+- [`genesis ai models`](docs/models.md) wyświetla ustawienia Codex i Claude. Plik `genesis.models.json` w workspace pozwala zmieniać je dla poszczególnych etapów. Status podaje model i poziom rozumowania.
+- `knowledge crosscheck --auto --reuse-from` ponownie waliduje zapisane odpowiedzi z wybranych wcześniejszych profili. Zmiana modelu nie wymaga usuwania wyników.
+
+## 2026-12-16 · Samodzielny Cross-check
+
+- [`knowledge crosscheck --auto`](docs/knowledge.md#samodzielna-kontrola-z-dostawcą-ai) uruchamia pełną lub selektywną kontrolę i zapisuje osobny raport. Postęp partii pokazuje `status --watch`.
+
+## 2026-12-16 · Qwen3-Embedding
+
+- Lokalny [Qwen3-Embedding-0.6B](docs/indexes.md#zmiana-modelu-na-qwen3) generuje wektory 1024-wymiarowe do wyszukiwania i selekcji sekcji. `project indexes` migruje tabelę ze starszych generacji E5, a `--status` wyświetla nazwę modelu.
+- W czasie przeliczania dłuższego indeksu usługa priorytetowo obsługuje zapytania. Ponowienie przebudowy korzysta z już zapisanych partii.
+
+## 2026-12-16 · Agent badawczy
+
+- [`genesis research`](docs/research.md) i `genesis-research` obsługują kolejne rundy badań w zatwierdzonych dokumentach. `--trace` pokazuje działania i wykorzystanie budżetu. `--prepare` oraz `--state` z `--submit` pozwalają obsłużyć zadanie zewnętrznemu agentowi.
+- Genesis sprawdza jednoznaczność cytatów w Markdown, sprawdza wersję dokumentów oraz usuwa twierdzenia odrzucone w osobnej recenzji. Dodano testy powtarzanych cytatów, błędnych decyzji, anulowania, zmiany danych i współpracy z lokalnymi indeksami.
+
+## 2026-12-16 · Lokalne projekcje i Cross-check
+
+- [Nawigacja po Markdown](docs/indexes.md) korzysta z grafu struktury i adresów. Wektory obejmują opisy artefaktów i sekcji. `add` automatycznie odświeża aktywne projekcje i zgłasza `index_warning` po awarii bazy. Identyczne wpisy korzystają z zapisanych wektorów.
+- `retrieve` i `context` odczytują wskazane pliki, a przy braku usług korzystają z wyszukiwania lokalnego. `ask` oraz Cross-check sprawdzają treść bloków Markdown względem ekstrakcji. Kontrola `adaptive` zachowuje granice sekcji tam, gdzie pozwala na to limit partii.
+
+- [pgvector, Neo4j i wielojęzyczny model E5](docs/indexes.md) działają w lokalnym Docker Compose. `project indexes` odświeża i sprawdza indeksy. `retrieve` wyszukuje fragmenty bez generowania odpowiedzi. `ask` korzysta z zaakceptowanych źródeł.
+- `process` buduje indeksy po przygotowaniu struktury, po wydobyciu artefaktów i po zmianach wiedzy. `knowledge crosscheck --mode adaptive --plan` porównuje koszt selekcji z pełnym przeglądem.
+- [Weryfikacja uzupełnień](docs/GenesisSchemas/crosscheck-review/README.md) zachowuje decyzje i wcześniejsze propozycje. Tryb `strict` nadal zapewnia pełny zakres.
+
+## 2026-12-16 · Temporal i Reconcile
+
+- [Temporal](docs/GenesisSchemas/temporal/README.md) wydobywa zdarzenia i okresy obowiązywania, weryfikuje je w osobnym przebiegu i udostępnia chronologię przez `timeline` z filtrami lat.
+- [Reconcile](docs/GenesisSchemas/reconcile/README.md) porównuje informacje o wspólnych artefaktach w różnych dokumentach. Zachowuje oba cytaty, ocenę AI i historię ręcznych korekt.
+- Oba etapy działają w `process` i osobno przez CLI, skille oraz akcje Go. TUI pokazuje postęp, `ask` może cytować zweryfikowane daty i obie strony sporu. [Test na próbce](docs/demo2-tex.md#temporal-i-reconcile) rozróżnia rocznik i datę publikacji.
+
+## 2026-12-16 · Relation Discovery
+
+- [Odkrywanie relacji](docs/GenesisSchemas/discovery/README.md) działa jako etap `process`, komenda `knowledge discover` i akcja skilla `genesis-discover`. Osobny przebieg AI recenzuje propozycje. Każda decyzja ma uzasadnienie i obsługuje korektę przez `--override`.
+- Karty, `relations` i `ask` wyróżniają zatwierdzone wnioski jako `inferred` i wskazują cytaty z co najmniej dwóch dokumentów. TUI pokazuje grupy i decyzje recenzenta.
+- [Test na fragmentach obu tomów Todhuntera](docs/demo2-tex.md#relation-discovery) sprawdza kolejność publikacji, odrzucenie hipotezy o wpływie i wznowienie bez duplikatów.
+
+## 2026-12-15 · Liczniki wiedzy na żywo
+
+- [Panel wiedzy](docs/process.md#liczniki-wiedzy) pokazuje wyniki ekstrakcji obok zatwierdzonego grafu w `status`, TUI, JSON i A2UI. Aktualizuje się po każdej zweryfikowanej części partii.
+- Podczas kontroli krzyżowej widać pokrycie dokumentów i nowe relacje, a przy przeglądzie tożsamości decyzje o scaleniu i przypadki niejednoznaczne.
+
+## 2026-12-15 · Tabele i niezależne ponowienia
+
+- [Tryb adaptacyjny](docs/process.md#podział-tabel-i-obsługa-błędów) dzieli długie tabele na grupy wierszy. Skill ekstrakcji rozróżnia indeksy, bibliografie, tabele liczbowe i tekst opisowy.
+- Nieudane żądanie po wyczerpaniu prób otrzymuje stan `blocked`. Pozostałe zadania mogą się zakończyć. `status` i mapa partii pokazują zakresy wierszy oraz przyczyny blokad.
+
+## 2026-12-15 · Siatki partii w terminalu
+
+- [Mapa partii](docs/process.md#mapa-partii) pokazuje oddzielne prostokąty na tle terminala. Aktywne zadania pulsują w miejscu. Na szerokim ekranie można śledzić dwa dokumenty obok siebie, z osobnymi licznikami postępu.
+
+## 2026-12-15 · Równoległa ekstrakcja i mapa partii
+
+- [Tryb adaptacyjny](docs/process.md#równoległe-partie-jednego-dokumentu) grupuje sekcje, współdzieli pulę wywołań między dokumentami, ponawia błędne partie i zapamiętuje podziały. Weryfikacja obejmuje pełny tekst każdego dokumentu.
+- [Mapa partii](docs/process.md#mapa-partii) pokazuje aktywne wywołania, wyniki walidacji, pamięć podręczną, ponowienia i błędy. Klawisz `b` przełącza skalę na 1:1.
+
+## 2026-12-15 · Licznik czasu i ETA
+
+- [Podgląd terminalowy](docs/process.md#licznik-czasu-i-eta) pokazuje czas pracy, liczbę partii na godzinę, pozostały czas i przewidywaną godzinę zakończenia etapu. Obliczenia działają lokalnie, także w układzie wybranym przez AI.
+
+## 2026-12-15 · Interaktywny podgląd i A2UI
+
+- [`status --watch`](docs/process.md#podgląd-w-terminalu) pokazuje pasek postępu, szczegóły dokumentów, stan wiedzy, kolejkę i ostatnie zmiany. Obsługuje klawiaturę i zmianę rozmiaru terminala.
+- Klawisz `a` lub `--ai` zleca modelowi jednorazowe ułożenie paneli. `--a2ui` udostępnia komunikaty A2UI 1.0. Zwykłe `--json` zachowuje dotychczasowy format.
+
+## 2026-12-15 · Postęp analizy w terminalu
+
+- [`status --watch`](docs/process.md#podgląd-w-terminalu) śledzi zmiany w workspace. Opcja `--json` udostępnia strumień JSON Lines.
+- `process` pokazuje postęp etapów, poprawne partie i wyniki użyte ponownie. Host Go może odbierać te dane przez `analysis.WithProgress`.
+
+## 2026-12-15 · Źródła TeX
+
+- [Import TeX](docs/tex.md) obsługuje samodzielny plik `.tex` i parę `add książka.pdf --tex książka.tex`. Tekst do analizy zachowuje zapis wzorów, a oryginały, strony PDF i obrazy pozostają w jednym dokumencie.
+- `show --part tex` odczytuje historyczne źródło. Zmiana samego TeX-a tworzy rewizję. Markdown wskazuje zakresy wierszy i przybliżone strony PDF.
+
+## 2026-12-15 · Stan, plan, zmiany wiedzy i automatyczne przetwarzanie
+
+- [`status` i `plan`](docs/process.md) pokazują rewizje, zaległe etapy, zakres kontroli, zmiany projekcji i szacowaną liczbę tokenów.
+- `knowledge delta` i `diff --knowledge` zestawiają zatwierdzone wydania. [Raport](docs/GenesisSchemas/knowledge-delta/README.md) pokazuje dowody z pozostałych dokumentów, konflikty i niejednoznaczności.
+- `process` wznawia analizę, kontrolę między dokumentami, automatyczne zatwierdzanie, porównania oraz aktualizację widoków. Obsługuje dostawców CLI, sesję agenta i równoległe zadania.
+- `init` odświeża katalog akcji i instaluje `genesis-status`, `genesis-process` oraz `genesis-delta` dla Codexa i Claude.
+
 ## 2026-12-15 · Pytania do kilku dokumentów
 
 - [`genesis ask`](docs/ask.md) oraz akcja `ask` i skill `genesis-ask` obsługują planowanie wyszukiwania i syntezę odpowiedzi przez AI. Genesis sprawdza adresy i treść cytatów w aktualnych źródłach.

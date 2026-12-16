@@ -1,0 +1,55 @@
+name: genesis-indexes
+services:
+  pgvector:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15432:5432"
+    environment:
+      POSTGRES_DB: genesis
+      POSTGRES_USER: genesis
+      POSTGRES_PASSWORD: ${GENESIS_PG_PASSWORD:?Run deploy/start.sh}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "genesis", "-d", "genesis"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  neo4j:
+    image: neo4j:5.26-community
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:17474:7474"
+      - "127.0.0.1:17687:7687"
+    environment:
+      NEO4J_AUTH: neo4j/${GENESIS_NEO_PASSWORD:?Run deploy/start.sh}
+      NEO4J_server_bolt_advertised__address: localhost:17687
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 1g
+      NEO4J_server_memory_pagecache_size: 512m
+    volumes:
+      - neo:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474/ >/dev/null"]
+      interval: 8s
+      timeout: 5s
+      retries: 20
+  embeddings:
+    build: ./deploy/embeddings
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18091:8091"
+    environment:
+      GENESIS_EMBED_TOKEN: ${GENESIS_EMBED_TOKEN:?Run deploy/start.sh}
+    read_only: true
+    tmpfs: ["/tmp"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8091/health')"]
+      interval: 8s
+      timeout: 5s
+      retries: 12
+volumes:
+  postgres:
+  neo:
+

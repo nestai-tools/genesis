@@ -18,6 +18,12 @@ func blocksFor(fragments []workspace.SourceFragment) []block {
 func splitBlocks(fragments []workspace.SourceFragment, preformatted bool) []block {
 	var blocks []block
 	for i, f := range fragments {
+		// Keep TeX paragraphs and their equations together when they fit
+		// in a single analysis batch.
+		if (f.Source == "source.tex" || f.Source == "original.tex") && len(f.Text) > 0 && len(f.Text) <= 16000 {
+			blocks = append(blocks, block{len(blocks) + 1, i + 1, 0, len(f.Text)})
+			continue
+		}
 		for start := 0; start < len(f.Text); {
 			rest := f.Text[start:]
 			n := min(len(rest), 1800)

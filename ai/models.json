@@ -1,0 +1,18 @@
+{
+  "schema.discover": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "schema.review": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
+  "schema.enrich": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "analyze.structure": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "analyze.knowledge": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "analyze.media": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "knowledge.crosscheck": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "haiku", "effort": "default"}},
+  "knowledge.verify": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
+  "knowledge.review": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
+  "knowledge.delta": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "knowledge.discover": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "knowledge.temporal": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "knowledge.reconcile": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
+  "ask": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "research": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
+  "status.watch": {"codex": {"model": "gpt-6-luna", "effort": "low"}, "claude": {"model": "haiku", "effort": "default"}}
+}

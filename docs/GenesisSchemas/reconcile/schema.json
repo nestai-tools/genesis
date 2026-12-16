@@ -1,0 +1,138 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:reconcile",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.reconcile/v1"
+    },
+    "snapshot_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "effort",
+        "language"
+      ],
+      "additionalProperties": false
+    },
+    "groups": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "left": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "right": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "enum": [
+                    "ai",
+                    "manual"
+                  ]
+                },
+                "decision": {
+                  "type": "string",
+                  "enum": [
+                    "conflict",
+                    "equivalent",
+                    "compatible",
+                    "changed",
+                    "ambiguous",
+                    "unrelated"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "actor",
+                "decision",
+                "reason",
+                "at"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "left",
+          "right",
+          "confidence",
+          "history"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "snapshot_sha256",
+    "model",
+    "groups",
+    "recorded_at",
+    "cases"
+  ],
+  "additionalProperties": false
+}

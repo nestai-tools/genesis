@@ -75,6 +75,7 @@ type run struct {
 	SkillSHA  string   `json:"skill_sha256"`
 	SchemaSHA string   `json:"response_schema_sha256"`
 	Batches   []string `json:"batches"`
+	DomainSHA string   `json:"domain_schema_sha256,omitempty"`
 }
 
 type block struct {

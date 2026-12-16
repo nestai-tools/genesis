@@ -1,0 +1,112 @@
+{
+  "type": "object",
+  "properties": {
+    "proposals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "definition": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "extends": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "integer",
+                        "count",
+                        "number",
+                        "boolean",
+                        "date",
+                        "duration",
+                        "enum"
+                      ]
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind",
+                    "description",
+                    "values"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "relations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "terms": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "extends",
+              "profile",
+              "description",
+              "fields",
+              "relations",
+              "terms"
+            ],
+            "additionalProperties": false
+          },
+          "block": {
+            "type": "integer"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition",
+          "block",
+          "quote",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "proposals"
+  ],
+  "additionalProperties": false
+}

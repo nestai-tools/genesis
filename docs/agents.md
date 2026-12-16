@@ -2,7 +2,7 @@
 
 ## Własne skille każdego workspace
 
-`genesis init <directory>` instaluje definicje osadzone w binarce. Dla istniejącego katalogu ponów `init` po aktualizacji aplikacji. Polecenie `workspace register` zarządza samym rejestrem użytkownika.
+`genesis init <directory>` instaluje definicje osadzone w binarce. Dla istniejącego katalogu ponów `init` po aktualizacji aplikacji. Polecenie `workspace register` wiąże folder z rejestrem użytkownika i może uzupełnić UUID starszego projektu. [Zasady obsługi kopii i przenosin](workspaces.md) obowiązują również przy wywołaniu `workspace.register` z opcjonalnym polem `move` lub `copy`. Akcja `gc` domyślnie zwraca raport. Włącz `apply` tylko na wyraźne polecenie sprzątania.
 
 | Ścieżka w workspace | Rola |
 | --- | --- |
@@ -16,7 +16,25 @@ Po odświeżeniu otwórz nową sesję w katalogu projektu, jeżeli klient pamię
 
 `init` przywraca brakujące pliki i aktualizuje rozpoznane kopie bez lokalnych zmian. Jeśli zmodyfikujesz własny `SKILL.md`, Genesis zachowa go. Taka zmiana dotyczy agenta czytającego lokalny plik. Wbudowany adapter AI korzysta z wersji osadzonej w binarce. Po sklonowaniu bez lokalnych sum kontrolnych nieznane, różniące się pliki pozostaną zachowane.
 
+## Profile projektu
+
+`genesis-schema` obsługuje [profile dziedzinowe](profiles.md). W `init` parametr `profiles` przyjmuje listę nazw. Dla projektu z profilem agent odczytuje `schemas/index.md` i bieżący plan. `schema.discover`, `schema.review` i `schema.enrich` obsługują ten sam mechanizm zadań co `process`. Przydzielone partie korzystają z jednej wersji definicji. Każdy wykonawca oddaje propozycje, a zmiany publikuje koordynator po walidacji.
+
+Aplikacja może pobrać definicję przez `schema.export` i przekazać ją jako obiekt `bundle` w `schema.import`. `schema.show` zwraca także prywatne dowody i uzasadnienia projektu. Ręczna zmiana przez `schema.override` wymaga `change`, `schema_decision` i `reason`. [Katalog akcji](features.md#profile-dziedzinowe) opisuje operacje dostępne dla przycisków.
+
+## Badanie z recenzją
+
+Akcja [`research`](research.md) używa instrukcji [genesis-research](../skills/genesis-research/SKILL.md). Zacznij od `root` i `query`. Przy kolejnych zadaniach zachowaj parametry i podaj `history`, `ticket` oraz `answer`. Agent otrzymuje tylko odczyty, z których może wybierać w kolejnych rundach. Pokaż użytkownikowi wynik końcowy razem z cytatami i informacją o niepełnej odpowiedzi.
+
+## Projekcje lokalne
+
+Źródłem cytatu jest blok w Markdown. Neo4j wskazuje adresy i relacje, a pgvector podpowiada karty i sekcje. `retrieve` może zwrócić `via` równe `graph`, `hybrid` lub `markdown`. Pole `index_warning` po `add` oznacza zapisany import i potrzebę odświeżenia projekcji. Wtedy ponów tylko `project.indexes`.
+
+Akcja `project.indexes` przyjmuje `root`, opcjonalny `backend` (`both`, `pgvector` lub `neo4j`), `rebuild`, `index_status` albo `disable`. Akcja `retrieve` przyjmuje `root`, `query`, `limit` oraz `draft`. W akcjach `process` i `plan` parametr `crosscheck` ma domyślną wartość `off`. Audyt wymaga `strict` lub `adaptive`. Osobna akcja `knowledge.crosscheck` domyślnie działa w trybie `strict`. Wszystkie trzy przyjmują `group_size`. Do podglądu kosztu ustaw `plan: true` w `knowledge.crosscheck`. [Zasady aktywacji i pokrycia](indexes.md) obowiązują również hosta korzystającego z akcji.
+
 ## Podłączenie przycisku w Go
+
+Akcje `status` i `plan` działają lokalnie. Aby włączyć [pełne porównanie źródeł](process.md#opcjonalny-reconcile) w `plan` lub `process`, ustaw `Input.Reconcile` na `true` (JSON `reconcile: true`). W wyniku `reconcile_enabled` opisuje plan, a `reconcile` wskazuje ścieżkę do aktualnego raportu. [Przetwarzanie całego workspace](process.md) przez `process` automatycznie zatwierdza propozycje. Akcja `knowledge.delta` porównuje wydania wybranego dokumentu. Akcja [`knowledge.discover`](GenesisSchemas/discovery/README.md) wyszukuje i weryfikuje relacje wynikające z wielu źródeł. Akcja [`knowledge.temporal`](GenesisSchemas/temporal/README.md) wydobywa i recenzuje zdarzenia, a [`knowledge.reconcile`](GenesisSchemas/reconcile/README.md) porównuje twierdzenia o tym samym podmiocie w różnych źródłach. Obie zwracają `analysis.SynthesisResult` i przyjmują korekty w `Input.Override` z `Input.Reason`. Dla `timeline` ustaw `Chronological` lub zakres lat `From` i `To`. Akcje analityczne obsługują zadania `task` i odpowiedzi z `ticket`. Przekazuj token w całości. W trybie podglądu wywołuj `plan`.
 
 [Historia dokumentu](git.md) wymaga `Root` i `ID`. Akcja `history` zwraca zmiany dokumentu i jego analizy, `show` zwraca bajty wybranej części wydania, a `diff` wymaga dodatkowo `From` i `To`. Do pracy z całym repozytorium agent używa Gita bezpośrednio. `skills.Names()` obejmuje też skille instruktażowe, np. `genesis-versions`, które działają bez akcji w `genesis.Invoke`.
 

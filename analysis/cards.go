@@ -147,3 +147,44 @@ func renderKnowledge(dir *os.Root, files map[string][]byte, g delta, review Revi
 	files[review.Index] = []byte(index.String())
 	return nil
 }
+
+const inferenceMarker = "\n<!-- genesis:inferred -->\n"
+
+func (v *View) inferenceMarkdown(id string) string {
+	if len(v.Inferred[id]) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n## Wnioski · inferred\n\n[Decyzje i uzasadnienia](../../%sindex.md)\n\n", discoveryPath(v.base))
+	for _, f := range v.Inferred[id] {
+		fmt.Fprintf(&b, "- **[inferred]** %s → %s → %s · %s · %s\n\n", plain(v.ByID[f.Subject].Label), plain(f.Predicate), plain(v.ByID[f.Target].Label), f.Confidence, plain(f.Reason))
+		for _, c := range f.Sources {
+			fmt.Fprintf(&b, "  - %s · %s\n", c.address("../../"), plain(c.Quote))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// Change only the generated footer. Revisions remove the footer in the
+// same transaction as the old edition's projection links.
+func (v *View) inferenceCards(dir *os.Root, files, previous map[string][]byte) error {
+	for _, n := range v.Entities {
+		old, err := dir.ReadFile(n.Card)
+		if err != nil {
+			return err
+		}
+		head, _, has := strings.Cut(string(old), inferenceMarker)
+		if !has && len(v.Inferred[n.ID]) == 0 {
+			continue
+		}
+		if !strings.HasPrefix(head, cardHeader(artifact{Label: n.Label, ID: n.ID, Type: n.Type}, "Baza wiedzy")) {
+			return fmt.Errorf("unrecognized card %s", n.Card)
+		}
+		if len(v.Inferred[n.ID]) > 0 {
+			head += inferenceMarker + v.inferenceMarkdown(n.ID)
+		}
+		previous[n.Card], files[n.Card] = old, []byte(head)
+	}
+	return nil
+}

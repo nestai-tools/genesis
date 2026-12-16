@@ -9,23 +9,30 @@ import (
 	"unicode/utf8"
 
 	"github.com/nestai-tools/genesis/projection"
+	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 type NavigationOptions struct {
+	Chronological                bool
+	From, To                     int
 	Query, ID, Type              string
 	Depth, Limit, Offset, Budget int
 }
 
 type Navigation struct {
-	Snapshot string         `json:"snapshot_sha256"`
-	Entity   *Entity        `json:"artifact,omitempty"`
-	Matches  []Entity       `json:"matches,omitempty"`
-	Sections []TopicSection `json:"sections,omitempty"`
-	Items    []Item         `json:"items,omitempty"`
-	Total    int            `json:"total"`
-	Offset   int            `json:"offset"`
-	More     bool           `json:"more"`
-	Context  *Packet        `json:"context,omitempty"`
+	Events      []Event           `json:"events,omitempty"`
+	TimeLinks   []TemporalLink    `json:"temporal_links,omitempty"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	EventLabels map[string]string `json:"event_labels,omitempty"`
+	Snapshot    string            `json:"snapshot_sha256"`
+	Entity      *Entity           `json:"artifact,omitempty"`
+	Matches     []Entity          `json:"matches,omitempty"`
+	Sections    []TopicSection    `json:"sections,omitempty"`
+	Items       []Item            `json:"items,omitempty"`
+	Total       int               `json:"total"`
+	Offset      int               `json:"offset"`
+	More        bool              `json:"more"`
+	Context     *Packet           `json:"context,omitempty"`
 }
 
 type Item struct {
@@ -45,7 +52,7 @@ type Packet struct {
 }
 
 // Navigate reads one consistent accepted snapshot. It never writes a projection
-// or invokes a model. An agent may safely request successive pages by snapshot.
+// or invokes a generative model. An agent may safely request successive pages by snapshot.
 func Navigate(ctx context.Context, root, action string, opt NavigationOptions) (Navigation, error) {
 	var out Navigation
 	if opt.Offset < 0 || opt.Limit < 0 || opt.Depth < 0 || opt.Budget < 0 {
@@ -63,6 +70,22 @@ func Navigate(ctx context.Context, root, action string, opt NavigationOptions) (
 	if (action == "search" || action == "context") && blank(opt.Query) {
 		return out, fmt.Errorf("query is required")
 	}
+	if action == "context" && opt.Type == "" {
+		result, ok, err := fastSearch(ctx, root, opt.Query, 24, false)
+		if err != nil {
+			return out, err
+		}
+		if ok {
+			packet := indexedPacket(result.Hits, opt.Budget)
+			if packet.Evidence > 0 {
+				out.Snapshot = result.Accepted
+				out.Context = packet
+				out.Total = packet.Included + packet.Omitted
+				out.More = packet.Omitted > 0 || packet.Unread > 0 || len(result.Hits) == 24
+				return out, nil
+			}
+		}
+	}
 	v, err := KnowledgeView(ctx, root)
 	if err != nil {
 		return out, err
@@ -76,10 +99,66 @@ func Navigate(ctx context.Context, root, action string, opt NavigationOptions) (
 		out.More = end < total
 		return first, end
 	}
+	if action == "timeline" && (opt.ID == "" || opt.Chronological || opt.From != 0 || opt.To != 0) {
+		if opt.From < 0 || opt.From > 9999 || opt.To < 0 || opt.To > 9999 || opt.To > 0 && opt.From > opt.To {
+			return out, fmt.Errorf("expected ascending calendar years 1..9999")
+		}
+		if opt.ID != "" {
+			n, ok := v.ByID[opt.ID]
+			if !ok {
+				return out, fmt.Errorf("unknown accepted artifact %q", opt.ID)
+			}
+			out.Entity = &n
+		}
+		if v.Temporal == nil {
+			return out, fmt.Errorf("run genesis knowledge temporal to build a chronology")
+		}
+		var selected []Event
+		all := map[string]Event{}
+		for _, e := range v.Events {
+			all[e.ID] = e
+			if opt.ID != "" && e.Artifact != opt.ID {
+				continue
+			}
+			lo, hi, _ := e.bounds()
+			if (opt.From > 0 || opt.To > 0) && lo == 0 && hi == unknownEnd || opt.From > 0 && hi < opt.From*10000+101 || opt.To > 0 && lo > opt.To*10000+1231 {
+				continue
+			}
+			selected = append(selected, e)
+		}
+		start, end := bounds(len(selected))
+		out.Events = selected[start:end]
+		out.Labels = map[string]string{}
+		out.EventLabels = map[string]string{}
+		visible := map[string]bool{}
+		for _, e := range out.Events {
+			visible[e.ID] = true
+			out.Labels[e.Artifact] = v.ByID[e.Artifact].Label
+		}
+		for _, l := range v.TimeLinks {
+			if visible[l.From] || visible[l.To] {
+				out.TimeLinks = append(out.TimeLinks, l)
+				for _, id := range []string{l.From, l.To} {
+					out.EventLabels[id] = v.eventText(all[id])
+				}
+			}
+		}
+		return out, nil
+	}
 	switch action {
 	case "search", "context":
 		matches, sections := v.find(opt.Query, opt.Type, action == "context")
 		if action == "context" {
+			if len(matches) == 0 {
+				for _, variant := range indexes.Variants(opt.Query) {
+					if variant != normalizeQuery(opt.Query) {
+						matches, _ = v.find(variant, opt.Type, true)
+						if len(matches) > 0 {
+							break
+						}
+					}
+				}
+			}
 			out.Total = len(matches)
 			out.Context = v.packet(matches, opt.Query, opt.Budget)
 			out.More = out.Context.Omitted > 0 || out.Context.Unread > 0
@@ -153,6 +232,11 @@ func (v *View) find(query, kind string, focus bool) ([]Entity, []TopicSection) {
 				score = max(score, 70)
 			}
 		}
+		for _, f := range v.Inferred[n.ID] {
+			if strings.Contains(normalizeQuery(f.Predicate), q) {
+				score = max(score, 30)
+			}
+		}
 		if score < 70 {
 			if strings.Contains(normalizeQuery(n.Description), q) {
 				score = 40
@@ -199,8 +283,8 @@ func (v *View) traverse(id string, depth int) []Item {
 	for level := 1; level <= depth && len(frontier) > 0; level++ {
 		var next []string
 		for _, node := range frontier {
-			for _, f := range v.Rows[node] {
-				if f.Kind != "relation" || edges[f.ID] {
+			for _, f := range slices.Concat(v.Rows[node], v.Inferred[node]) {
+				if (f.Kind != "relation" && f.Kind != "inferred") || edges[f.ID] {
 					continue
 				}
 				edges[f.ID] = true

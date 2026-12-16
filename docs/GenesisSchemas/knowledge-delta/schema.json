@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:knowledge-delta",
+  "type": "object",
+  "properties": {
+    "schema": {"const": "genesis.knowledge-delta/v1"},
+    "document_id": {"type": "string", "pattern": "\\S"},
+    "from": {"type": "integer", "minimum": 0},
+    "to": {"type": "integer", "minimum": 1},
+    "from_sha256": {"$ref": "#/definitions/hash"},
+    "to_sha256": {"$ref": "#/definitions/hash"},
+    "snapshot_sha256": {"$ref": "#/definitions/hash"},
+    "batches": {"type": "integer", "minimum": 0},
+    "model": {
+      "type": "object",
+      "properties": {
+        "provider": {"type": "string"},
+        "model": {"type": "string"},
+        "effort": {"type": "string"},
+        "language": {"type": "string"}
+      },
+      "required": ["provider", "model", "effort", "language"],
+      "additionalProperties": false
+    },
+    "counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "operations": {"type": "array", "items": {"$ref": "#/definitions/operation"}}
+  },
+  "required": ["schema", "document_id", "from", "to", "to_sha256", "snapshot_sha256", "batches", "counts", "operations"],
+  "additionalProperties": false,
+  "definitions": {
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "claim": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "format": "uuid"},
+        "subject": {"type": "string", "format": "uuid"},
+        "predicate": {"type": "string", "pattern": "\\S"},
+        "value": {"type": "string", "pattern": "\\S"},
+        "target": {"type": "string", "format": "uuid"},
+        "label": {"type": "string", "pattern": "\\S"},
+        "target_label": {"type": "string", "pattern": "\\S"},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "urn:genesis:v1:evidence"}}
+      },
+      "required": ["id", "subject", "predicate", "label", "evidence"],
+      "oneOf": [{"required": ["value"]}, {"required": ["target", "target_label"]}],
+      "additionalProperties": false
+    },
+    "operation": {
+      "type": "object",
+      "properties": {
+        "kind": {"enum": ["AssertionAdded", "AssertionChanged", "AssertionInvalidated", "RelationCreated", "RelationRemoved", "EvidenceRemoved", "EvidenceAdded", "ConflictDetected", "Reworded", "ReviewRequired"]},
+        "before": {"$ref": "#/definitions/claim"},
+        "after": {"$ref": "#/definitions/claim"},
+        "other_support": {"type": "array", "items": {"$ref": "#/definitions/claim"}},
+        "reason": {"type": "string", "pattern": "\\S"}
+      },
+      "required": ["kind"],
+      "anyOf": [{"required": ["before"]}, {"required": ["after"]}],
+      "additionalProperties": false
+    }
+  }
+}

@@ -14,6 +14,7 @@ import (
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
 	"github.com/nestai-tools/genesis/internal/workspace"
+	"github.com/nestai-tools/genesis/projection/indexes"
 	"github.com/nestai-tools/genesis/skills"
 )
 
@@ -41,6 +42,8 @@ func Defaults(root string) (Settings, error) {
 }
 
 type source struct {
+	domain                  SchemaBundle
+	index                   *indexes.Signals
 	dir                     *os.Root
 	id, base, extractionSHA string
 	rev                     workspace.DocumentRevision
@@ -68,7 +71,7 @@ func openInput(root, id string, allowEmpty bool) (*source, error) {
 		return nil, err
 	}
 	base := fmt.Sprintf("projection-inputs/enhanced-document/%s/r%d", id, rev.Number)
-	s := &source{dir, id, base, hash, rev, fragments, blocksFor(fragments)}
+	s := &source{SchemaBundle{}, nil, dir, id, base, hash, rev, fragments, blocksFor(fragments)}
 	// Published revisions keep the original paragraph boundaries and IDs.
 	if slices.ContainsFunc(fragments, func(f workspace.SourceFragment) bool { return strings.Contains(f.Text, "\n    \n") }) {
 		raw, err := dir.ReadFile(base + "/structure.json")
@@ -107,6 +110,9 @@ type input struct {
 // Batch limits protect the prompt budget. A semantic section may span batches.
 func (s *source) next(start int, st *structure, d *delta, known []artifact) (input, []block) {
 	in := input{Document: s.id, Format: s.rev.Format, DocumentType: st.DocumentType}
+	if s.rev.TeX != "" {
+		in.Format = "tex"
+	}
 	limit := len(s.blocks)
 	if d != nil {
 		for i := range st.Sections {
@@ -126,7 +132,7 @@ func (s *source) next(start int, st *structure, d *delta, known []artifact) (inp
 		for _, b := range in.Blocks {
 			text.WriteString(b.Text)
 		}
-		in.Known = candidates(append(known, d.Artifacts...), text.String())
+		in.Known = s.rankedCandidates(append(known, d.Artifacts...), text.String(), in.Blocks)
 	}
 	return in, batch
 }
@@ -141,6 +147,22 @@ func (s *source) batch(start, limit int, singleFragment bool) []block {
 		end++
 	}
 	return s.blocks[start:end]
+}
+
+// Structure partitions the whole text. Knowledge extraction also stops at
+// each published section boundary, even when there is prompt space left.
+func (s *source) sequentialBatches(sections []section) int {
+	if len(sections) == 0 {
+		sections = []section{{Last: len(s.blocks)}}
+	}
+	start, total := 0, 0
+	for _, sec := range sections {
+		for start < sec.Last {
+			start += len(s.batch(start, sec.Last, false))
+			total++
+		}
+	}
+	return total
 }
 
 func (s *source) inputBlocks(batch []block) []InputBlock {
@@ -172,6 +194,14 @@ func makeTask(in any, r run, schema json.RawMessage, instructions, inputSHA stri
 // Analyze runs to completion with a Generate callback. With nil it returns the
 // next task for a host agent, optionally consuming one ticketed reply first.
 func Analyze(ctx context.Context, root string, opt Options, generate Generate) (Result, error) {
+	result, err := analyze(ctx, root, opt, generate, ProcessOptions{})
+	if err == nil && (result.Status == "complete" || result.Status == "proposed") && opt.Stage != "media" {
+		err = RefreshIndexes(ctx, root)
+	}
+	return result, err
+}
+
+func analyze(ctx context.Context, root string, opt Options, generate Generate, process ProcessOptions) (Result, error) {
 	if opt.Stage == "" {
 		opt.Stage = "structure"
 	}
@@ -225,8 +255,9 @@ func Analyze(ctx context.Context, root string, opt Options, generate Generate) (
 		return Result{}, err
 	}
 	defer s.dir.Close()
+	s.index = signals(ctx)
 	result := Result{Stage: opt.Stage, ID: s.id, Revision: s.rev.Number}
-	r := run{"genesis.run/v1", s.id, s.rev.Number, s.rev.SHA256, s.extractionSHA, opt.Stage, opt.Settings, digest([]byte(skill)), digest(schema), nil}
+	r := run{"genesis.run/v1", s.id, s.rev.Number, s.rev.SHA256, s.extractionSHA, opt.Stage, opt.Settings, digest([]byte(skill)), digest(schema), nil, ""}
 	if opt.Stage == "media" {
 		job := session{source: s, run: &r, schema: schema, instructions: instructions}
 		return job.media(ctx, opt, generate, result)
@@ -234,15 +265,31 @@ func Analyze(ctx context.Context, root string, opt Options, generate Generate) (
 	st := structure{Schema: "genesis.structure/v1", Blocks: s.blocks}
 	var d *delta
 	if opt.Stage == "knowledge" {
+		state, err := readSchema(s.dir)
+		if err != nil {
+			return Result{}, err
+		}
+		if state.Version > 0 {
+			if state.needsReview() {
+				return Result{}, errors.New("review pending schema changes before knowledge extraction")
+			}
+			s.domain = state.Active
+			r.DomainSHA = state.Hash
+			instructions += s.domain.instructions()
+			r.SkillSHA = digest([]byte(skill + s.domain.instructions()))
+		}
 		var report *Validation
 		st, report, err = s.readStructure()
 		if err != nil {
 			return Result{}, err
 		}
+		reportTask(ctx, func(p *TaskProgress) { p.Revision = s.rev.Number; p.StructureSHA = report.StructureSHA })
 		d = &delta{"genesis.delta/v1", run{}, report.StructureSHA, "proposed", []artifact{}, []mention{}, []assertion{}, []relation{}, []evidence{}}
 	}
 	job := session{source: s, run: &r, schema: schema, instructions: instructions, structure: &st, delta: d}
-	if opt.Parallel {
+	if d != nil && process.batching() {
+		err = job.grouped(ctx, opt, process, generate, skill)
+	} else if opt.Parallel {
 		result.Task, err = job.parallel(ctx, opt)
 	} else {
 		result.Task, err = job.sequential(ctx, opt, generate)
@@ -264,6 +311,13 @@ func Analyze(ctx context.Context, root string, opt Options, generate Generate) (
 	}
 	defer lock.Close()
 	if d != nil {
+		current, err := readSchema(s.dir)
+		if err != nil {
+			return Result{}, err
+		}
+		if current.Hash != r.DomainSHA || current.needsReview() {
+			return Result{}, errors.New("schema changed during analysis, run again")
+		}
 		d.Run = r
 		_, latest, err := s.readStructure()
 		if err != nil {
@@ -313,6 +367,9 @@ func (s *session) sequential(ctx context.Context, opt Options, generate Generate
 		}
 		structureSHA = s.delta.StructureSHA
 	}
+	if ctx.Value(taskKey{}) != nil {
+		reportTotal(ctx, s.sequentialBatches(s.structure.Sections))
+	}
 	for start := 0; start < len(s.blocks); {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -326,7 +383,12 @@ func (s *session) sequential(ctx context.Context, opt Options, generate Generate
 			if s.delta == nil {
 				return s.structure.extend(answer, batch, false)
 			}
-			return s.delta.extend(s.source, batch, in.Known, task.Ticket, answer, nil)
+			before := s.delta.counts()
+			if err := s.delta.extend(s.source, batch, in.Known, task.Ticket, answer, nil); err != nil {
+				return err
+			}
+			reportExtracted(ctx, s.delta, before)
+			return nil
 		})
 		if err != nil || pending != nil {
 			return pending, err
@@ -341,11 +403,32 @@ func (s *session) sequential(ctx context.Context, opt Options, generate Generate
 
 // Only cache answers once both the response schema and source addresses pass.
 func (s *session) exchange(ctx context.Context, opt *Options, generate Generate, task Task, apply func([]byte) error) (*Task, error) {
-	if err := s.dir.MkdirAll(".genesis/analysis", 0700); err != nil {
+	var draft *structure
+	if opt.Stage == "structure" {
+		draft = s.structure
+	}
+	pending, err := exchangeBatch(ctx, s.dir, len(s.run.Batches)+1, opt, generate, task, draft, func(answer []byte) error {
+		if err := apply(answer); err != nil {
+			return err
+		}
+		s.run.Batches = append(s.run.Batches, digest(append([]byte(task.Ticket), answer...)))
+		return nil
+	})
+	return pending, err
+}
+
+func exchangeBatch(ctx context.Context, dir *os.Root, number int, opt *Options, generate Generate, task Task, draft *structure, apply func([]byte) error) (pending *Task, failure error) {
+	ctx = withBatch(ctx, number-1)
+	defer func() {
+		if failure != nil {
+			finishBatch(ctx, false, failure)
+		}
+	}()
+	if err := dir.MkdirAll(".genesis/analysis", 0700); err != nil {
 		return nil, err
 	}
 	path := ".genesis/analysis/" + task.Ticket + ".json"
-	answer, err := s.dir.ReadFile(path)
+	answer, err := dir.ReadFile(path)
 	fresh := errors.Is(err, fs.ErrNotExist)
 	if fresh {
 		switch {
@@ -358,7 +441,7 @@ func (s *session) exchange(ctx context.Context, opt *Options, generate Generate,
 		case generate != nil:
 			answer, err = generate(ctx, task)
 			if err != nil {
-				return nil, fmt.Errorf("batch %d: %w", len(s.run.Batches)+1, err)
+				return nil, fmt.Errorf("batch %d: %w", number, err)
 			}
 		default:
 			return &task, nil
@@ -367,17 +450,21 @@ func (s *session) exchange(ctx context.Context, opt *Options, generate Generate,
 		return nil, err
 	}
 	if err := schemas.Validate(opt.Stage+".response", answer); err != nil {
-		return nil, fmt.Errorf("batch %d: %w", len(s.run.Batches)+1, err)
+		return nil, fmt.Errorf("batch %d: %w", number, err)
 	}
 	if err := apply(answer); err != nil {
-		return nil, fmt.Errorf("batch %d: %w", len(s.run.Batches)+1, err)
+		return nil, fmt.Errorf("batch %d: %w", number, err)
 	}
 	if fresh {
-		if err := workspace.Publish(s.dir, path, answer, true); err != nil {
+		if err := workspace.Publish(dir, path, answer, true); err != nil {
 			return nil, fmt.Errorf("save batch (retry to resume): %w", err)
 		}
 	}
-	s.run.Batches = append(s.run.Batches, digest(append([]byte(task.Ticket), answer...)))
+	sections := 0
+	if draft != nil {
+		sections = len(draft.Sections)
+	}
+	reportBatch(ctx, !fresh, sections)
 	return nil, nil
 }
 

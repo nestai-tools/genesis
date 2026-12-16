@@ -5,7 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
+	"text/tabwriter"
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/ai"
@@ -28,6 +31,7 @@ const projectUsage = `Usage: genesis project markdown <id> [--workspace <name>] 
        genesis project knowledge [--plan] [--rebuild] [--workspace <name>] [--json]
 Rebuild Markdown, extract images or project knowledge locally without AI.`
 const aiUsage = `Usage:
+  genesis ai models [--workspace <name>] [--provider codex|claude] [--json]
   genesis ai status [--provider codex|claude] [--json]
   genesis ai test --provider codex|claude [--model <model>] [--effort <level>] [--json]`
 
@@ -72,6 +76,10 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, aiUsage) }
 	asJSON := flags.Bool("json", false, "Write JSON output.")
+	var workspace string
+	if args[0] == "models" {
+		flags.StringVar(&workspace, "workspace", "", "Registered workspace.")
+	}
 	provider := flags.String("provider", "", "Local provider.")
 	model := flags.String("model", "default", "Model ID.")
 	effort := flags.String("effort", "", "Reasoning effort.")
@@ -84,6 +92,41 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx := context.Background()
 	switch args[0] {
+	case "models":
+		if *provider != "" && *provider != "codex" && *provider != "claude" || *model != "default" || *effort != "" {
+			flags.Usage()
+			return 2
+		}
+		root, err := genesis.Resolve(workspace)
+		if err != nil && (workspace != "" || root != "") {
+			return fail(stderr, "ai models", err)
+		}
+		value, err := genesis.Invoke(ctx, "ai.models", genesis.Input{Root: root}, nil)
+		if err != nil {
+			return fail(stderr, "ai models", err)
+		}
+		models := value.(ai.Models)
+		if *provider != "" {
+			for stage, pair := range models {
+				models[stage] = map[string]ai.StageModel{*provider: pair[*provider]}
+			}
+		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, "ai models", models)
+		}
+		w := tabwriter.NewWriter(stdout, 0, 4, 3, ' ', 0)
+		fmt.Fprintln(w, "STAGE\tPROVIDER\tMODEL\tEFFORT")
+		for _, stage := range slices.Sorted(maps.Keys(models)) {
+			for _, name := range []string{"codex", "claude"} {
+				if m, ok := models[stage][name]; ok {
+					fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", stage, name, m.Model, m.Effort)
+				}
+			}
+		}
+		if err := w.Flush(); err != nil {
+			return fail(stderr, "ai models", err)
+		}
+		return 0
 	case "status":
 		names := []string{"codex", "claude"}
 		if *provider != "" {
@@ -122,17 +165,36 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func localModel(settings *analysis.Settings, defaults analysis.Settings) (analysis.Generate, error) {
-	if settings.Provider == "" {
-		settings.Provider = defaults.Provider
+func localModel(root, stage string, settings *analysis.Settings, defaults analysis.Settings) (analysis.Generate, error) {
+	models, err := ai.LoadModels(root, defaults)
+	if err != nil {
+		return nil, err
 	}
-	if settings.Model == "" && settings.Provider == defaults.Provider {
-		settings.Model = defaults.Model
-	}
-	if settings.Effort == "" {
-		settings.Effort = defaults.Effort
+	*settings, err = models.Select(stage, *settings, defaults)
+	if err != nil {
+		return nil, err
 	}
 	return ai.Local(*settings)
+}
+
+func processProviders(root string, flags, defaults analysis.Settings) (map[string]analysis.StageProvider, error) {
+	models, err := ai.LoadModels(root, defaults)
+	if err != nil {
+		return nil, err
+	}
+	choices := map[string]analysis.StageProvider{}
+	for stage := range models {
+		settings, err := models.Select(stage, flags, defaults)
+		if err != nil {
+			return nil, err
+		}
+		generate, err := ai.Local(settings)
+		if err != nil {
+			return nil, err
+		}
+		choices[stage] = analysis.StageProvider{Settings: settings, Generate: generate}
+	}
+	return choices, nil
 }
 
 func runAnalysis(command string, args []string, stdout, stderr io.Writer) int {
@@ -230,7 +292,7 @@ func runAnalysis(command string, args []string, stdout, stderr io.Writer) int {
 				}
 			}
 		} else {
-			generate, err = localModel(&opt.Settings, defaults)
+			generate, err = localModel(root, "analyze."+opt.Stage, &opt.Settings, defaults)
 			if err != nil {
 				return fail(stderr, command, err)
 			}

@@ -3,13 +3,27 @@
 package genesis
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/nestai-tools/genesis/analysis"
 	"github.com/nestai-tools/genesis/internal/workspace"
+	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
+type GCReport = workspace.GCReport
+
+func GC(ctx context.Context, apply bool) (GCReport, error) {
+	r, err := indexes.Open(ctx, "both")
+	if err != nil {
+		return GCReport{}, err
+	}
+	defer r.Close()
+	return workspace.Collect(ctx, r, apply)
+}
+
 type Registration = workspace.Registration
+type RegisterOptions = workspace.RegisterOptions
 type RegisteredWorkspace = workspace.RegisteredWorkspace
 type AddResult = workspace.AddResult
 type MediaResult = workspace.MediaResult
@@ -40,13 +54,27 @@ func Resolve(name string) (string, error) { return workspace.Resolve(name) }
 func Register(directory, name string) (Registration, error) {
 	return workspace.Register(directory, name)
 }
+func RegisterWithOptions(directory, name string, opt RegisterOptions) (Registration, error) {
+	return workspace.RegisterWithOptions(directory, name, opt)
+}
 func Unregister(name string) error                           { return workspace.Unregister(name) }
 func ListRegistered(all bool) ([]RegisteredWorkspace, error) { return workspace.ListRegistered(all) }
 func Add(root, path, id string, tags []string) (AddResult, error) {
+	return AddWithTeX(root, path, id, tags, "")
+}
+
+// AddWithTeX binds a companion TeX source to a PDF within one revision.
+func AddWithTeX(root, path, id string, tags []string, tex string) (AddResult, error) {
 	if err := workspace.Check(root); err != nil {
 		return AddResult{}, err
 	}
-	return workspace.AddWithProjections(root, path, id, tags, analysis.ArchiveViews)
+	result, err := workspace.Import(root, path, id, tags, tex, analysis.ArchiveViews)
+	if err == nil {
+		if refreshErr := analysis.RefreshIndexes(context.Background(), root); refreshErr != nil {
+			result.IndexWarning = refreshErr.Error()
+		}
+	}
+	return result, err
 }
 func List(root string, tags []string) ([]DocumentSummary, error) {
 	if err := workspace.Check(root); err != nil {

@@ -21,25 +21,29 @@ type AskOptions struct {
 }
 
 type AskResult struct {
-	Status   string         `json:"status"`
-	Stage    string         `json:"stage"`
-	Snapshot string         `json:"snapshot_sha256"`
-	Query    string         `json:"query"`
-	Queries  []string       `json:"queries,omitempty"`
-	Budget   int            `json:"budget"`
-	Tokens   int            `json:"estimated_tokens"`
-	Included int            `json:"included_blocks"`
-	Omitted  int            `json:"omitted_blocks"`
-	Task     *Task          `json:"task,omitempty"`
-	Answer   string         `json:"answer,omitempty"`
-	Claims   []Claim        `json:"claims,omitempty"`
-	Sources  []AnswerSource `json:"sources,omitempty"`
-	Reason   string         `json:"reason,omitempty"`
+	Retrieval string         `json:"retrieval,omitempty"`
+	Status    string         `json:"status"`
+	Stage     string         `json:"stage"`
+	Snapshot  string         `json:"snapshot_sha256"`
+	Query     string         `json:"query"`
+	Queries   []string       `json:"queries,omitempty"`
+	Budget    int            `json:"budget"`
+	Tokens    int            `json:"estimated_tokens"`
+	Included  int            `json:"included_blocks"`
+	Omitted   int            `json:"omitted_blocks"`
+	Task      *Task          `json:"task,omitempty"`
+	Answer    string         `json:"answer,omitempty"`
+	Claims    []Claim        `json:"claims,omitempty"`
+	Sources   []AnswerSource `json:"sources,omitempty"`
+	Reason    string         `json:"reason,omitempty"`
 }
 
 type Claim struct {
-	Text    string `json:"text"`
-	Sources []int  `json:"sources"`
+	Kind        string `json:"kind,omitempty"`
+	ReviewID    string `json:"review_id,omitempty"`
+	InferenceID string `json:"inference_id,omitempty"`
+	Text        string `json:"text"`
+	Sources     []int  `json:"sources"`
 }
 
 type AnswerSource struct {
@@ -118,8 +122,9 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 	if !ok {
 		return out, fmt.Errorf("missing ask instructions")
 	}
+	var hints []inferenceHint
 	exchange := func(input any) (json.RawMessage, error) {
-		schema, err := schemas.Response(out.Stage)
+		schema, err := schemas.Response(askSchema(out.Stage, hints))
 		if err != nil {
 			return nil, err
 		}
@@ -167,8 +172,25 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 		out.Queries = opt.Queries
 	}
 	out.Stage = "ask"
+	out.Retrieval, err = v.retrievePassages(ctx, root, opt.Query)
+	if err != nil {
+		out.Retrieval = "offline"
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+	}
+	v.prepareReviewHints()
 	blocks, tokens, omitted := v.selectPassages(out.Queries, opt.Budget)
-	out.Included, out.Tokens, out.Omitted = len(blocks), tokens, omitted
+	hints, out.Tokens = v.inferenceHints(blocks, tokens, opt.Budget)
+	// A full block selection can leave no room to identify a reviewed
+	// conclusion. Trade trailing context only if this yields a complete proof.
+	if omitted > 0 && len(hints) == 0 && len(v.reviewHints) > 0 {
+		shorter, cost, skipped := v.selectPassages(out.Queries, opt.Budget-opt.Budget/6)
+		if extra, total := v.inferenceHints(shorter, cost, opt.Budget); len(extra) > 0 {
+			blocks, omitted, hints, out.Tokens = shorter, skipped, extra, total
+		}
+	}
+	out.Included, out.Omitted = len(blocks), omitted
 	if len(blocks) == 0 {
 		if opt.Ticket != "" {
 			return out, fmt.Errorf("stale ask ticket, prepare again")
@@ -178,7 +200,19 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 		}
 		return out.insufficient("no_matching_blocks"), nil
 	}
-	raw, err := exchange(map[string]any{"stage": out.Stage, "question": opt.Query, "budget": opt.Budget, "queries": out.Queries, "sources": blocks, "omitted_blocks": omitted})
+	if err := verifyPassages(root, blocks); err != nil {
+		return AskResult{}, err
+	}
+	input := map[string]any{"stage": out.Stage, "question": opt.Query, "budget": opt.Budget, "queries": out.Queries, "sources": blocks, "omitted_blocks": omitted}
+	for _, h := range hints {
+		key := "reviewed"
+		if h.Kind == "inferred" {
+			key = "inferred"
+		}
+		list, _ := input[key].([]inferenceHint)
+		input[key] = append(list, h)
+	}
+	raw, err := exchange(input)
 	if err != nil || out.Task != nil {
 		return out, err
 	}
@@ -191,7 +225,7 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 			return AskResult{}, fmt.Errorf("knowledge changed during generation, ask again")
 		}
 	}
-	return out.verify(raw, blocks)
+	return out.verify(raw, blocks, hints)
 }
 
 func (out AskResult) insufficient(reason string) AskResult {
@@ -200,34 +234,81 @@ func (out AskResult) insufficient(reason string) AskResult {
 	return out
 }
 
-func (out AskResult) verify(data []byte, blocks []passage) (AskResult, error) {
-	var reply struct {
-		Status string
-		Claims []struct {
-			Text      string
-			Citations []struct {
-				Source int
-				Quote  string
-			}
+type askCitation struct {
+	Source int    `json:"source"`
+	Quote  string `json:"quote"`
+}
+type askClaim struct {
+	Text      string
+	Citations []askCitation
+	inference string
+	kind      string
+}
+
+func askSchema(stage string, hints []inferenceHint) string {
+	for _, h := range hints {
+		if h.Kind != "inferred" {
+			return "ask-reviewed"
 		}
 	}
-	if err := validate("ask.response", data, &reply); err != nil {
+	if len(hints) > 0 {
+		return "ask-inferred"
+	}
+	return stage
+}
+
+func (out AskResult) verify(data []byte, blocks []passage, hints []inferenceHint) (AskResult, error) {
+	status, claims, err := parseAnswer(data, hints)
+	if err != nil {
 		return AskResult{}, err
 	}
-	if (reply.Status == "insufficient") != (len(reply.Claims) == 0) {
-		return AskResult{}, fmt.Errorf("expected cited claims or an insufficient answer with no claims")
+	return out.ground(status, claims, blocks)
+}
+
+func parseAnswer(data []byte, hints []inferenceHint) (string, []askClaim, error) {
+	var reply struct {
+		Status     string
+		Claims     []askClaim
+		Inferences []string `json:"inference_ids"`
+		Reviews    []string `json:"review_ids"`
 	}
-	if len(reply.Claims) == 0 {
+	if err := validate(askSchema("ask", hints)+".response", data, &reply); err != nil {
+		return "", nil, err
+	}
+	// The model selects a reviewed conclusion by ID. Its wording, label and
+	// complete set of citations are always supplied by the accepted graph.
+	available := map[string]inferenceHint{}
+	for _, h := range hints {
+		available[h.ID] = h
+	}
+	for i, ids := range [][]string{reply.Inferences, reply.Reviews} {
+		for _, id := range ids {
+			h, ok := available[id]
+			if !ok || (i == 0) != (h.Kind == "inferred") {
+				return "", nil, fmt.Errorf("unknown, misplaced or repeated review %q", id)
+			}
+			delete(available, id)
+			reply.Claims = append(reply.Claims, askClaim{Text: h.Statement, Citations: h.citations, inference: id, kind: h.Kind})
+		}
+	}
+	if (reply.Status == "insufficient") != (len(reply.Claims) == 0) {
+		return "", nil, fmt.Errorf("expected cited claims or an insufficient answer with no claims")
+	}
+	return reply.Status, reply.Claims, nil
+}
+
+func (out AskResult) ground(status string, claims []askClaim, blocks []passage) (AskResult, error) {
+	if len(claims) == 0 {
 		return out.insufficient("unsupported"), nil
 	}
-	out.Status = reply.Status
+	out.Status = status
 	var answer strings.Builder
 	type ref struct {
 		block int
 		quote string
 	}
 	refs := map[ref]int{}
-	for i, c := range reply.Claims {
+	for i, c := range claims {
 		if blank(c.Text) || len(c.Citations) == 0 || strings.IndexFunc(c.Text, unicode.IsControl) >= 0 {
 			return AskResult{}, fmt.Errorf("claim %d requires plain text and citations", i+1)
 		}
@@ -235,6 +316,15 @@ func (out AskResult) verify(data []byte, blocks []passage) (AskResult, error) {
 			answer.WriteString("\n\n")
 		}
 		claim := Claim{Text: c.Text}
+		if c.inference != "" {
+			claim.Kind = c.kind
+			if c.kind == "inferred" {
+				claim.InferenceID = c.inference
+			} else {
+				claim.ReviewID = c.inference
+			}
+			answer.WriteString("[" + c.kind + "] ")
+		}
 		answer.WriteString(plain(c.Text))
 		used := map[int]bool{}
 		for _, citation := range c.Citations {

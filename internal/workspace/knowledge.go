@@ -26,7 +26,8 @@ func LockKnowledge(root string) (*RevisionLock, error) {
 }
 
 type ProjectionFiles struct {
-	Next, Previous map[string][]byte
+	Next, Previous    map[string][]byte
+	Cards, PriorCards map[string][]byte
 }
 
 func (lock *RevisionLock) SaveKnowledge(message string, files map[string][]byte) error {
@@ -130,4 +131,28 @@ func (r repository) generatedChanges(tmp, scope string, files, previous map[stri
 	}
 
 	return changes, nil
+}
+
+// SaveSchemas uses the workspace transaction and the same ownership checks
+// as generated knowledge. Only paths previously emitted by Genesis may change.
+func (lock *RevisionLock) SaveSchemas(message string, files, previous, knowledge map[string][]byte) error {
+	r := lock.repo
+	tmp, err := os.MkdirTemp(filepath.Join(r.root, ".genesis"), "schemas-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	edits, err := r.generatedChanges(tmp, "schemas", files, previous)
+	if err != nil {
+		return err
+	}
+	extra, err := r.generatedChanges(tmp, "knowledge", knowledge, nil)
+	if err != nil {
+		return err
+	}
+	if len(edits)+len(extra) == 0 {
+		return nil
+	}
+	_, err = r.replace(message, append(edits, extra...))
+	return err
 }

@@ -2,6 +2,8 @@
 
 Standard opisuje, jak Genesis zapisuje wynik analizy i jak wrócić z pojedynczego twierdzenia do właściwego fragmentu źródła. Wersja v1 obejmuje strukturę dokumentu i propozycję wiedzy. Każdy zapisany obiekt ma pole `schema` o wartości `genesis.<typ>/v1`.
 
+W trybie równoległym dostawca może przekazać [odpowiedź ze słownikiem cytatów](knowledge-batch/README.md). Po rozwinięciu cytatów obowiązuje ten sam format trwały v1.
+
 ## Od pliku do twierdzenia
 
 1. [Źródło](source/README.md) ma logiczne ID, numer rewizji, skrót oryginału i uporządkowane fragmenty.
@@ -12,12 +14,22 @@ Standard opisuje, jak Genesis zapisuje wynik analizy i jak wrócić z pojedyncze
 | --- | --- | --- |
 | [Media](media/README.md) | Gdzie w źródle występuje obraz? | JPEG na stronie 12 |
 | [Media context](media-context/README.md) | Który podpis lub nagłówek pasuje do tego wystąpienia? | Tytuł piosenki za ilustracją |
+| [Profil dziedzinowy](profile/README.md) | Jakie typy i pola obowiązują w projekcie? | Staż specjalisty jako okres |
 | [Artifact](artifact/README.md) | Kogo lub co opisuje dokument? | Kot |
 | [Mention](mention/README.md) | Jak nazwano ten obiekt w tekście? | „Kota” |
 | [Evidence](evidence/README.md) | Gdzie można to sprawdzić? | Cytat i zakres bajtów w pierwszym fragmencie |
 | [Assertion](assertion/README.md) | Jaką wartość przypisano obiektowi? | Alicja → spotkała → „Kota” |
 | [Relation](relation/README.md) | Jak połączono dwa obiekty? | UUID Alicji → spotkała → UUID Kota |
 | [Review](review/README.md) | Kto rozstrzygnął niejednoznaczność i dlaczego? | Dwa zegarki o wspólnej nazwie należą do różnych właścicieli |
+| [Weryfikacja uzupełnień](crosscheck-review/README.md) | Które uwagi z kontroli można dołączyć do propozycji? | Decyzja, pewność i powód |
+| [Crosscheck](crosscheck/README.md) | Które dokumenty i grupy sprawdzono? | Uwaga z dosłownym cytatem |
+| [Relation Discovery](discovery/README.md) | Jaka relacja wynika z kilku dokumentów? | Kolejność publikacji ustalona z dat w dwóch tomach |
+| [Event](event/README.md) | Kiedy zaszło zdarzenie lub obowiązywał dany stan? | Publikacja w latach 1761–1780 |
+| [Temporal](temporal/README.md) | Jaka kolejność wynika ze źródeł? | Zdarzenia, relacje czasowe i decyzje recenzenta |
+| [Reconcile](reconcile/README.md) | Czy dwa źródła się wykluczają? | Zmiana w czasie, zgodność lub konflikt z dowodami |
+| [Knowledge delta](knowledge-delta/README.md) | Co zmieniło się po zatwierdzeniu kolejnej rewizji? | Termin zmienił się z 30 na 45 dni |
+| [Research plan](research-plan/README.md) | Jak agent wybiera kolejne odczyty? | Do pięciu działań na rundę |
+| [Research verify](research-verify/README.md) | Jak recenzent weryfikuje odpowiedź? | Decyzja dla każdego twierdzenia oraz ocena kompletności |
 | [Ask](ask/README.md) | Jak agent wskazuje źródło odpowiedzi? | Numer bloku w zadaniu i dosłowny cytat |
 
 [Kompletny przykład](example/README.md) zawiera źródło, strukturę i deltę zapisaną przez Genesis. [Indeks implementacji](../README.md) wskazuje kod, polecenia i testy.

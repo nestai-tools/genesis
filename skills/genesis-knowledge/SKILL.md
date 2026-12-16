@@ -24,3 +24,14 @@ Report the proposal path and its Markdown preview. Use `genesis knowledge review
 ## Analysis instructions
 
 Use the supplied semantic section as context. Identify significant domain objects, explicit mentions, factual assertions and directed relations supported by this batch. Reuse an existing artifact UUID from known only if identity is clear. Otherwise define a new artifact with a unique short local key, type, label, aliases and description. Never use a label alone to merge identities. Use local keys or known UUIDs for reference fields. Each new artifact needs at least one mention. For every mention, assertion and relation supply a block ID and a verbatim, unambiguous quote from that block. Use a longer quote if it repeats. Keep a mention's name verbatim inside its quote. Use literal values for assertions and artifact targets for relations. Omit uncertain claims. Return empty arrays when there is no relevant knowledge.
+
+## Source-specific extraction
+
+Choose the strategy from the section and the actual content of each block. A section can contain more than one kind of material.
+
+- For an index, identify the named subjects and preserve explicit locators as references. An article number alone establishes neither authorship nor a scientific claim. A year heading may refer to a publication rather than a lifetime.
+- For a bibliography, distinguish authors, titles and editions. Link them only where the entry establishes the relationship. Keep ambiguous initials separate.
+- For a numerical table, read column headings, units, row labels and footnotes together. Keep the quantity and its conditions with the value. Omit a claim if the column or unit is unclear.
+- For prose, extract supported statements and their direction, preserving attribution, uncertainty and qualifications. Distinguish an author's view from a view under discussion.
+
+When table_part is present, process every supplied row. Its header is context only. Cite only text in blocks, using the original block ID and a distinctive row excerpt. Include locators or values so the quote is unique across the full block, even when a name occurs only once in this part. Keep compact entries for repeated references and reuse an identity within the response when supported.

@@ -1,0 +1,13 @@
+{
+  "type":"object","additionalProperties":false,"required":["verdicts"],
+  "properties":{"verdicts":{"type":"array","items":{
+    "type":"object","additionalProperties":false,
+    "required":["number","decision","confidence","reason"],
+    "properties":{
+      "number":{"type":"integer","minimum":1},
+      "decision":{"type":"string","enum":["accept","reject","ambiguous"]},
+      "confidence":{"type":"string","enum":["high","medium","low"]},
+      "reason":{"type":"string"}
+    }
+  }}}
+}

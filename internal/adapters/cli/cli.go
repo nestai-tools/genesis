@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -14,19 +15,31 @@ Commands:
   init [directory]   Initialize and register a workspace.
   add <file>         Import a document into the current or selected workspace.
   list               Show list options for documents and registered workspaces.
-  workspace          Register or unregister an existing workspace.
+  status [--watch]   Follow processing in the terminal. Add --ai for an AI layout.
+  plan               Estimate pending work without calling AI.
+  process            Resume analysis, approval, discovery, deltas and views.
+  knowledge temporal Extract and review dates, periods and event order.
+  knowledge reconcile Compare claims and dates across documents.
+  knowledge discover Infer and review relations across accepted documents.
+  knowledge delta    Compare accepted knowledge across revisions.
+  workspace          Register, move, copy or unregister an existing workspace.
+  gc                 Report unused local projections. Use --apply to clean eligible data.
+  schema             Manage profiles, discover extensions, review and enrich knowledge.
   skills             List embedded skills and UI actions.
-  ai                 Check login or test Codex and Claude.
+  ai                 List stage models, check login or test Codex and Claude.
   analyze <id>       Build structure, match images to text or propose knowledge.
   knowledge          Review, revise, accept or cross-check workspace knowledge.
   project markdown   Rebuild a document's Markdown without AI.
   project media      Extract embedded images from the current revision.
+  project indexes    Build local Neo4j and pgvector indexes, check --status or --disable.
+  retrieve <query>   Find indexed passages using hybrid search and graph neighbors.
   project knowledge  Plan or build the workspace projections.
   search <query>     Find accepted artifacts and relevant sections.
   artifact <uuid>    Read an artifact, review decisions and assertions.
   relations <uuid>   Explore links with --depth <n>.
-  timeline <uuid>    Read occurrences in document order.
+  timeline [uuid]    Read occurrences or use --chronological, --from and --to.
   context <query>    Collect cited Markdown with --budget <tokens>.
+  research <question> Investigate accepted sources over multiple rounds and verify claims.
   ask <question>     Ask AI about accepted knowledge and cite original passages.
   history <id>       Show committed revisions and analyses for a document.
   show <id>          Read a historical revision without switching branches.
@@ -34,7 +47,7 @@ Commands:
   help               Show this help.
 `
 
-const initUsage = "Usage: genesis init [directory] [--name <name>]"
+const initUsage = "Usage: genesis init [directory] [--name <name>] [--profile <names>]"
 
 // Run executes a Genesis command and returns its process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
@@ -52,24 +65,47 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runAdd(args[1:], stdout, stderr)
 	case "list":
 		return runList(args[1:], stdout, stderr)
+	case "status", "plan", "process":
+		return runWorkflow(args[0], args[1:], stdout, stderr)
+	case "gc":
+		return runGC(args[1:], stdout, stderr)
 	case "workspace":
 		return runWorkspace(args[1:], stdout, stderr)
+	case "schema":
+		return runSchema(args[1:], stdout, stderr)
 	case "skills":
 		return runSkills(args[1:], stdout, stderr)
 	case "ai":
 		return runAI(args[1:], stdout, stderr)
+	case "research":
+		return runResearch(args[1:], stdout, stderr)
 	case "ask":
 		return runAsk(args[1:], stdout, stderr)
 	case "search", "artifact", "relations", "timeline", "context":
 		return runNavigation(args[0], args[1:], stdout, stderr)
+	case "retrieve":
+		return runIndexes("retrieve", args[1:], stdout, stderr)
 	case "analyze", "project":
+		if args[0] == "project" && len(args) > 1 && args[1] == "indexes" {
+			return runIndexes("project.indexes", args[2:], stdout, stderr)
+		}
 		if args[0] == "project" && len(args) > 1 && args[1] == "knowledge" {
 			return runNavigation("project.knowledge", args[2:], stdout, stderr)
 		}
 		return runAnalysis(args[0], args[1:], stdout, stderr)
 	case "knowledge":
+		if len(args) > 1 && (args[1] == "delta" || args[1] == "discover" || args[1] == "temporal" || args[1] == "reconcile") {
+			return runWorkflow("knowledge."+args[1], args[2:], stdout, stderr)
+		}
 		return runKnowledge(args[1:], stdout, stderr)
 	case "history", "show", "diff":
+		if args[0] == "diff" {
+			for i, arg := range args[1:] {
+				if arg == "--knowledge" {
+					return runWorkflow("knowledge.delta", append(append([]string{}, args[1:i+1]...), args[i+2:]...), stdout, stderr)
+				}
+			}
+		}
 		return runHistory(args[0], args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "genesis: unknown command %q\n\n%s", args[0], usage)
@@ -82,15 +118,18 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, initUsage) }
 	name := flags.String("name", "", "Name in the workspace registry.")
+	var profiles []string
+	flags.Func("profile", "Comma-separated schema profiles.", func(s string) error { profiles = append(profiles, profileNames(s)...); return nil })
 	directory, err := parseDirectory(flags, args)
 	if err != nil {
 		return flagExitCode(err)
 	}
-	registration, err := genesis.Init(directory, *name)
+	result, err := genesis.Invoke(context.Background(), "init", genesis.Input{Directory: directory, Name: *name, Profiles: profiles}, nil)
 	if err != nil {
 		fmt.Fprintf(stderr, "genesis init: %v\n", err)
 		return 1
 	}
+	registration := result.(genesis.Registration)
 	fmt.Fprintf(stdout, "Genesis workspace ready at %s (registered as %s)\n", registration.Path, registration.Name)
 	return 0
 }

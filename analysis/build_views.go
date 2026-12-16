@@ -43,6 +43,14 @@ func editionViews(dir *os.Root, update edition) (workspace.ProjectionFiles, erro
 		if err != nil {
 			return files, err
 		}
+		if _, err := dir.Stat("knowledge/discoveries"); err == nil {
+			files.Cards, files.PriorCards = map[string][]byte{}, map[string][]byte{}
+			if err := v.inferenceCards(dir, files.Cards, files.PriorCards); err != nil {
+				return files, err
+			}
+		} else if !os.IsNotExist(err) {
+			return files, err
+		}
 		_, files.Next, files.Previous, err = prepareViews(ctx, dir, v, false)
 		return files, err
 	}

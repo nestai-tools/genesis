@@ -23,6 +23,11 @@ func (lock *RevisionLock) PublishProjection(staging string, files map[string]str
 	if err != nil {
 		return err
 	}
+	cards, err := r.generatedChanges(filepath.Join(r.root, staging), "knowledge", views.Cards, views.PriorCards)
+	if err != nil {
+		return err
+	}
+	changes = append(changes, cards...)
 	pages, err := r.generatedChanges(filepath.Join(r.root, staging), "projections", views.Next, views.Previous)
 	if err != nil {
 		return err

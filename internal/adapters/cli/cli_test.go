@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,7 +24,15 @@ func TestInitCreatesEquivalentWorkspaces(t *testing.T) {
 	t.Chdir(inDirectory)
 	runInitOK(t, "--name", "second-demo")
 
-	for _, relative := range []string{"genesis.init.json", ".gitignore", ".git/HEAD"} {
+	firstID, err := workspaceUUID(withPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondID, err := workspaceUUID(inDirectory)
+	if err != nil || firstID == "" || secondID == "" || firstID == secondID {
+		t.Fatal("independent projects require distinct IDs", firstID, secondID, err)
+	}
+	for _, relative := range []string{".gitignore", ".git/HEAD"} {
 		first := readFile(t, filepath.Join(withPath, relative))
 		second := readFile(t, filepath.Join(inDirectory, relative))
 		if !bytes.Equal(first, second) {
@@ -59,7 +68,19 @@ func TestInitPreservesExistingFiles(t *testing.T) {
 	if err := os.WriteFile(configPath, []byte(customConfig), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	originals[configPath] = customConfig
+	id, err := workspaceUUID(".")
+	if err != nil || id != "" {
+		t.Fatal(err)
+	}
+	runInitOK(t, ".")
+	var upgraded struct {
+		Workspace struct{ ID, Name string }
+		Analysis  struct{ Provider string }
+	}
+	if err := json.Unmarshal(readFile(t, configPath), &upgraded); err != nil || upgraded.Workspace.ID == "" || upgraded.Workspace.Name != "custom" || upgraded.Analysis.Provider != "claude" {
+		t.Fatal("migration lost settings", err, upgraded)
+	}
+	originals[configPath] = string(readFile(t, configPath))
 	runInitOK(t, ".")
 	for path, expected := range originals {
 		if actual := readFile(t, path); string(actual) != expected {
@@ -119,4 +140,14 @@ func readFile(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return content
+}
+
+func workspaceUUID(root string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(root, "genesis.init.json"))
+	if err != nil {
+		return "", err
+	}
+	var cfg struct{ Workspace struct{ ID string } }
+	err = json.Unmarshal(data, &cfg)
+	return cfg.Workspace.ID, err
 }

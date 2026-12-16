@@ -2357,6 +2357,8 @@ Publiczne SDK nie powinno importować prywatnych szczegółów implementacyjnych
 
 ### 17.3. Zakres MVP
 
+> [Stan realizacji MVP-01–16](roadmap.md#realizacja-mvp) zawiera dowody i warunki zamknięcia poszczególnych pozycji. [Katalog funkcji](features.md#katalog-akcji) podaje aktualną składnię CLI i identyfikatory akcji Go.
+
 | ID | Etap | Kryterium ukończenia |
 |---|---|---|
 | MVP-01 | Workspace i CLI | `init`, `add`, `status`; poprawne identyfikatory i hashe. |
@@ -2447,7 +2449,7 @@ Poniższe decyzje są propozycjami do zatwierdzenia przez autora koncepcji.
 - [ ] **Q-03. Git:** jaka dokładnie ma być rola gałęzi w hierarchii czasu? Czy są to hipotezy, wersje źródeł, epoki, czy wszystkie te zastosowania?
 - [ ] **Q-04. Akceptacja:** kiedy wynik LLM staje się kanoniczną wiedzą? Czy użytkownik akceptuje każdą deltę, tylko konflikty, czy obowiązują konfigurowalne polityki?
 - [ ] **Q-05. Tożsamość:** czy artefakty są globalne w obrębie workspace, domeny, organizacji czy federacji wielu repozytoriów?
-- [ ] **Q-06. Ontologie:** czy typy i relacje są definiowane z góry, czy analizator może proponować rozszerzenie schematu?
+- [x] **Q-06. Ontologie.** [Profil dziedzinowy](profiles.md) określa początkowe typy i relacje. Analizator proponuje rozszerzenia z dowodami. Odrębna ocena i walidacja poprzedzają aktywację.
 - [ ] **Q-07. SDK:** czy projekcje mają być przede wszystkim programowane w Go, deklaratywnie, przez zewnętrzne procesy, czy w kilku trybach?
 - [ ] **Q-08. Granica projekcji:** czy każda projekcja musi być odtwarzalna wyłącznie z repozytorium, czy dopuszczamy jawne zewnętrzne wejścia?
 - [ ] **Q-09. AI:** czy wnioski generowane w projekcjach są tylko wynikami analiz, czy mogą stać się nową kategorią artefaktów po zatwierdzeniu?

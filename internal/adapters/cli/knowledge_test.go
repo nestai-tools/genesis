@@ -91,6 +91,23 @@ func TestKnowledgeCommands(t *testing.T) {
 		if final.Status != "answered" || len(final.Sources) != 1 || final.Sources[0].Block != 1 || !strings.Contains(final.Answer, "documents/book/sections/0001.md") {
 			t.Fatal(final)
 		}
+		pending := runJSON[analysis.ResearchResult](t, "research", question, "--prepare", "--rounds", "1")
+		for _, reply := range []string{
+			`{"actions":[{"tool":"search","query":"Alicja"}]}`,
+			string(readFile(t, "reply.json")),
+			`{"complete":true,"verdicts":[{"claim":1,"decision":"supported"}]}`,
+		} {
+			data, err := json.MarshalIndent(pending, "", "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			write("pending.json", string(data))
+			write("step.json", reply)
+			pending = runJSON[analysis.ResearchResult](t, "research", question, "--rounds", "1", "--state", "pending.json", "--submit", "step.json", "--ticket", pending.Task.Ticket)
+		}
+		if pending.Answer != final.Answer || !pending.Verified || pending.Status != "answered" || pending.Stop != "round_limit" {
+			t.Fatal(pending)
+		}
 		// Exercise the two provider invocations without sending test data out.
 		bin := t.TempDir()
 		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -98,6 +115,9 @@ func TestKnowledgeCommands(t *testing.T) {
 set -eu
 input=$(cat)
 case "$input" in
+ *'"document":"book","artifacts":'*) result='{"findings":[]}' ;;
+ *'"stage":"research-plan"'*) result='{"actions":[{"tool":"search","query":"Alicja"}]}' ;;
+ *'"stage":"research-verify"'*) result='{"complete":true,"verdicts":[{"claim":1,"decision":"supported"}]}' ;;
  *'"stage":"ask-plan"'*) result='{"queries":["Alicja"]}' ;;
  *'"Alicja spotyka Kota."'*) result='{"status":"answered","claims":[{"text":"Kota.","citations":[{"source":1,"quote":"spotyka Kota"}]}]}' ;;
  *) exit 2 ;;
@@ -112,7 +132,19 @@ esac
 			if err := os.WriteFile(filepath.Join(bin, provider), []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
+			check := runJSON[analysis.CheckResult](t, "knowledge", "crosscheck", "--auto", "--provider", provider, "--json")
+			if check.Status != "reviewed" || check.Plan != nil || check.Index == "" || check.Findings != 0 || check.StrictBatches != 1 {
+				t.Fatal(check)
+			}
+			progress, err := analysis.ReadProgress(".")
+			if err != nil || progress == nil || progress.Model == nil || progress.Model.Provider != provider || progress.Model.Model != check.Model.Model || progress.Stage != "knowledge.crosscheck" || progress.Phase != "complete" || !progress.Tasks[0].Finished || progress.Tasks[0].Done != 1 {
+				t.Fatal(progress, err)
+			}
 			direct := runJSON[analysis.AskResult](t, "ask", question, "--provider", provider, "--json")
+			investigation := runJSON[analysis.ResearchResult](t, "research", question, "--provider", provider, "--json", "--rounds", "1")
+			if !investigation.Verified || investigation.Answer != final.Answer {
+				t.Fatal(investigation)
+			}
 			if direct.Answer != final.Answer {
 				t.Fatal(direct)
 			}
@@ -175,6 +207,18 @@ esac
 	for _, bad := range [][]string{{"context", "x", "--budget", "0"}, {"relations", a.ID, "--depth", "-1"}, {"search", "x", "--limit", "0"}, {"project", "knowledge", "x"}} {
 		if Run(bad, io.Discard, io.Discard) != 2 {
 			t.Fatal("invalid arguments accepted", bad)
+		}
+	}
+}
+
+func TestCrosscheckProviderFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{}, {"--plan", "--reuse-from", "default:high"}, {"--auto", "--prepare"}, {"--auto", "--plan"}, {"--auto", "--submit", "answer", "--ticket", "abc"},
+		{"--auto", "--ticket", "abc"}, {"--auto", "--workers", "33"}, {"--auto", "--mode", "fast"},
+		{"--provider", "codex", "--plan"}, {"--effort", "low", "--prepare"}, {"--auto", "--group-size", "0"},
+	} {
+		if Run(append([]string{"knowledge", "crosscheck"}, args...), io.Discard, io.Discard) != 2 {
+			t.Fatal("invalid cross-check options accepted", args)
 		}
 	}
 }

@@ -1,0 +1,274 @@
+package analysis
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/nestai-tools/genesis/internal/workspace"
+)
+
+// StageProvider binds generation and cache metadata to the same selection.
+type StageProvider struct {
+	Settings Settings
+	Generate Generate
+}
+
+type ProcessOptions struct {
+	Until     string
+	Providers map[string]StageProvider
+	WorkflowOptions
+	GroupSize        int
+	Crosscheck       string
+	Reconcile        bool
+	Parallel         bool
+	BatchSections    int
+	BatchBytes       int
+	AdaptiveBatching bool
+}
+type CompletedStep struct {
+	Step
+	Index    string `json:"index,omitempty"`
+	Findings int    `json:"findings,omitempty"`
+}
+type ProcessResult struct {
+	Status    string          `json:"status"`
+	Completed []CompletedStep `json:"completed"`
+	Next      *Step           `json:"next,omitempty"`
+	Task      *Task           `json:"task,omitempty"`
+	State     WorkspaceStatus `json:"state"`
+}
+
+func (p WorkPlan) sourceKey() string {
+	var s strings.Builder
+	for _, d := range p.Documents {
+		fmt.Fprintf(&s, "%s/%d/%s\n", d.ID, d.Revision, d.SHA)
+	}
+	return digest([]byte(s.String()))
+}
+func (p WorkPlan) scope(parallel bool) string {
+	scope := []any{p.Workspace, p.Documents, p.GroupSize, p.Steps[0], parallel}
+	if p.Until != "" {
+		scope = append(scope, p.Until)
+	}
+	data, _ := json.Marshal(scope)
+	return digest(data)
+}
+
+// Process advances from published state, so recovery needs no mutable queue.
+// Replan after every publication phase. Identity decisions must be serialized.
+func Process(ctx context.Context, root string, opt ProcessOptions, generate Generate) (ProcessResult, error) {
+	result := ProcessResult{Completed: []CompletedStep{}}
+	if err := opt.defaults(root, generate); err != nil {
+		return result, err
+	}
+	if opt.Parallel && generate != nil {
+		return result, errors.New("parallel assignments require an agent, use workers for provider calls")
+	}
+	if opt.batching() {
+		if generate == nil || opt.BatchSections < 0 || opt.BatchSections > 16 || opt.BatchBytes < 0 || opt.BatchBytes > 64000 {
+			return result, errors.New("batching requires a provider, batch sections 1..16 and batch bytes 1..64000")
+		}
+		if opt.BatchSections == 0 {
+			opt.BatchSections = 4
+		}
+		if opt.BatchBytes == 0 {
+			opt.BatchBytes = 16000
+		}
+	}
+	baseGenerate := generate
+	if generate != nil {
+		generate = limitCalls(generate, opt.Workers)
+	}
+	if generate != nil {
+		guard, err := workspace.ProjectionGuard(false)
+		if err != nil {
+			return result, err
+		}
+		defer guard.Close()
+	}
+	tracker := startProgress(ctx, root, generate != nil)
+	if tracker != nil && generate != nil {
+		tracker.snapshot.Workers = opt.Workers
+	}
+	phase := "failed"
+	defer func() { tracker.close(phase) }()
+	var sources string
+	var previous Step
+	for {
+		p, err := Plan(ctx, root, PlanOptions{Until: opt.Until, GroupSize: opt.GroupSize, Crosscheck: opt.Crosscheck, Reconcile: opt.Reconcile})
+		if err != nil {
+			return result, err
+		}
+		if sources == "" {
+			sources = p.sourceKey()
+		} else if p.sourceKey() != sources {
+			return result, errors.New("workspace sources changed, run process again")
+		}
+		opt.Crosscheck = p.CrosscheckMode
+		opt.GroupSize = p.GroupSize
+		result.State = p.WorkspaceStatus
+		if len(p.Steps) == 0 {
+			if opt.Ticket != "" {
+				return result, errors.New("stale ticket, no steps pending")
+			}
+			result.Status = "complete"
+			if p.Skipped > 0 {
+				result.Status = "partial"
+			}
+			phase = result.Status
+			return result, nil
+		}
+		for _, d := range p.Documents {
+			if opt.Until == "" && len(d.Changes) > 1 {
+				return result, fmt.Errorf("multiple pending proposals for %s r%d, review them individually before processing", d.ID, d.Revision)
+			}
+		}
+		first := p.Steps[0]
+		if first == previous {
+			return result, fmt.Errorf("no progress at %s %s, inspect genesis plan", first.Action, first.ID)
+		}
+		previous = first
+		scope := p.scope(opt.Parallel)
+		if opt.Ticket != "" {
+			prefix, ticket, ok := strings.Cut(opt.Ticket, ".")
+			if !ok || prefix != scope || !changeID.MatchString(ticket) {
+				return result, errors.New("stale process ticket, prepare again")
+			}
+			opt.Ticket = ticket
+		}
+		count := 1
+		if generate != nil && (first.Action == "analyze.structure" || first.Action == "analyze.knowledge") {
+			for count < len(p.Steps) && p.Steps[count].Action == first.Action {
+				count++
+			}
+		}
+		done := make([]CompletedStep, count)
+		stageOpt, stageGenerate := opt, generate
+		if choice, ok := opt.Providers[first.Action]; ok && generate != nil {
+			if choice.Generate == nil {
+				return result, fmt.Errorf("missing provider for %s", first.Action)
+			}
+			stageOpt.Settings = choice.Settings
+			if err := stageOpt.defaults(root, choice.Generate); err != nil {
+				return result, err
+			}
+			stageGenerate = limitCalls(choice.Generate, opt.Workers)
+		}
+		// Discovery owns a single slot pool shared by both model profiles.
+		if first.Action == "knowledge.discover" && generate != nil {
+			stageGenerate = baseGenerate
+			if choice, ok := opt.Providers[first.Action]; ok {
+				stageGenerate = choice.Generate
+			}
+		}
+		if tracker != nil && stageGenerate != nil {
+			tracker.snapshot.Model = nil
+			if !strings.HasPrefix(first.Action, "project.") {
+				tracker.model(stageOpt.Settings)
+			}
+		}
+		tracker.stage(p.Steps[:count])
+		var pending *Task
+		stageCtx, err := withIndexes(ctx, root, first.Action)
+		if err != nil {
+			return result, err
+		}
+		err = workers(stageCtx, count, opt.Workers, func(ctx context.Context, i int) error {
+			ctx = tracker.task(ctx, i)
+			step := p.Steps[i]
+			item, task, err := runStep(ctx, root, stageOpt, step, stageGenerate)
+			if err != nil {
+				return fmt.Errorf("%s %s: %w", step.Action, step.ID, err)
+			}
+			if task != nil {
+				pending = task
+			} else {
+				done[i] = item
+				reportTask(ctx, func(p *TaskProgress) { p.Finished = true })
+			}
+			return nil
+		})
+		if err != nil {
+			if errors.Is(err, ErrBlocked) {
+				phase, result.Status = "blocked", "blocked"
+			}
+			return result, err
+		}
+		opt.Ticket = ""
+		opt.Answer = nil
+		if pending != nil {
+			pending.Ticket = scope + "." + pending.Ticket
+			result.Status = "pending"
+			result.Task = pending
+			result.Next = &first
+			phase = result.Status
+			return result, nil
+		}
+		result.Completed = append(result.Completed, done...)
+	}
+}
+
+func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, generate Generate) (CompletedStep, *Task, error) {
+	item := CompletedStep{Step: step}
+	switch step.Action {
+	case "project.indexes":
+		r, err := ProjectIndexes(ctx, root, IndexOptions{})
+		if r.Index != nil {
+			item.Index = ".genesis/indexes.json"
+		}
+		return item, nil, err
+	case "project.markdown":
+		r, err := Project(root, step.ID)
+		item.Index = r.Index
+		return item, nil, err
+	case "analyze.structure", "analyze.knowledge":
+		r, err := analyze(ctx, root, Options{ID: step.ID, Stage: strings.TrimPrefix(step.Action, "analyze."), Settings: opt.Settings, Parallel: opt.Parallel, Ticket: opt.Ticket, Answer: opt.Answer}, generate, opt)
+		item.Index = r.Index
+		return item, r.Task, err
+	case "schema.discover", "schema.review", "schema.enrich":
+		r, err := RunSchema(ctx, root, step.Action, opt.WorkflowOptions, generate)
+		item.Index = r.Index
+		return item, r.Task, err
+	case "knowledge.crosscheck":
+		r, task, err := runChecks(ctx, root, opt, generate)
+		item.Index = r.Index
+		item.Findings = r.Findings
+		return item, task, err
+	case "knowledge.verify":
+		return verifyChecks(ctx, root, step, opt.WorkflowOptions, generate)
+	case "knowledge.review":
+		options := ReviewOptions{Settings: opt.Settings, Auto: true, process: true, Ticket: opt.Ticket, Answer: opt.Answer}
+		if opt.batching() {
+			options.workers = opt.Workers
+		}
+		r, err := ReviewKnowledge(ctx, root, step.Change, options, generate)
+		if err == nil && r.Task != nil && len(r.Matches) == 0 {
+			options.Ticket = r.Task.Ticket
+			options.Answer = []byte(`{"decisions":[]}`)
+			r, err = ReviewKnowledge(ctx, root, step.Change, options, nil)
+		}
+		item.Index = r.Audit
+		return item, r.Task, err
+	case "knowledge.discover":
+		r, err := Discover(ctx, root, DiscoveryOptions{WorkflowOptions: opt.WorkflowOptions}, generate)
+		item.Index, item.Findings = r.Index, r.Inferred
+		return item, r.Task, err
+	case "knowledge.temporal", "knowledge.reconcile":
+		r, err := synthesize(ctx, root, strings.TrimPrefix(step.Action, "knowledge."), SynthesisOptions{WorkflowOptions: opt.WorkflowOptions}, generate)
+		item.Index, item.Findings = r.Index, r.Counts["conflict"]+r.Counts["ambiguous"]
+		return item, r.Task, err
+	case "knowledge.delta":
+		r, err := knowledgeDelta(ctx, root, DeltaOptions{WorkflowOptions: opt.WorkflowOptions, ID: step.ID, From: step.From, To: step.To}, generate, opt.AdaptiveBatching)
+		item.Index = r.Index
+		return item, r.Task, err
+	case "project.knowledge":
+		r, err := ProjectKnowledge(ctx, root, false, false)
+		item.Index = r.Index
+		return item, nil, err
+	default:
+		return item, nil, fmt.Errorf("unsupported process step %q", step.Action)
+	}
+}

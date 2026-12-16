@@ -17,6 +17,7 @@ import (
 // The original matches and excerpts survive even if merging removes a card.
 // Decisions is the effective map, History records the initial choices and edits.
 type DecisionLog struct {
+	Process   bool                        `json:"process,omitempty"`
 	Schema    string                      `json:"schema,omitempty"`
 	Change    string                      `json:"change"`
 	Sequence  int                         `json:"sequence,omitempty"`
@@ -120,10 +121,52 @@ func (l *DecisionLog) allowed(from, to string) bool {
 	return false
 }
 
-// A provider sees all alternatives for one identity together. No batch
+const reviewBatchSize = 12
+
+// Restrict the model's first pass to targets the final merge can accept.
+// Self is the explicit keep-separate option when every name match has a
+// different type. This is a private prompt view, never an audit-log match.
+func (l *DecisionLog) typedTask(original *Task, settings Settings) (*Task, []string, error) {
+	compatible := func(m Match) bool {
+		return strings.EqualFold(l.Profiles[m.Incoming].Artifact.Type, l.Profiles[m.Candidate].Artifact.Type)
+	}
+	possible := make(map[string]bool)
+	excluded := false
+	for _, m := range l.Matches {
+		if compatible(m) {
+			possible[m.Incoming] = true
+		} else {
+			excluded = true
+		}
+	}
+	if !excluded {
+		return original, nil, nil
+	}
+	view := DecisionLog{Change: l.Change, Profiles: map[string]*identityProfile{}}
+	for _, m := range l.Matches {
+		if !possible[m.Incoming] {
+			m.Candidate = m.Incoming
+			m.Name = "keep separate only (no candidate of the same type)"
+			possible[m.Incoming] = true
+		} else if !compatible(m) {
+			continue
+		}
+		view.Matches = append(view.Matches, m)
+		view.Profiles[m.Incoming] = l.Profiles[m.Incoming]
+		view.Profiles[m.Candidate] = l.Profiles[m.Candidate]
+	}
+	task, err := view.task(settings, original.Ticket)
+	if err != nil {
+		return nil, nil, err
+	}
+	task.Prompt = "Only same-type candidates are eligible. Where candidate equals incoming, there is no eligible merge. Return that UUID as both incoming and target and explain why it stays separate. Never borrow a target from another incoming UUID.\n" + task.Prompt
+	task.Ticket = digest([]byte(task.Ticket + task.Prompt))
+	return task, []string{original.Ticket}, nil
+}
+
+// A provider sees all eligible alternatives for one identity together. No batch
 // publishes anything until all replies pass validation against the full plan.
-func (r Review) generateChoices(ctx context.Context, settings Settings, generate Generate) (json.RawMessage, error) {
-	const batchSize = 12
+func (r Review) generateChoices(ctx context.Context, root string, opt ReviewOptions, generate Generate) (json.RawMessage, error) {
 	keys := []string{}
 	grouped := map[string][]Match{}
 	for _, m := range r.Matches {
@@ -132,17 +175,27 @@ func (r Review) generateChoices(ctx context.Context, settings Settings, generate
 		}
 		grouped[m.Incoming] = append(grouped[m.Incoming], m)
 	}
+	reportTask(ctx, func(p *TaskProgress) { p.Review.Candidates = len(keys) })
 	if len(keys) == 0 {
 		return json.RawMessage(`{"decisions":[]}`), nil
 	}
-	if len(keys) <= batchSize {
-		return generate(ctx, *r.Task)
-	}
-	var result []Decision
-	for batch := range slices.Chunk(keys, batchSize) {
-		if err := ctx.Err(); err != nil {
+	var runner batchRunner
+	if opt.workers > 0 {
+		dir, err := os.OpenRoot(root)
+		if err != nil {
 			return nil, err
 		}
+		defer dir.Close()
+		if err := dir.MkdirAll(".genesis/analysis", 0700); err != nil {
+			return nil, err
+		}
+		runner = batchRunner{dir, generate}
+	}
+	batches := slices.Collect(slices.Chunk(keys, reviewBatchSize))
+	reportTotal(ctx, len(batches))
+	results := make([][]Decision, len(batches))
+	err := runBatches(ctx, len(batches), max(1, opt.workers), 0, func(ctx context.Context, i int) (bool, error) {
+		batch := batches[i]
 		part := DecisionLog{Change: r.Change, Profiles: map[string]*identityProfile{}}
 		for _, id := range batch {
 			part.Profiles[id] = r.Profiles[id]
@@ -151,22 +204,57 @@ func (r Review) generateChoices(ctx context.Context, settings Settings, generate
 				part.Profiles[m.Candidate] = r.Profiles[m.Candidate]
 			}
 		}
-		task, err := part.task(settings, r.Task.Ticket)
-		if err != nil {
-			return nil, err
+		task := r.Task
+		if len(keys) > reviewBatchSize {
+			var err error
+			task, err = part.task(opt.Settings, r.Task.Ticket)
+			if err != nil {
+				return false, err
+			}
+		}
+		validate := func(answer []byte) error {
+			choices, err := part.validateChoices(answer)
+			if err != nil {
+				return err
+			}
+			if len(choices) != len(batch) {
+				return fmt.Errorf("incomplete review batch")
+			}
+			for _, c := range choices {
+				if !strings.EqualFold(part.Profiles[c.Incoming].Artifact.Type, part.Profiles[c.Target].Artifact.Type) {
+					return fmt.Errorf("incompatible artifact types for %s and %s", c.Incoming, c.Target)
+				}
+			}
+			results[i] = choices
+			reportTask(ctx, func(p *TaskProgress) {
+				for _, choice := range choices {
+					p.Review.count(choice, 1)
+				}
+			})
+			return nil
+		}
+		if opt.workers > 0 {
+			filtered, prior, err := part.typedTask(task, opt.Settings)
+			if err != nil {
+				return false, err
+			}
+			return runner.runWithPrior(ctx, *filtered, prior, false, validate)
 		}
 		answer, err := generate(ctx, *task)
+		if err == nil {
+			err = validate(answer)
+		}
+		return false, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := slices.Concat(results...)
+	if opt.workers > 0 {
+		result, err = r.checkMerges(ctx, runner, opt, keys, grouped, result)
 		if err != nil {
 			return nil, err
 		}
-		choices, err := part.validateChoices(answer)
-		if err != nil {
-			return nil, err
-		}
-		if len(choices) != len(batch) {
-			return nil, fmt.Errorf("incomplete review batch")
-		}
-		result = append(result, choices...)
 	}
 	return json.Marshal(map[string]any{"decisions": result})
 }

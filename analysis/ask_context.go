@@ -55,12 +55,14 @@ func (v *View) passagesFor(query string, facts map[passageKey][]string) [][]pass
 	for _, s := range sections {
 		paths[s.Path] = true
 	}
+	namedIDs := map[string]bool{}
 	for _, n := range matches {
 		// A phrase from one fact about a frequent character must not pull
 		// in every unrelated scene involving that character.
 		named := n.ID == q || strings.Contains(normalizeQuery(n.Label), q) ||
 			slices.ContainsFunc(n.Aliases, func(alias string) bool { return strings.Contains(normalizeQuery(alias), q) })
 		described := strings.Contains(normalizeQuery(n.Description), q)
+		namedIDs[n.ID] = named || described
 		for _, f := range v.Rows[n.ID] {
 			c := f.Source
 			if c.Archived {
@@ -88,6 +90,24 @@ func (v *View) passagesFor(query string, facts map[passageKey][]string) [][]pass
 				neighbor := passageKey{c.Path, near}
 				scores[neighbor] = max(scores[neighbor], 4)
 			}
+		}
+	}
+	for _, h := range v.reviewHints {
+		hit := strings.Contains(normalizeQuery(h.statement), q)
+		if !hit && !namedIDs[h.subject] && !namedIDs[h.target] {
+			continue
+		}
+		score := 18
+		if hit {
+			score += 5
+		}
+		if h.kind == "conflict" || h.kind == "ambiguous" {
+			score += 2
+		}
+		for _, c := range h.sources {
+			paths[c.Path] = true
+			k := passageKey{c.Path, c.Block}
+			scores[k] = max(scores[k], score)
 		}
 	}
 	byDoc := map[string][]passage{}
@@ -124,6 +144,9 @@ func (v *View) passagesFor(query string, facts map[passageKey][]string) [][]pass
 func (v *View) selectPassages(queries []string, budget int) ([]passage, int, int) {
 	facts := map[passageKey][]string{}
 	var queues [][]passage
+	if len(v.retrieved) > 0 {
+		queues = append(queues, v.retrieved)
+	}
 	for _, q := range queries {
 		queues = append(queues, v.passagesFor(q, facts)...)
 	}
@@ -168,4 +191,85 @@ func (v *View) selectPassages(queries []string, budget int) ([]passage, int, int
 		tokens = projection.Tokens(string(data))
 	}
 	return out, tokens, len(seen) - len(out)
+}
+
+type reviewContext struct {
+	id, kind, statement, subject, target string
+	sources                              []*Citation
+}
+
+func (v *View) prepareReviewHints() {
+	add := func(id, kind, text, subject, target string, sources ...*Citation) {
+		v.reviewHints = append(v.reviewHints, reviewContext{id, kind, strings.Join(strings.Fields(text), " "), subject, target, sources})
+	}
+	if v.Reconcile != nil {
+		for _, c := range v.Reconcile.Cases {
+			kind := current(c.History).Decision
+			if kind == "unrelated" {
+				continue
+			}
+			add(c.ID, kind, v.caseText(c), c.Subject, "", v.Compared[c.Left].Source, v.Compared[c.Right].Source)
+		}
+	}
+	for _, n := range v.Entities {
+		for _, f := range v.Inferred[n.ID] {
+			if n.ID == f.Subject {
+				add(f.ID, f.Kind, strings.TrimPrefix(v.statement(f), "[inferred] "), f.Subject, f.Target, f.Sources...)
+			}
+		}
+	}
+	events := map[string]Event{}
+	for _, e := range v.Events {
+		events[e.ID] = e
+		add(e.ID, "temporal", v.eventText(e), e.Artifact, "", e.Source)
+	}
+	for _, l := range v.TimeLinks {
+		a, b := events[l.From], events[l.To]
+		add(l.ID, "temporal", v.eventText(a)+" → "+l.Kind+" → "+v.eventText(b), a.Artifact, b.Artifact, a.Source, b.Source, l.Source)
+	}
+}
+
+type inferenceHint struct {
+	Kind      string `json:"kind"`
+	ID        string `json:"id"`
+	Statement string `json:"statement"`
+	Sources   []int  `json:"sources"`
+	citations []askCitation
+}
+
+// Only offer a conclusion when every original block fits the same budget.
+func (v *View) inferenceHints(blocks []passage, tokens, budget int) ([]inferenceHint, int) {
+	if len(v.reviewHints) == 0 {
+		return nil, tokens
+	}
+	numbers := map[passageKey]int{}
+	for _, b := range blocks {
+		numbers[passageKey{b.path, b.Block}] = b.Number
+	}
+	var hints []inferenceHint
+	for _, f := range v.reviewHints {
+		h := inferenceHint{ID: f.id, Kind: f.kind, Statement: f.statement}
+		for _, c := range f.sources {
+			i := numbers[passageKey{c.Path, c.Block}]
+			if i == 0 {
+				break
+			}
+			h.Sources = append(h.Sources, i)
+			h.citations = append(h.citations, askCitation{i, c.Quote})
+		}
+		if len(h.Sources) != len(f.sources) {
+			continue
+		}
+		data, _ := json.Marshal(h)
+		cost := projection.Tokens(string(data) + ",")
+		if len(hints) == 0 {
+			cost += 1
+		}
+		if tokens+cost > budget {
+			continue
+		}
+		hints = append(hints, h)
+		tokens += cost
+	}
+	return hints, tokens
 }

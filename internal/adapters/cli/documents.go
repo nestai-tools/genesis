@@ -12,8 +12,9 @@ import (
 	"github.com/nestai-tools/genesis"
 )
 
-const addUsage = `Usage: genesis add <file> --id <id> [--workspace <name>] [--tag <tags>]... [--json]
-Formats: PDF, DOC, DOCX, ODT, XLSX, XLSM, ODS, EPUB, TXT, MD, CSV, HTML, JSON, XML.
+const addUsage = `Usage: genesis add <file> --id <id> [--workspace <name>] [--tag <tags>]... [--tex <source.tex>] [--json]
+Formats: PDF, TeX, DOC, DOCX, ODT, XLSX, XLSM, ODS, EPUB, TXT, MD, CSV, HTML, JSON, XML.
+With a PDF, --tex uses the supplied TeX for analysis while retaining the PDF and images.
 PDF, EPUB and Office packages save embedded raster images locally in documents/<id>/media/.`
 const listUsage = `Usage:
   genesis list [--documents] [--workspace <name>] [--tag <tags>]... [--json]
@@ -39,6 +40,7 @@ func runAdd(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, addUsage) }
 	id := flags.String("id", "", "Document identifier.")
+	tex := flags.String("tex", "", "TeX source for this PDF.")
 	selected := flags.String("workspace", "", "Registered workspace to import into.")
 	var tags []string
 	flags.Func("tag", "Tags to add (comma-separated, repeatable).", func(value string) error {
@@ -66,7 +68,7 @@ func runAdd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "genesis add: %v\n", err)
 		return 1
 	}
-	result, err := genesis.Add(root, path, *id, tags)
+	result, err := genesis.AddWithTeX(root, path, *id, tags, *tex)
 	if err != nil {
 		fmt.Fprintf(stderr, "genesis add: %v\n", err)
 		return 1
@@ -74,7 +76,13 @@ func runAdd(args []string, stdout, stderr io.Writer) int {
 	if *asJSON {
 		return writeResultJSON(stdout, stderr, "add", result)
 	}
+	if result.IndexWarning != "" {
+		fmt.Fprintln(stderr, result.IndexWarning)
+	}
 	fmt.Fprintf(stdout, "%s revision %d (%s)%s\n", result.ID, result.Revision, result.Status, tagLabel(result.Tags))
+	if result.TeX != "" {
+		fmt.Fprintln(stdout, "TeX ·", result.TeX)
+	}
 	if result.Images > 0 {
 		fmt.Fprintf(stdout, "%d images · %s\n", result.Images, result.MediaIndex)
 	}

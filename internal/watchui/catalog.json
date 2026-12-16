@@ -1,0 +1,83 @@
+{
+  "$schema": "https://a2ui.org/specification/v1_0/catalog_definition.json",
+  "protocolVersion": "1.0",
+  "catalogId": "urn:genesis:watch:1",
+  "title": "Genesis watch",
+  "instructions": "Replace the dashboard root only. Reference existing panel IDs. Keep progress first. All data is owned by the host.",
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {"$ref": "#/components/Dashboard"},
+        {"$ref": "#/components/Progress"},
+        {"$ref": "#/components/Documents"},
+        {"$ref": "#/components/Knowledge"},
+        {"$ref": "#/components/Queue"},
+        {"$ref": "#/components/Activity"}
+      ]
+    },
+    "anyFunction": false
+  },
+  "components": {
+    "Dashboard": {
+      "type": "object", "allowedParents": ["Surface"],
+      "allowedChildren": ["Progress", "Documents", "Knowledge", "Queue", "Activity"],
+      "properties": {
+        "id": {"const": "root"}, "component": {"const": "Dashboard"},
+        "children": {
+          "type": "array", "minItems": 2, "maxItems": 5, "uniqueItems": true,
+          "prefixItems": [{"const": "progress"}],
+          "items": {"enum": ["documents", "knowledge", "queue", "activity"]}
+        },
+        "density": {"enum": ["normal", "compact"]},
+        "highlight": {
+          "type": "object", "additionalProperties": false, "required": ["@path"],
+          "properties": {
+            "@path": {"enum": ["/metrics/remaining", "/metrics/pending", "/metrics/reused", "/metrics/drafts", "/metrics/evidence", "/metrics/findings"]}
+          }
+        }
+      },
+      "required": ["id", "component", "children", "density", "highlight"],
+      "additionalProperties": false
+    },
+    "Progress": {
+      "type": "object", "allowedParents": ["Dashboard"],
+      "properties": {
+        "id": {"const": "progress"}, "component": {"const": "Progress"},
+        "data": {"const": {"@path": "/batches"}}
+      },
+      "required": ["id", "component", "data"], "additionalProperties": false
+    },
+    "Documents": {
+      "type": "object", "allowedParents": ["Dashboard"],
+      "properties": {
+        "id": {"const": "documents"}, "component": {"const": "Documents"},
+        "data": {"const": {"@path": "/state/documents"}}
+      },
+      "required": ["id", "component", "data"], "additionalProperties": false
+    },
+    "Knowledge": {
+      "type": "object", "allowedParents": ["Dashboard"],
+      "properties": {
+        "id": {"const": "knowledge"}, "component": {"const": "Knowledge"},
+        "data": {"const": {"@path": "/state"}}
+      },
+      "required": ["id", "component", "data"], "additionalProperties": false
+    },
+    "Queue": {
+      "type": "object", "allowedParents": ["Dashboard"],
+      "properties": {
+        "id": {"const": "queue"}, "component": {"const": "Queue"},
+        "data": {"const": {"@path": "/state"}}
+      },
+      "required": ["id", "component", "data"], "additionalProperties": false
+    },
+    "Activity": {
+      "type": "object", "allowedParents": ["Dashboard"],
+      "properties": {
+        "id": {"const": "activity"}, "component": {"const": "Activity"},
+        "data": {"const": {"@path": "/activity"}}
+      },
+      "required": ["id", "component", "data"], "additionalProperties": false
+    }
+  }
+}

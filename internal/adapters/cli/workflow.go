@@ -1,0 +1,385 @@
+package cli
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"github.com/nestai-tools/genesis"
+	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/watchui"
+)
+
+func progressContext(ctx context.Context, stderr io.Writer) context.Context {
+	var last string
+	return analysis.WithProgress(ctx, func(p analysis.Progress) {
+		if line := progressLine(&p); line != last {
+			fmt.Fprintln(stderr, line)
+			last = line
+		}
+	})
+}
+
+func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
+	var in genesis.Input
+	var prepare, dry, watch bool
+	var view watchOptions
+	var submit string
+	command := strings.ReplaceAll(action, ".", " ")
+	flags := flag.NewFlagSet("genesis "+command, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	delta := action == "knowledge.delta"
+	reviewable := action == "knowledge.discover" || action == "knowledge.temporal" || action == "knowledge.reconcile"
+	execute := delta || reviewable || action == "process" || strings.HasPrefix(action, "schema.")
+	if reviewable {
+		flags.StringVar(&in.Reason, "reason", "", "Reason for correcting the verdict.")
+		in.Override = map[string]string{}
+		choices := []string{"accept", "reject", "ambiguous"}
+		if action == "knowledge.reconcile" {
+			choices = []string{"conflict", "changed", "compatible", "equivalent", "ambiguous", "unrelated"}
+		}
+		flags.Func("override", "Correct a decision with UUID="+strings.Join(choices, "|")+". Repeat for more decisions.", func(value string) error {
+			id, d, ok := strings.Cut(value, "=")
+			if !ok || id == "" || in.Override[id] != "" || !slices.Contains(choices, d) {
+				return fmt.Errorf("expected a unique UUID=%s", strings.Join(choices, "|"))
+			}
+			in.Override[id] = d
+			return nil
+		})
+	}
+	selected := flags.String("workspace", "", "Registered workspace.")
+	asJSON := flags.Bool("json", false, "Write JSON.")
+	if action == "status" {
+		flags.BoolVar(&watch, "watch", false, "Open the terminal dashboard (q to quit). With --json, stream workspace snapshots as JSON Lines.")
+		flags.BoolVar(&view.ai, "ai", false, "With --watch, ask AI once to compose the dashboard from aggregate metrics.")
+		flags.StringVar(&view.provider, "provider", "", "Layout provider for --watch --ai (codex or claude).")
+		flags.BoolVar(&view.a2ui, "a2ui", false, "With --watch, stream A2UI 1.0 messages as JSON Lines.")
+	}
+	if delta {
+		flags.IntVar(&in.From, "from", 0, "Earlier accepted revision (default previous).")
+		flags.IntVar(&in.To, "to", 0, "Later accepted revision (default current).")
+	}
+	if action == "plan" || action == "process" {
+		flags.Func("until", "Stop after the specified stage (structure).", func(value string) error {
+			if value != "structure" {
+				return fmt.Errorf("expected structure")
+			}
+			in.Until = value
+			return nil
+		})
+		flags.StringVar(&in.Crosscheck, "crosscheck", "off", "Optional audit: off, strict (full coverage) or adaptive (local indexes).")
+		flags.BoolVar(&in.Reconcile, "reconcile", false, "Include full comparison of claims about shared subjects across documents after Temporal.")
+		flags.IntVar(&in.GroupSize, "group-size", 0, "Artifacts per cross-check group (1..100, strict 12, adaptive 80).")
+	}
+	if action == "process" {
+		flags.IntVar(&in.BatchSections, "batch-sections", 0, "Group up to 1..16 neighboring sections per provider call (default 4 when batching).")
+		flags.IntVar(&in.BatchBytes, "batch-bytes", 0, "Target source bytes per extraction batch (1..64000, default 16000, never cuts a block).")
+		flags.BoolVar(&in.AdaptiveBatching, "adaptive-batching", false, "Run independent batches, split repeated validation failures and widen cross-check windows.")
+		flags.BoolVar(&dry, "dry-run", false, "Preview the plan offline.")
+		flags.BoolVar(&in.Parallel, "parallel", false, "Prepare independent analysis assignments for an agent.")
+	}
+	if action == "process" || action == "knowledge.discover" {
+		flags.BoolVar(&in.DiscoveryFallback, "discovery-fallback", false, "Retry exhausted discovery groups once with the knowledge.verify model from the same provider.")
+	}
+	if execute {
+		flags.IntVar(&in.Workers, "workers", 1, "Concurrent provider calls (1..32).")
+		flags.StringVar(&in.Provider, "provider", "", "Local provider (codex or claude).")
+		flags.StringVar(&in.Model, "model", "", "Model ID.")
+		flags.StringVar(&in.Language, "language", "", "Output language.")
+		flags.StringVar(&in.Effort, "effort", "", "Reasoning effort.")
+		flags.BoolVar(&prepare, "prepare", false, "Advance to the next agent task and return JSON.")
+		flags.StringVar(&submit, "submit", "", "Submit an agent response file and continue.")
+		flags.StringVar(&in.Ticket, "ticket", "", "Ticket returned for this response.")
+	}
+	flags.Usage = func() {
+		id := ""
+		if delta {
+			id = " <id>"
+		}
+		fmt.Fprintf(stderr, "Usage: genesis %s%s [options]\n", command, id)
+		if action == "process" {
+			fmt.Fprintln(stderr, "By default, processes all pending documents and automatically approves proposals. Use --until structure for structure and Markdown only, --dry-run to preview.")
+		}
+		if execute {
+			fmt.Fprintln(stderr, "Default mode sends inputs to the configured AI provider. Agent mode uses --prepare or --submit FILE --ticket TOKEN.")
+		}
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return flagExitCode(err)
+	}
+	if delta {
+		if flags.NArg() == 0 {
+			flags.Usage()
+			return 2
+		}
+		in.ID = flags.Arg(0)
+		if err := flags.Parse(flags.Args()[1:]); err != nil {
+			return flagExitCode(err)
+		}
+	}
+	agent := prepare || submit != ""
+	invalidSize := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "group-size" && in.GroupSize == 0 {
+			in.GroupSize = -1
+		}
+		if (f.Name == "batch-sections" || f.Name == "batch-bytes") && f.Value.String() == "0" {
+			invalidSize = true
+		}
+	})
+	if in.DiscoveryFallback && (agent || dry || len(in.Override) > 0) {
+		flags.Usage()
+		return 2
+	}
+	if invalidSize || agent && (in.AdaptiveBatching || in.BatchSections != 0 || in.BatchBytes != 0) || in.BatchSections < 0 || in.BatchSections > 16 || in.BatchBytes < 0 || in.BatchBytes > 64000 {
+		fmt.Fprintln(stderr, "Batching requires a provider, --batch-sections 1..16 and --batch-bytes 1..64000.")
+		return 2
+	}
+	badAgent := prepare && submit != "" || (submit == "") != (in.Ticket == "") ||
+		agent && (dry || in.Provider != "" || in.Effort != "") || in.Parallel && !agent
+	badSize := execute && (in.Workers < 1 || in.Workers > 32) ||
+		(action == "process" || action == "plan") && (in.GroupSize < 0 || in.GroupSize > 100)
+	override := len(in.Override) > 0
+	if override && (agent || in.Provider != "" || strings.TrimSpace(in.Reason) == "") || !override && in.Reason != "" {
+		fmt.Fprintln(stderr, "Use --override with --reason and without a provider or agent ticket.")
+		return 2
+	}
+	if flags.NArg() != 0 || badAgent || badSize || in.From < 0 || in.To < 0 {
+		flags.Usage()
+		return 2
+	}
+	if (view.ai || view.a2ui) && (!watch || *asJSON) || view.provider != "" && !view.ai {
+		fmt.Fprintln(stderr, "Use --ai or --a2ui with status --watch and without --json. A layout --provider requires --ai.")
+		return 2
+	}
+	root, err := genesis.Resolve(*selected)
+	if err != nil {
+		return fail(stderr, command, err)
+	}
+	in.Root = root
+	if watch {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		view.json = *asJSON
+		if err := watchStatus(ctx, root, stdout, stderr, view, time.Second); err != nil && ctx.Err() == nil {
+			return fail(stderr, command, err)
+		}
+		return 0
+	}
+	var generate analysis.Generate
+	if dry {
+		action = "plan"
+	} else if execute && !agent && !override {
+		defaults, err := analysis.Defaults(root)
+		if err != nil {
+			return fail(stderr, command, err)
+		}
+		if in.Language == "" {
+			in.Language = defaults.Language
+		}
+		selection := in.Settings
+		if action == "process" {
+			in.Providers, err = processProviders(root, in.Settings, defaults)
+			// Process uses a non-nil callback to distinguish provider and agent mode.
+			primary := in.Providers["analyze.structure"]
+			in.Settings, generate = primary.Settings, primary.Generate
+		} else {
+			generate, err = localModel(root, action, &in.Settings, defaults)
+		}
+		if err == nil && in.DiscoveryFallback {
+			selection.Model = ""
+			var fallback analysis.Generate
+			fallback, err = localModel(root, "knowledge.verify", &selection, defaults)
+			if in.Providers == nil {
+				in.Providers = map[string]analysis.StageProvider{}
+			}
+			in.Providers["knowledge.discover.fallback"] = analysis.StageProvider{Settings: selection, Generate: fallback}
+		}
+		if err != nil {
+			return fail(stderr, command, err)
+		}
+	} else if submit != "" {
+		in.Answer, err = os.ReadFile(submit)
+		if err != nil {
+			return fail(stderr, command, err)
+		}
+	}
+	ctx := context.Background()
+	if (action == "process" || reviewable || strings.HasPrefix(action, "schema.")) && generate != nil && !*asJSON {
+		ctx = progressContext(ctx, stderr)
+	}
+	result, err := genesis.Invoke(ctx, action, in, generate)
+	if err != nil {
+		return fail(stderr, command, err)
+	}
+	if agent || *asJSON {
+		return writeResultJSON(stdout, stderr, command, result)
+	}
+	switch r := result.(type) {
+	case analysis.SchemaResult:
+		printSchema(stdout, r)
+	case analysis.WorkspaceStatus:
+		showStatus(stdout, r)
+	case analysis.WorkPlan:
+		showStatus(stdout, r.WorkspaceStatus)
+		fmt.Fprintf(stdout, "\nEstimated input ~%d tokens", r.Tokens)
+		if r.CrosscheckMode != "off" {
+			fmt.Fprintf(stdout, " · %d known artifact/document pairs", r.Pairs)
+		}
+		fmt.Fprintln(stdout)
+		for i, s := range r.Steps {
+			fmt.Fprintf(stdout, "%2d. %s %s", i+1, s.Action, s.ID)
+			if s.Change != "" {
+				fmt.Fprintf(stdout, " %s", s.Change)
+			}
+			if s.To > 0 {
+				fmt.Fprintf(stdout, " r%d → r%d", s.From, s.To)
+			}
+			if s.Action == "knowledge.crosscheck" && r.CrosscheckMode == "adaptive" {
+				fmt.Fprintf(stdout, " (full scan estimate, preview selection with knowledge crosscheck --mode adaptive --group-size %d --plan)", r.GroupSize)
+			}
+			if s.Tokens > 0 {
+				fmt.Fprintf(stdout, " (~%d tokens)", s.Tokens)
+			}
+			fmt.Fprintln(stdout)
+		}
+		for _, d := range r.Documents {
+			if ids := r.Candidates[d.ID]; len(ids) > 0 {
+				names := []string{}
+				for _, id := range ids[:min(len(ids), 5)] {
+					names = append(names, strings.Join(strings.Fields(r.Labels[id]), " "))
+				}
+				if len(ids) > 5 {
+					names = append(names, "…")
+				}
+				fmt.Fprintf(stdout, "Candidates for %s (%d) · %s\n", d.ID, len(ids), strings.Join(names, ", "))
+			}
+		}
+	case analysis.ProcessResult:
+		for _, s := range r.Completed {
+			fmt.Fprintf(stdout, "✓ %s %s %s\n", s.Action, s.ID, s.Index)
+		}
+		showStatus(stdout, r.State)
+	case analysis.SynthesisResult:
+		if r.Status == "no_candidates" {
+			fmt.Fprintln(stdout, "No eligible source data for this stage.")
+			break
+		}
+		if r.Temporal != nil {
+			fmt.Fprintf(stdout, "Temporal · %d events · %d links · %d ambiguous · %d rejected\n", r.Counts["events"], r.Counts["links"], r.Counts["ambiguous"], r.Counts["reject"])
+		} else {
+			fmt.Fprintf(stdout, "Reconcile · %d comparisons · %d conflicts · %d changes · %d ambiguous\n", len(r.Reconcile.Cases), r.Counts["conflict"], r.Counts["changed"], r.Counts["ambiguous"])
+		}
+		fmt.Fprintln(stdout, r.Index)
+	case analysis.DiscoveryResult:
+		if r.Status == "no_candidates" {
+			fmt.Fprintln(stdout, "No eligible cross-document relations.")
+			break
+		}
+		fmt.Fprintf(stdout, "Relation discovery · %d proposals · %d inferred · %d ambiguous\n%s\n", len(r.Report.Proposals), r.Inferred, r.Ambiguous, r.Index)
+	case analysis.DeltaResult:
+		if r.Status == "no_previous_revision" {
+			fmt.Fprintf(stdout, "%s r%d · no previous accepted revision to compare\n", r.ID, r.To)
+			break
+		}
+		fmt.Fprintf(stdout, "%s r%d → r%d · %d changes\n", r.ID, r.From, r.To, len(r.Operations))
+		for _, op := range r.Operations {
+			fmt.Fprintf(stdout, "%s", op.Kind)
+			for _, f := range []*analysis.DeltaClaim{op.Before, op.After} {
+				if f != nil {
+					fmt.Fprintf(stdout, " · %s %s %s", f.Label, f.Predicate, f.Value+f.TargetLabel)
+				}
+			}
+			if len(op.Support) > 0 {
+				fmt.Fprintf(stdout, " (other support: %d)", len(op.Support))
+			}
+			fmt.Fprintln(stdout)
+		}
+		fmt.Fprintln(stdout, r.Index)
+	}
+	return 0
+}
+
+func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
+	if r.Until != "" {
+		fmt.Fprintf(out, "Scope · through %s only\n", r.Until)
+	}
+	if r.Progress != nil {
+		showProgress(out, r.Progress)
+		fmt.Fprint(out, "\nWorkspace · ")
+	}
+	fmt.Fprintf(out, "%s · %s · %d documents · %d pending steps · %d skipped\n", printable(r.Workspace), r.Status, len(r.Documents), r.Pending, r.Skipped)
+	if r.SchemaVersion > 0 {
+		fmt.Fprintf(out, "Schema v%d · %d types · %d pending proposals · schemas/index.md\n", r.SchemaVersion, r.SchemaTypes, r.SchemaPending)
+		if r.SchemaGlobalPending {
+			fmt.Fprintln(out, "Global schema review pending")
+		}
+	}
+	for _, row := range watchui.KnowledgeRows(r, 80, false) {
+		fmt.Fprintln(out, row)
+	}
+	w := tabwriter.NewWriter(out, 0, 4, 3, ' ', 0)
+	fmt.Fprintln(w, "DOCUMENT\tSOURCE\tSECTIONS\tMARKDOWN\tKNOWLEDGE\tSTATUS")
+	for _, d := range r.Documents {
+		k := "–"
+		if d.KnowledgeRevision > 0 {
+			k = fmt.Sprintf("r%d", d.KnowledgeRevision)
+		}
+		fmt.Fprintf(w, "%s\tr%d\t%d\t%t\t%s\t%s\n", d.ID, d.Revision, d.Sections, d.Markdown, k, d.Status)
+	}
+	w.Flush()
+	for _, d := range r.Documents {
+		if d.Delta != "" {
+			fmt.Fprintf(out, "Delta %s · %s\n", d.ID, d.Delta)
+		}
+	}
+	if r.IndexPhase != "" {
+		fmt.Fprintf(out, "Indexes · %s · %s\n", r.IndexBackend, r.IndexPhase)
+	}
+	fmt.Fprintf(out, "Process cross-check · %s\n", r.CrosscheckMode)
+	reconcile := "off"
+	if r.ReconcileEnabled {
+		reconcile = "on"
+	}
+	fmt.Fprintf(out, "Process reconcile · %s\n", reconcile)
+	if r.Crosscheck != "" {
+		fmt.Fprintf(out, "Saved cross-check · %d findings · %s\n", r.Findings, r.Crosscheck)
+	}
+	if r.Temporal != "" {
+		fmt.Fprintf(out, "Temporal · %s\n", r.Temporal)
+	}
+	if r.Reconcile != "" {
+		fmt.Fprintf(out, "Saved reconcile · %s\n", r.Reconcile)
+	}
+	if r.Discovery != "" {
+		fmt.Fprintf(out, "Discovery · %s\n", r.Discovery)
+	}
+	if len(r.Stale) > 0 {
+		fmt.Fprintf(out, "Skipped stale proposals · %d\n", len(r.Stale))
+	}
+	if r.Projections != nil {
+		fmt.Fprintf(out, "Projections · %d pages · %d to update · %d to remove\n", r.Projections.Pages, len(r.Projections.Changed), len(r.Projections.Removed))
+	}
+	if r.Next != nil && (r.Progress == nil || r.Progress.Phase != "running") {
+		options := ""
+		if r.Until != "" {
+			options += " --until " + r.Until
+		}
+		if r.CrosscheckMode != "" && r.CrosscheckMode != "off" {
+			options += " --crosscheck " + r.CrosscheckMode
+		}
+		if r.ReconcileEnabled {
+			options += " --reconcile"
+		}
+		fmt.Fprintf(out, "Next · %s · genesis plan%s or genesis process%s\n", strings.TrimSpace(r.Next.Action+" "+r.Next.ID), options, options)
+	}
+}

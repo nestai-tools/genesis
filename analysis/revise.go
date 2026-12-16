@@ -17,9 +17,28 @@ type KnowledgePatch struct {
 	Include     []int             `json:"include,omitempty"`
 }
 type amendment struct {
-	Previous string         `json:"previous"`
-	Next     string         `json:"next"`
-	Patch    KnowledgePatch `json:"patch"`
+	Verification *checkAudit    `json:"verification,omitempty"`
+	Previous     string         `json:"previous"`
+	Next         string         `json:"next"`
+	Patch        KnowledgePatch `json:"patch"`
+}
+
+// An amendment adds verified facts, leaving the checked artifact set intact.
+func revisedBy(dir *os.Root, id string, changes []string, report string) bool {
+	for _, prev := range changes {
+		if !changeID.MatchString(prev) {
+			continue
+		}
+		raw, err := dir.ReadFile("knowledge/superseded/" + prev + ".json")
+		if err != nil {
+			continue
+		}
+		var a amendment
+		if json.Unmarshal(raw, &a) == nil && a.Next == id && a.Previous == prev && a.Patch.Report == report {
+			return true
+		}
+	}
+	return false
 }
 
 func closedChange(dir *os.Root, id string, pending map[string][]byte) (string, error) {
@@ -50,6 +69,9 @@ func closedChange(dir *os.Root, id string, pending map[string][]byte) (string, e
 // ReviseChange creates a new proposal, never an approval. Corrections can
 // change wording only. Additional facts require a verified source quotation.
 func ReviseChange(ctx context.Context, root, id string, patch KnowledgePatch) (Result, error) {
+	return reviseChange(ctx, root, id, patch, nil)
+}
+func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, verification *checkAudit) (Result, error) {
 	if !changeID.MatchString(patch.Report) || len(patch.Corrections)+len(patch.Include) == 0 {
 		return Result{}, fmt.Errorf("expected a report SHA-256 and at least one edit")
 	}
@@ -169,7 +191,7 @@ func ReviseChange(ctx context.Context, root, id string, patch KnowledgePatch) (R
 	if err = ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	return s.propose(lock, &d, Result{ID: s.id, Revision: s.rev.Number, Stage: "knowledge", Batches: len(d.Run.Batches)}, false, &amendment{Previous: id, Patch: patch})
+	return s.propose(lock, &d, Result{ID: s.id, Revision: s.rev.Number, Stage: "knowledge", Batches: len(d.Run.Batches)}, false, &amendment{Previous: id, Patch: patch, Verification: verification})
 }
 
 func DecodeKnowledgePatch(data []byte) (KnowledgePatch, error) {

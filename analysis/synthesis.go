@@ -1,0 +1,474 @@
+package analysis
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/workspace"
+)
+
+type SynthesisOptions struct {
+	WorkflowOptions
+	Override map[string]string
+	Reason   string
+}
+type SynthesisHeader struct {
+	Schema   string    `json:"schema"`
+	Snapshot string    `json:"snapshot_sha256"`
+	Model    Settings  `json:"model"`
+	Groups   int       `json:"groups"`
+	Recorded time.Time `json:"recorded_at"`
+}
+type Judgment struct {
+	Actor    string    `json:"actor"`
+	Decision string    `json:"decision"`
+	Reason   string    `json:"reason"`
+	At       time.Time `json:"at"`
+}
+type SynthesisResult struct {
+	Status    string                   `json:"status"`
+	Task      *Task                    `json:"task,omitempty"`
+	Index     string                   `json:"index,omitempty"`
+	Temporal  *TemporalReport          `json:"temporal,omitempty"`
+	Reconcile *ReconcileReport         `json:"reconcile,omitempty"`
+	Facts     map[string]ReconcileFact `json:"facts,omitempty"`
+	Counts    map[string]int           `json:"counts,omitempty"`
+}
+
+func judgment(actor, decision, reason string) Judgment {
+	return Judgment{actor, decision, reason, time.Now().UTC()}
+}
+func validHistory(history []Judgment) bool {
+	if len(history) == 0 {
+		return false
+	}
+	for i, h := range history {
+		if (i == 0) != (h.Actor == "ai") || blank(h.Reason) || h.At.IsZero() {
+			return false
+		}
+	}
+	return true
+}
+func current(h []Judgment) Judgment { return h[len(h)-1] }
+func accepted(h []Judgment) bool    { return len(h) > 0 && current(h).Decision == "accept" }
+func synthesisID(parts ...any) string {
+	data, _ := json.Marshal(parts)
+	return uuid.NewSHA1(uuid.NameSpaceURL, append([]byte("urn:genesis:"), data...)).String()
+}
+func (v *View) synthesisKey(stage string) string {
+	if stage == "temporal" {
+		return v.base
+	}
+	// Reconciliation depends on accepted event identities, not review prose.
+	ids := []string{v.base}
+	for _, e := range v.Events {
+		ids = append(ids, e.ID)
+	}
+	slices.Sort(ids[1:])
+	data, _ := json.Marshal(ids)
+	return digest(data)
+}
+func (v *View) reportPath(stage string) string {
+	return "knowledge/" + stage + "/" + v.synthesisKey(stage) + "/"
+}
+func (v *View) report(stage string) any {
+	if stage == "temporal" && v.Temporal != nil {
+		return v.Temporal
+	}
+	if stage == "reconcile" && v.Reconcile != nil {
+		return v.Reconcile
+	}
+	return nil
+}
+func (v *View) synthesisResult(stage string) SynthesisResult {
+	r := SynthesisResult{Status: "complete", Index: v.reportPath(stage) + "index.md", Counts: map[string]int{}}
+	if stage == "temporal" {
+		r.Temporal = v.Temporal
+		r.Counts["events"] = len(v.Events)
+		r.Counts["links"] = len(v.TimeLinks)
+		for _, e := range v.Temporal.Events {
+			r.Counts[current(e.History).Decision]++
+		}
+		for _, l := range v.Temporal.Links {
+			r.Counts[current(l.History).Decision]++
+		}
+	} else {
+		r.Reconcile, r.Facts = v.Reconcile, v.Compared
+		for _, c := range v.Reconcile.Cases {
+			r.Counts[current(c.History).Decision]++
+		}
+	}
+	return r
+}
+
+func (v *View) checkEvents(r *TemporalReport) error {
+	blocks := v.timeBlocks()
+	check := func(c *Citation) (*temporalBlock, error) {
+		b := blocks[blockID{c.DocumentID, c.Block}]
+		expected, err := b.cite(c.Quote)
+		if err != nil || *expected != *c {
+			return nil, fmt.Errorf("invalid temporal citation %s", c.ID)
+		}
+		return b, nil
+	}
+	seen := map[string]bool{}
+	events := map[string]string{}
+	for _, e := range r.Events {
+		b, err := check(e.Source)
+		if err != nil {
+			return err
+		}
+		if _, _, err = e.bounds(); err != nil {
+			return err
+		}
+		if e.ID != e.key() || seen[e.ID] || b.Artifacts[e.Artifact] == "" || !validHistory(e.History) || e.History[0].Decision == "accept" && e.Confidence != "high" {
+			return fmt.Errorf("invalid event %s", e.ID)
+		}
+		seen[e.ID] = true
+		events[e.ID] = e.Source.DocumentID
+	}
+	for _, l := range r.Links {
+		if _, err := check(l.Source); err != nil {
+			return err
+		}
+		if l.ID != l.key() || seen[l.ID] || l.From == l.To || events[l.From] != l.Source.DocumentID || events[l.To] != l.Source.DocumentID || !validHistory(l.History) {
+			return fmt.Errorf("invalid temporal link %s", l.ID)
+		}
+		seen[l.ID] = true
+	}
+	var err error
+	v.Events, v.TimeLinks, err = chronology(r.Events, r.Links, false)
+	return err
+}
+
+// Resolve both reports against the current graph, also when a pending report
+// is about to be published in the same transaction as the Markdown views.
+func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
+	v.Temporal, v.Reconcile, v.Events, v.TimeLinks, v.Compared = nil, nil, nil, nil, nil
+	v.Snapshot = v.base
+	if v.relationSnapshot != "" {
+		v.Snapshot = v.relationSnapshot
+	}
+	for _, stage := range []string{"temporal", "reconcile"} {
+		raw := data
+		if stage != pending {
+			var err error
+			raw, err = dir.ReadFile(v.reportPath(stage) + "report.json")
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+		}
+		key := v.synthesisKey(stage)
+		if stage == "temporal" {
+			var r TemporalReport
+			if err := validate(stage, raw, &r); err != nil {
+				return err
+			}
+			if r.Snapshot != key {
+				return errors.New("invalid temporal snapshot")
+			}
+			if err := v.checkEvents(&r); err != nil {
+				return err
+			}
+			v.Temporal = &r
+		} else {
+			var r ReconcileReport
+			if err := validate(stage, raw, &r); err != nil {
+				return err
+			}
+			if r.Snapshot != key {
+				return errors.New("invalid reconciliation snapshot")
+			}
+			if err := v.checkCases(&r); err != nil {
+				return err
+			}
+			v.Reconcile = &r
+		}
+		v.Snapshot = digest(append([]byte(v.Snapshot), raw...))
+	}
+	return nil
+}
+
+func (v *View) correct(stage string, opt SynthesisOptions) error {
+	found := 0
+	apply := func(id string, h *[]Judgment) error {
+		d, ok := opt.Override[id]
+		if !ok {
+			return nil
+		}
+		allowed := []string{"accept", "reject", "ambiguous"}
+		if stage == "reconcile" {
+			allowed = []string{"equivalent", "compatible", "changed", "conflict", "ambiguous", "unrelated"}
+		}
+		if !slices.Contains(allowed, d) {
+			return fmt.Errorf("invalid %s verdict %q", stage, d)
+		}
+		found++
+		*h = append(*h, judgment("manual", d, opt.Reason))
+		return nil
+	}
+	if stage == "temporal" {
+		active := map[string]bool{}
+		for i, e := range v.Temporal.Events {
+			if err := apply(e.ID, &v.Temporal.Events[i].History); err != nil {
+				return err
+			}
+			active[e.ID] = accepted(v.Temporal.Events[i].History)
+		}
+		for i, l := range v.Temporal.Links {
+			if opt.Override[l.ID] == "accept" && (!active[l.From] || !active[l.To]) {
+				return fmt.Errorf("accept both events before accepting link %s", l.ID)
+			}
+			if err := apply(l.ID, &v.Temporal.Links[i].History); err != nil {
+				return err
+			}
+		}
+	} else {
+		for i, c := range v.Reconcile.Cases {
+			if err := apply(c.ID, &v.Reconcile.Cases[i].History); err != nil {
+				return err
+			}
+		}
+	}
+	if found != len(opt.Override) {
+		return fmt.Errorf("unknown %s review ID", stage)
+	}
+	return nil
+}
+
+func publishSynthesis(ctx context.Context, dir *os.Root, lock *workspace.RevisionLock, v *View, stage string, report any) error {
+	data, err := encode(stage, report)
+	if err != nil {
+		return err
+	}
+	base := v.reportPath(stage)
+	prev := map[string][]byte{}
+	if v.report(stage) != nil {
+		for _, name := range []string{"report.json", "index.md"} {
+			prev[base+name], err = dir.ReadFile(base + name)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if err := v.loadSynthesis(dir, stage, data); err != nil {
+		return err
+	}
+	files := map[string][]byte{base + "report.json": data, base + "index.md": []byte(v.synthesisMarkdown(stage))}
+	if err := navigation(dir, files); err != nil {
+		return err
+	}
+	_, next, prior, err := prepareViews(ctx, dir, v, false)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return lock.PublishKnowledge("knowledge: "+stage+" review", files, prev, workspace.ProjectionFiles{Next: next, Previous: prior})
+}
+
+// Temporal extracts time information and submits it to an independent reviewer.
+func Temporal(ctx context.Context, root string, opt SynthesisOptions, generate Generate) (SynthesisResult, error) {
+	return synthesize(ctx, root, "temporal", opt, generate)
+}
+
+// Reconcile compares primary facts and reviewed events across current sources.
+func Reconcile(ctx context.Context, root string, opt SynthesisOptions, generate Generate) (SynthesisResult, error) {
+	return synthesize(ctx, root, "reconcile", opt, generate)
+}
+func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, generate Generate) (SynthesisResult, error) {
+	var out SynthesisResult
+	if err := opt.defaults(root, generate); err != nil {
+		return out, err
+	}
+	override := len(opt.Override) > 0
+	if override && (blank(opt.Reason) || opt.Ticket != "") || !override && opt.Reason != "" {
+		return out, errors.New("use override with a reason and without a ticket")
+	}
+	var temporal []temporalGroup
+	var compare []reconcileGroup
+	var header SynthesisHeader
+	view := func(dir *os.Root, inv *inventory) (*View, error) {
+		for _, d := range inv.Documents {
+			if d.Blocks > 0 && (d.KnowledgeRevision != d.Revision || !d.Markdown || len(d.Changes) > 0) {
+				return nil, fmt.Errorf("finish extraction and identity review for %s first", d.ID)
+			}
+		}
+		return makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+	}
+	err := inspect(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock, inv *inventory) error {
+		v, err := view(dir, inv)
+		if err != nil {
+			return err
+		}
+		if v.report(stage) != nil {
+			if opt.Ticket != "" {
+				return errors.New("stale ticket, report already published")
+			}
+			if override {
+				if err := v.correct(stage, opt); err != nil {
+					return err
+				}
+				if err := publishSynthesis(ctx, dir, lock, v, stage, v.report(stage)); err != nil {
+					return err
+				}
+			}
+			out = v.synthesisResult(stage)
+			return nil
+		}
+		if override {
+			return fmt.Errorf("no current %s report", stage)
+		}
+		if stage == "temporal" {
+			temporal = v.temporalGroups()
+		} else {
+			v.eachReconcileGroup(func(g reconcileGroup) { compare = append(compare, g) })
+		}
+		header = SynthesisHeader{Schema: "genesis." + stage + "/v1", Model: opt.Settings, Snapshot: v.synthesisKey(stage), Groups: len(temporal) + len(compare)}
+		if header.Groups == 0 {
+			if opt.Ticket != "" {
+				return errors.New("stale ticket, no candidates")
+			}
+			out.Status = "no_candidates"
+		}
+		return nil
+	})
+	if err != nil || out.Status != "" {
+		return out, err
+	}
+	var tracker *progressTracker
+	phase := "failed"
+	if _, nested := ctx.Value(taskKey{}).(taskReporter); !nested && generate != nil {
+		tracker = startProgress(ctx, root, true)
+		defer func() { tracker.close(phase) }()
+		tracker.snapshot.Workers = opt.Workers
+		tracker.model(opt.Settings)
+		tracker.stage([]Step{{Action: "knowledge." + stage}})
+		ctx = tracker.task(ctx, 0)
+		generate = limitCalls(generate, opt.Workers)
+	}
+	report, task, err := runSynthesis(ctx, root, stage, header, temporal, compare, opt.WorkflowOptions, generate)
+	if errors.Is(err, ErrBlocked) {
+		phase = "blocked"
+	}
+	if err != nil {
+		return out, err
+	}
+	if task != nil {
+		return SynthesisResult{Status: "pending", Task: task}, nil
+	}
+	err = inspect(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock, inv *inventory) error {
+		v, err := view(dir, inv)
+		if err != nil {
+			return err
+		}
+		if v.synthesisKey(stage) != header.Snapshot {
+			return errors.New("knowledge changed during analysis, prepare again")
+		}
+		if v.report(stage) == nil {
+			if err := publishSynthesis(ctx, dir, lock, v, stage, report); err != nil {
+				return err
+			}
+		}
+		out = v.synthesisResult(stage)
+		return nil
+	})
+	if err == nil && tracker != nil {
+		phase = "complete"
+		reportTask(ctx, func(p *TaskProgress) { p.Finished = true })
+	}
+	return out, err
+}
+
+type SynthesisProgress struct {
+	Events    int `json:"events"`
+	Links     int `json:"links"`
+	Reviewed  int `json:"reviewed"`
+	Cases     int `json:"cases"`
+	Conflicts int `json:"conflicts"`
+	Ambiguous int `json:"ambiguous"`
+}
+
+func runSynthesis(ctx context.Context, root, stage string, header SynthesisHeader, temporal []temporalGroup, compare []reconcileGroup, opt WorkflowOptions, generate Generate) (any, *Task, error) {
+	batches := make([]workflowBatch, 0, header.Groups)
+	for i := range temporal {
+		g := &temporal[i]
+		if sig := signals(ctx); sig != nil {
+			ids := map[string]string{}
+			for _, b := range g.Blocks {
+				for id, label := range b.Artifacts {
+					ids[id] = label
+				}
+			}
+			g.Context = nearby(sig, ids)
+		}
+		batches = append(batches, temporalBatch(ctx, g))
+	}
+	for i := range compare {
+		g := &compare[i]
+		g.Context = nearby(signals(ctx), map[string]string{g.Subject: ""})
+		batches = append(batches, workflowBatch{input: *g, adaptive: true, apply: func(raw []byte) error {
+			if err := g.assess(raw); err != nil {
+				return err
+			}
+			reportTask(ctx, func(p *TaskProgress) {
+				p.Synthesis.Cases += len(g.cases)
+				for _, c := range g.cases {
+					switch current(c.History).Decision {
+					case "conflict":
+						p.Synthesis.Conflicts++
+					case "ambiguous":
+						p.Synthesis.Ambiguous++
+					}
+				}
+			})
+			return nil
+		}})
+	}
+	task, err := exchangePhase(ctx, root, stage, header.Snapshot, &opt, generate, batches, 0)
+	if err != nil || task != nil {
+		return nil, task, err
+	}
+	var reviews []workflowBatch
+	for i := range temporal {
+		g := &temporal[i]
+		if len(g.Events) == 0 {
+			continue
+		}
+		g.Stage = "temporal-review"
+		reviews = append(reviews, temporalReviewBatch(ctx, g))
+	}
+	if len(reviews) > 0 {
+		task, err = exchangePhase(ctx, root, "temporal-review", header.Snapshot, &opt, generate, reviews, len(batches))
+		if err != nil || task != nil {
+			return nil, task, err
+		}
+	}
+	if opt.Ticket != "" {
+		return nil, nil, errors.New("stale ticket, prepare again")
+	}
+	header.Recorded = time.Now().UTC()
+	if stage == "temporal" {
+		r := &TemporalReport{header, []Event{}, []TemporalLink{}}
+		for _, g := range temporal {
+			r.Events = append(r.Events, g.Events...)
+			r.Links = append(r.Links, g.Links...)
+		}
+		return r, nil, nil
+	}
+	r := &ReconcileReport{header, []ReconcileCase{}}
+	for _, g := range compare {
+		r.Cases = append(r.Cases, g.cases...)
+	}
+	return r, nil, nil
+}

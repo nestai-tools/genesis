@@ -1,3 +1,10 @@
 # Independent local Genesis workspaces
 /demo1/
 /demo2/
+/innostart-2/
+
+# Local CLI builds
+/bin/genesis
+
+# Optional local Docker credentials
+indexes.env

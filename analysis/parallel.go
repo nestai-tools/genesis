@@ -55,6 +55,7 @@ func (s *session) parallel(ctx context.Context, opt Options) (*Task, error) {
 		return nil, err
 	}
 	ticket := digest(key)
+	reportTotal(ctx, len(parts))
 	if opt.Ticket == "" {
 		for i, p := range parts {
 			parts[i].Blocks = s.inputBlocks(s.blocks[p.First-1 : p.Last])
@@ -89,7 +90,11 @@ func (s *session) parallel(ctx context.Context, opt Options) (*Task, error) {
 		}
 		batch := s.blocks[p.First-1 : p.Last]
 		if s.delta != nil {
+			before := s.delta.counts()
 			err = s.delta.extend(s.source, batch, nil, fmt.Sprintf("%s/%d", ticket, p.Number), answer, ids)
+			if err == nil {
+				reportExtracted(ctx, s.delta, before)
+			}
 		} else {
 			err = s.structure.extend(answer, batch, true)
 		}
@@ -97,6 +102,11 @@ func (s *session) parallel(ctx context.Context, opt Options) (*Task, error) {
 			return nil, fmt.Errorf("part %d: %w", p.Number, err)
 		}
 		s.run.Batches = append(s.run.Batches, digest(append([]byte(ticket), answer...)))
+		sections := 0
+		if s.delta == nil {
+			sections = len(s.structure.Sections)
+		}
+		reportBatch(ctx, false, sections)
 	}
 	return nil, nil
 }

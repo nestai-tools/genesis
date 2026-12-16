@@ -26,6 +26,15 @@ func LatestSource(dir *os.Root, id string) (DocumentRevision, []SourceFragment, 
 		return DocumentRevision{}, nil, "", fmt.Errorf("run genesis init to migrate %s", id)
 	}
 	rev := doc.Revision
+	if rev.TeX != "" {
+		tex, err := dir.ReadFile(rev.TeX)
+		if err != nil {
+			return rev, nil, "", err
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(tex)) != rev.TeXSHA {
+			return rev, nil, "", fmt.Errorf("TeX source checksum mismatch for %s", id)
+		}
+	}
 	data, err = dir.ReadFile(rev.Extraction)
 	if err != nil {
 		return rev, nil, "", err
@@ -69,6 +78,9 @@ func LockRevision(dir *os.Root, id string, expected DocumentRevision, extraction
 	}
 	if r.auto {
 		paths := []string{"sources/" + id + "/" + documentMetadata, rev.Original, rev.Extraction}
+		if rev.TeX != "" {
+			paths = append(paths, rev.TeX)
+		}
 		if rev.Markdown != "" {
 			paths = append(paths, rev.Markdown)
 		}

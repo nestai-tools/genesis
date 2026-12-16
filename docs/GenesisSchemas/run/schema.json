@@ -10,6 +10,7 @@
       "type": "string",
       "pattern": "\\S"
     },
+    "domain_schema_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "revision": {
       "type": "integer",
       "minimum": 1

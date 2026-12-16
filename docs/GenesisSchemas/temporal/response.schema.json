@@ -1,0 +1,116 @@
+{
+  "type": "object",
+  "properties": {
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "artifact": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "axis": {
+            "type": "string",
+            "enum": [
+              "event",
+              "valid",
+              "document"
+            ]
+          },
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "approximate": {
+            "type": "boolean"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "block": {
+            "type": "integer"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "artifact",
+          "label",
+          "axis",
+          "start",
+          "end",
+          "approximate",
+          "confidence",
+          "reason",
+          "block",
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "before",
+              "after",
+              "during",
+              "overlaps"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "block": {
+            "type": "integer"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kind",
+          "reason",
+          "block",
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "events",
+    "links"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,175 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:event",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.event/v1"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "artifact": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "label": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "axis": {
+      "type": "string",
+      "enum": [
+        "event",
+        "valid",
+        "document"
+      ]
+    },
+    "start": {
+      "type": "string"
+    },
+    "end": {
+      "type": "string"
+    },
+    "approximate": {
+      "type": "boolean"
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "genesis.evidence/v1"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "document_id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "fragment": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start_byte": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_byte": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "block": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "section": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "archived": {
+          "const": false
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "document_id",
+        "revision",
+        "source_sha256",
+        "fragment",
+        "start_byte",
+        "end_byte",
+        "quote",
+        "block",
+        "section",
+        "path",
+        "archived"
+      ],
+      "additionalProperties": false
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "manual"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "reject",
+              "ambiguous"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "actor",
+          "decision",
+          "reason",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "artifact",
+    "label",
+    "axis",
+    "start",
+    "end",
+    "approximate",
+    "confidence",
+    "reason",
+    "source",
+    "history"
+  ],
+  "additionalProperties": false
+}

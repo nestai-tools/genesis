@@ -56,6 +56,10 @@ func (v *View) Pages() []projection.Page {
 	page := func(name string, input any, needs []string, render func(map[string]projection.Output) string) {
 		pages = append(pages, projection.Page{Path: name, Version: "1.1", Input: input, Depends: needs, Render: func(deps map[string]projection.Output) (string, error) { return render(deps), nil }})
 	}
+	dated := map[string]bool{}
+	for _, e := range v.Events {
+		dated[e.Artifact] = true
+	}
 	types := map[string][]Entity{}
 	for _, n := range v.Entities {
 		types[n.Type] = append(types[n.Type], n)
@@ -70,14 +74,24 @@ func (v *View) Pages() []projection.Page {
 				labels[f.Target] = v.ByID[f.Target].Label
 			}
 		}
+		inferred := v.Inferred[id]
+		for _, f := range inferred {
+			labels[f.Subject] = v.ByID[f.Subject].Label
+			labels[f.Target] = v.ByID[f.Target].Label
+		}
 		relations, timeline := "relationships/"+id+".md", "timeline/"+id+".md"
-		page(relations, []any{n.Label, edges, labels}, nil, func(_ map[string]projection.Output) string {
+		relationInput := []any{n.Label, edges, labels}
+		if len(inferred) > 0 {
+			relationInput = append(relationInput, inferred)
+		}
+		page(relations, relationInput, nil, func(_ map[string]projection.Output) string {
 			var b strings.Builder
 			b.WriteString(heading("Relacje · " + n.Label))
 			fmt.Fprintf(&b, "%s · Liczba relacji %d\n\n", entryLink(n, "context"), len(edges))
 			for _, f := range edges {
 				fmt.Fprintf(&b, "- %s → **%s** → %s · %s\n", entryLink(v.ByID[f.Subject], "context"), plain(f.Predicate), entryLink(v.ByID[f.Target], "context"), f.Source.address("../../"))
 			}
+			b.WriteString(v.inferenceMarkdown(id))
 			return b.String()
 		})
 		page(timeline, []any{n.Label, rows, labels}, nil, func(_ map[string]projection.Output) string {
@@ -103,8 +117,17 @@ func (v *View) Pages() []projection.Page {
 			}
 			return b.String()
 		})
-		page("context/"+id+".md", n, []string{relations, timeline}, func(deps map[string]projection.Output) string {
-			return heading(n.Label) + v.summary(n, "../../") + fmt.Sprintf("Wzmianki %d · Twierdzenia %d · Relacje %d · Dowody %d\n\n[Relacje](../%s) · %s\n\n[Wystąpienia w tekście](../%s) · %s\n\n`genesis context %s --budget 1200`\n", n.Counts.Mentions, n.Counts.Assertions, n.Counts.Relations, n.Counts.Evidence, relations, estimated(deps[relations].Resource), timeline, estimated(deps[timeline].Resource), id)
+		contextPages := []string{relations, timeline}
+		chronology := "chronology/" + id + ".md"
+		if dated[id] {
+			contextPages = append(contextPages, chronology)
+		}
+		page("context/"+id+".md", n, contextPages, func(deps map[string]projection.Output) string {
+			var dates string
+			if dated[id] {
+				dates = fmt.Sprintf("[Chronologia zdarzeń](../%s) · %s\n\n", chronology, estimated(deps[chronology].Resource))
+			}
+			return heading(n.Label) + v.summary(n, "../../") + dates + fmt.Sprintf("Wzmianki %d · Twierdzenia %d · Relacje %d · Dowody %d\n\n[Relacje](../%s) · %s\n\n[Wystąpienia w tekście](../%s) · %s\n\n`genesis context %s --budget 1200`\n", n.Counts.Mentions, n.Counts.Assertions, n.Counts.Relations, n.Counts.Evidence, relations, estimated(deps[relations].Resource), timeline, estimated(deps[timeline].Resource), id)
 		})
 	}
 	var catalogs []string
@@ -205,6 +228,14 @@ func (v *View) Pages() []projection.Page {
 	})
 	roots := []string{"entities/index.md", "relationships/index.md", "timeline/index.md", "topics/index.md", "context/index.md"}
 	titles := []string{"Artefakty według typu", "Relacje", "Kolejność wystąpień", "Tematy i sekcje", "Skróty i decyzje"}
+	for _, section := range v.synthesisPages() {
+		name := section.path
+		page(name, section.body, nil, func(_ map[string]projection.Output) string { return section.body })
+		if section.title != "" {
+			roots = append(roots, name)
+			titles = append(titles, section.title)
+		}
+	}
 	page("index.md", []any{v.Snapshot, titles}, roots, func(deps map[string]projection.Output) string {
 		var b strings.Builder
 		fmt.Fprintf(&b, "# Nawigacja po wiedzy\n\nArtefakty %d · Sekcje %d · [Manifest](manifest.json)\n\n", len(v.Entities), len(v.Sections))

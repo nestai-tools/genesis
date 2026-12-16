@@ -8,4 +8,6 @@
 
 `skill_sha256` i `response_schema_sha256` identyfikują osadzone instrukcje i kontrakt odpowiedzi. Dla analizy każdy wpis `batches` to SHA-256 połączenia tekstowego identyfikatora zadania z dokładnymi bajtami zaakceptowanej odpowiedzi dla danej partii. W trybie sekwencyjnym kolejne zadanie uwzględnia skrót poprzedniej partii. Przy `knowledge revise` dochodzi wpis obliczany z identyfikatora poprzedniej propozycji i znormalizowanego JSON korekty. Zapis korekty zawiera skrót raportu.
 
+Przy włączonym [profilu](../profile/README.md) opcjonalne pole `domain_schema_sha256` wskazuje plik `schemas/versions/<sha256>.json` z definicjami użytymi podczas ekstrakcji. Późniejsze rozszerzenia mają własne skróty. W starszych wynikach pole może być pominięte.
+
 W trybie sekwencyjnym lokalne odpowiedzi w `.genesis/analysis/` pozwalają wznowić przerwaną pracę. W trybie równoległym kontrakt opisuje całą tablicę odpowiedzi, a wspólny identyfikator zadania wiąże przebieg z podziałem na części. Każdy wpis `batches` odpowiada jednemu elementowi tablicy w kolejności źródłowej. Szkice przechowuje koordynator. Zmiana treści, kontekstu lub ustawień może wymagać nowej analizy. Przebieg nie zawiera danych logowania.

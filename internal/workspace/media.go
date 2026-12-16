@@ -389,7 +389,7 @@ func ProjectMedia(root, id string) (MediaResult, error) {
 	if err != nil {
 		return MediaResult{}, err
 	}
-	if sha != rev.SHA256 {
+	if sha != rev.originalDigest() {
 		return MediaResult{}, fmt.Errorf("source digest mismatch for %s", id)
 	}
 	result, changes, err := r.mediaChanges(tmp, original, id, rev)

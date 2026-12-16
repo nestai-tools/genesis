@@ -7,6 +7,8 @@ genesis ask "Co wiadomo o kotce Dinah w obu powieściach?" --workspace demo1
 genesis ask "Jak zmieniono wierszyk o krokodylu w śpiewniku?" --workspace demo1 --json
 ```
 
+Przy aktualnych [lokalnych projekcjach](indexes.md) `ask` szuka nazw i aliasów w grafie. Przy luźnym pytaniu korzysta też z wektorów opisów kart i sekcji. Łączy te wskazówki z wyszukiwaniem dosłownym. Przed przekazaniem fragmentów modelowi weryfikuje dokument, wydanie, blok, ścieżkę oraz treść Markdown względem zapisanej ekstrakcji. Pole `retrieval` w JSON wskazuje użyty adapter lub powód użycia wyszukiwania plikowego (`offline`, `stale`). Do podglądu bez generowania odpowiedzi służy `genesis retrieve "Dinah" --workspace demo1`.
+
 Domyślnie Genesis używa ustawień `ai` z `genesis.init.json` i lokalnego logowania do CLI dostawcy. Na czas jednego pytania można wybrać `--provider codex` lub `--provider claude`, `--model`, `--effort` i `--language`. Do dostawcy trafiają pytanie, część katalogu, a następnie wybrane oryginalne fragmenty i powiązane wpisy wiedzy. Te wywołania mogą zużywać limit konta. Genesis nie zapisuje pytań ani odpowiedzi w repozytorium.
 
 ## Jak powstaje odpowiedź
@@ -15,7 +17,10 @@ Domyślnie Genesis używa ustawień `ai` z `genesis.init.json` i lokalnego logow
 2. Silnik wyszukuje nazwy, aliasy, tematy, twierdzenia, relacje i cytaty. Do dopasowań dobiera całe bloki z tych samych sekcji, m.in. wypowiedź poprzedzającą cytat. Pobiera bloki na przemian z poszczególnych dokumentów i haseł. Powtórzenia tego samego bloku usuwa.
 3. Model odpowiada na podstawie tekstu, wskazując cytaty. Genesis sprawdza, czy każdy cytat występuje dokładnie raz we wskazanym bloku, i oblicza zakres bajtów w oryginalnym fragmencie ekstrakcji. Przy zmianie stanu wiedzy odrzuca stary wynik. Trafność interpretacji można ocenić w podlinkowanej sekcji.
 
-`--budget` domyślnie wynosi 12 000 szacowanych tokenów. Obejmuje tablicę JSON z blokami przekazaną do syntezy. Plan, pytanie, instrukcje i odpowiedź liczą się osobno. `included_blocks` i `omitted_blocks` dotyczą bloków wybranych przez plan. Nawet przy zerowej liczbie pominięć wyszukiwanie może nie objąć wszystkich istotnych miejsc. W przypadku wątpliwości sprawdź też [nawigację](navigation.md) i pełne sekcje. Polecenie korzysta z tekstu bieżących rewizji. Nie interpretuje obrazów ani nut.
+4. Jeżeli wszystkie przesłanki [zatwierdzonego wniosku](GenesisSchemas/discovery/README.md) mieszczą się w kontekście, model może wybrać go przez UUID. Genesis wstawia oznaczenie `[inferred]`, uzasadnienie i cytaty z każdego dokumentu. Odrzucone i niejednoznaczne propozycje relacji pozostają w raporcie.
+5. Analogicznie model może wskazać datę lub kolejność z [Temporal](GenesisSchemas/temporal/README.md) oraz werdykt [Reconcile](GenesisSchemas/reconcile/README.md). Genesis oznacza daty przez `[temporal]`, a porównania zgodnie z decyzją, np. `[conflict]`, `[ambiguous]` albo `[changed]`. Dla porównania dołącza cytaty z obu dokumentów. Jeśli budżet nie mieści wszystkich przesłanek, wpis nie trafia do wyboru. Pełny rejestr porównań jest w `projections/reconcile/index.md`.
+
+`--budget` domyślnie wynosi 12 000 szacowanych tokenów. Obejmuje bloki przekazane do syntezy i podpowiedzi o wnioskach. Plan, pytanie, instrukcje i odpowiedź liczą się osobno. `included_blocks` i `omitted_blocks` dotyczą bloków wybranych przez plan. Nawet przy zerowej liczbie pominięć wyszukiwanie może nie objąć wszystkich istotnych miejsc. W przypadku wątpliwości sprawdź też [nawigację](navigation.md) i pełne sekcje. Polecenie korzysta z tekstu bieżących rewizji. Nie interpretuje obrazów ani nut.
 
 ## Praca w bieżącej sesji
 

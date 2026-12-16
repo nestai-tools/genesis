@@ -1,0 +1,71 @@
+package ai
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/nestai-tools/genesis/analysis"
+)
+
+func TestModelSelection(t *testing.T) {
+	defaults := analysis.Settings{Provider: "codex", Model: "default", Effort: "high", Language: "pl"}
+	root := t.TempDir()
+	models, err := LoadModels(root, defaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stage := range []string{"analyze.structure", "analyze.knowledge", "analyze.media", "knowledge.crosscheck", "knowledge.verify", "knowledge.review", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.reconcile", "research", "ask", "status.watch"} {
+		for _, provider := range []string{"claude", "codex"} {
+			got, err := models.Select(stage, analysis.Settings{Provider: provider}, defaults)
+			if err != nil || got.Provider != provider || got.Language != "pl" || got.Model == "" {
+				t.Fatal(stage, got, err)
+			}
+			if _, err = Local(got); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	codex, err := models.Select("knowledge.crosscheck", analysis.Settings{}, defaults)
+	if err != nil || codex.Model != "gpt-6.2-sol" || codex.Effort != "medium" {
+		t.Fatal(codex, err)
+	}
+	got, err := models.Select("knowledge.crosscheck", analysis.Settings{Provider: "claude"}, defaults)
+	if err != nil || got.Model != "haiku" || got.Effort != "" {
+		t.Fatal(got, err)
+	}
+	defaults.Model = "special"
+	write := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "genesis.models.json"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"knowledge.crosscheck":{"codex":{"model":"custom","effort":"medium"}}}`)
+	models, err = LoadModels(root, defaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		key           string
+		flags         analysis.Settings
+		model, effort string
+	}{
+		{"knowledge.crosscheck", analysis.Settings{}, "custom", "medium"},
+		{"knowledge.crosscheck", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
+		{"knowledge.crosscheck", analysis.Settings{Provider: "claude"}, "haiku", ""},
+		{"research", analysis.Settings{}, "special", "high"},
+		{"research", analysis.Settings{Effort: "default"}, "special", ""},
+	} {
+		got, err := models.Select(row.key, row.flags, defaults)
+		if err != nil || got.Model != row.model || got.Effort != row.effort {
+			t.Fatal(row, got, err)
+		}
+	}
+	for _, bad := range []string{`{}{}`, `null`, `{"typo":{}}`, `{"ask":{"other":{"model":"m","effort":"high"}}}`, `{"ask":{"claude":{"model":"a","effort":"invalid"}}}`, `{"ask":{"codex":{"modle":"m","effort":"high"}}}`} {
+		write(bad)
+		if _, err := LoadModels(root, defaults); err == nil {
+			t.Fatal("accepted invalid settings", bad)
+		}
+	}
+}

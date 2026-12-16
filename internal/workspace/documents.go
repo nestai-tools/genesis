@@ -35,16 +35,21 @@ type DocumentRevision struct {
 	Extraction   string `json:"extraction"`
 	Format       string `json:"format,omitempty"`
 	Markdown     string `json:"markdown,omitempty"`
+	OriginalSHA  string `json:"original_sha256,omitempty"`
+	TeXSHA       string `json:"tex_sha256,omitempty"`
+	TeX          string `json:"tex,omitempty"`
 }
 
 type AddResult struct {
-	Commit     string   `json:"commit,omitempty"`
-	ID         string   `json:"id"`
-	Revision   int      `json:"revision"`
-	Status     string   `json:"status"`
-	Tags       []string `json:"tags"`
-	Images     int      `json:"images,omitempty"`
-	MediaIndex string   `json:"media_index,omitempty"`
+	IndexWarning string   `json:"index_warning,omitempty"`
+	Commit       string   `json:"commit,omitempty"`
+	ID           string   `json:"id"`
+	Revision     int      `json:"revision"`
+	Status       string   `json:"status"`
+	Tags         []string `json:"tags"`
+	Images       int      `json:"images,omitempty"`
+	MediaIndex   string   `json:"media_index,omitempty"`
+	TeX          string   `json:"tex,omitempty"`
 }
 
 type DocumentSummary struct {
@@ -58,6 +63,10 @@ func Add(root, path, id string, tags []string) (AddResult, error) {
 }
 
 func AddWithProjections(root, path, id string, tags []string, archive func(root, id string) (ProjectionFiles, error)) (AddResult, error) {
+	return Import(root, path, id, tags, "", archive)
+}
+
+func Import(root, path, id string, tags []string, tex string, archive func(root, id string) (ProjectionFiles, error)) (AddResult, error) {
 	if !documentID.MatchString(id) {
 		return AddResult{}, errors.New("document ID must be 1–128 letters, digits, dots, underscores or hyphens and start with a letter or digit")
 	}
@@ -80,6 +89,22 @@ func AddWithProjections(root, path, id string, tags []string, archive func(root,
 	digest, err := copyAndHash(path, filepath.Join(staging, "original"))
 	if err != nil {
 		return AddResult{}, err
+	}
+	var originalSHA, texSHA string
+	if tex != "" {
+		format, err := sourceFormat(path, filepath.Join(staging, "original"))
+		if err != nil {
+			return AddResult{}, err
+		}
+		if format != "pdf" || !strings.EqualFold(filepath.Ext(tex), ".tex") {
+			return AddResult{}, errors.New("--tex requires a PDF and a .tex source")
+		}
+		texSHA, err = copyAndHash(tex, filepath.Join(staging, "source.tex"))
+		if err != nil {
+			return AddResult{}, err
+		}
+		originalSHA = digest
+		digest = pairedDigest(originalSHA, texSHA)
 	}
 	// A Git branch switch can change the active revision. Resolve it while
 	// holding the same publication lock as the history operations.
@@ -107,7 +132,8 @@ func AddWithProjections(root, path, id string, tags []string, archive func(root,
 	}
 	previous := doc.Revision
 	number := previous.Number
-	exists := previous.SHA256 == digest
+	// Re-adding just the active PDF retains its TeX companion.
+	exists := previous.SHA256 == digest || tex == "" && previous.OriginalSHA == digest
 	if !exists {
 		records, err := r.recorded(id)
 		if err != nil {
@@ -133,7 +159,12 @@ func AddWithProjections(root, path, id string, tags []string, archive func(root,
 			return AddResult{}, err
 		}
 		number++
-		doc.Revision = flatRevision(id, DocumentRevision{Number: number, SHA256: digest, OriginalName: filepath.Base(path), Format: format}, true)
+		doc.Revision = flatRevision(id, DocumentRevision{Number: number, SHA256: digest, OriginalName: filepath.Base(path), Format: format, OriginalSHA: originalSHA, TeXSHA: texSHA}, true)
+		if previous.TeX == "" && doc.Revision.TeX != "" {
+			if _, err := os.Lstat(filepath.Join(r.root, doc.Revision.TeX)); !errors.Is(err, fs.ErrNotExist) {
+				return AddResult{}, fmt.Errorf("preserving existing file %s", doc.Revision.TeX)
+			}
+		}
 		changes = revisionFiles(previous, doc.Revision, staging)
 		if previous.Number > 0 {
 			// Retire the previous index in the same commit as the new edition.
@@ -148,7 +179,11 @@ func AddWithProjections(root, path, id string, tags []string, archive func(root,
 	}
 	result := AddResult{ID: id, Revision: number, Status: status, Tags: merged}
 	// Re-adding a historical edition never changes the active image set.
-	if doc.Revision.SHA256 == digest {
+	if doc.Revision.SHA256 == digest || tex == "" && doc.Revision.OriginalSHA == digest {
+		result.TeX = doc.Revision.TeX
+		if doc.Revision.Format == "tex" {
+			result.TeX = doc.Revision.Original
+		}
 		media, edits, err := r.mediaChanges(staging, filepath.Join(staging, "original"), id, doc.Revision)
 		if err != nil {
 			return AddResult{}, err
@@ -157,7 +192,7 @@ func AddWithProjections(root, path, id string, tags []string, archive func(root,
 		changes = append(changes, edits...)
 	}
 	if !exists {
-		if err := prepareRevision(staging, path, doc.Revision.Format, result.Images); err != nil {
+		if err := prepareRevision(staging, path, doc.Revision, result.Images); err != nil {
 			return AddResult{}, err
 		}
 	}
@@ -184,6 +219,11 @@ func AddWithProjections(root, path, id string, tags []string, archive func(root,
 		if err != nil {
 			return AddResult{}, err
 		}
+		cards, err := r.generatedChanges(staging, "knowledge", pages.Cards, pages.PriorCards)
+		if err != nil {
+			return AddResult{}, err
+		}
+		changes = append(changes, cards...)
 		edits, err := r.generatedChanges(staging, "projections", pages.Next, pages.Previous)
 		if err != nil {
 			return AddResult{}, err
@@ -202,6 +242,10 @@ func flatRevision(id string, rev DocumentRevision, markdown bool) DocumentRevisi
 	base := "sources/" + id + "/"
 	rev.Original = base + "original." + rev.Format
 	rev.Extraction = base + "extraction.json"
+	rev.TeX = ""
+	if rev.TeXSHA != "" {
+		rev.TeX = base + "source.tex"
+	}
 	rev.Markdown = ""
 	if markdown {
 		rev.Markdown = base + "content.md"
@@ -211,7 +255,7 @@ func flatRevision(id string, rev DocumentRevision, markdown bool) DocumentRevisi
 
 func revisionFiles(prev, rev DocumentRevision, dir string) []replacement {
 	var files []replacement
-	for _, p := range []string{rev.Original, rev.Extraction, rev.Markdown} {
+	for _, p := range []string{rev.Original, rev.Extraction, rev.Markdown, rev.TeX} {
 		if p != "" {
 			files = append(files, replacement{p, filepath.Join(dir, filepath.Base(p))})
 		}
@@ -221,6 +265,9 @@ func revisionFiles(prev, rev DocumentRevision, dir string) []replacement {
 	}
 	if prev.Markdown != "" && rev.Markdown == "" {
 		files = append(files, replacement{prev.Markdown, ""})
+	}
+	if prev.TeX != "" && rev.TeX == "" {
+		files = append(files, replacement{prev.TeX, ""})
 	}
 	return files
 }
@@ -300,6 +347,13 @@ func decodeDocument(data []byte, id string) (Document, error) {
 		return doc, nil
 	}
 	rev := doc.Revision
+	if rev.TeXSHA != "" || rev.OriginalSHA != "" {
+		pdf, errPDF := hex.DecodeString(rev.OriginalSHA)
+		tex, errTeX := hex.DecodeString(rev.TeXSHA)
+		if rev.Format != "pdf" || errPDF != nil || errTeX != nil || len(pdf) != sha256.Size || len(tex) != sha256.Size || rev.SHA256 != pairedDigest(rev.OriginalSHA, rev.TeXSHA) {
+			return doc, fmt.Errorf("invalid PDF and TeX digests for %s", id)
+		}
+	}
 	if _, err := hex.DecodeString(rev.SHA256); err != nil || len(rev.SHA256) != 64 || rev.Number < 1 || !documentID.MatchString(rev.Format) || rev != flatRevision(id, rev, rev.Markdown != "") {
 		return doc, fmt.Errorf("invalid revision metadata for %s", id)
 	}

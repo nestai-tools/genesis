@@ -2,7 +2,7 @@
 
 [Przebieg i CLI](../../ask.md) · [Schemat planu](../ask-plan/response.schema.json) · [Schemat odpowiedzi](response.schema.json)
 
-Oba kontrakty dotyczą wymiany z modelem. Wynik wyszukiwania nie zmienia zatwierdzonych artefaktów.
+Kontrakty dotyczą wymiany z modelem. Wynik wyszukiwania nie zmienia zatwierdzonych artefaktów.
 
 ## Plan
 
@@ -30,6 +30,18 @@ Przykład zakłada dwa bloki zawierające przytoczone słowa.
 ```
 
 `source` odpowiada numerowi `number` w zestawie przekazanym modelowi. Dla `answered` i `partial` każde stwierdzenie wymaga co najmniej jednego cytatu. Dla `insufficient` lista `claims` musi być pusta. Cytat musi być unikalnym, dosłownym podciągiem tekstu bloku, z zachowaniem odstępów i interpunkcji.
+
+## Zatwierdzone wnioski
+
+Jeśli zadanie zawiera wyłącznie wskazówki typu `inferred`, obowiązuje [rozszerzony schemat](../ask-inferred/response.schema.json). Model zwraca dodatkową tablicę `inference_ids` z wybranymi UUID. Tablica może być pusta. Każdy identyfikator musi występować w zadaniu i może zostać wybrany raz. Genesis sam wstawia treść wniosku i komplet cytatów. Odpowiedź może opierać się wyłącznie na wniosku. Przy `insufficient` obie tablice muszą być puste.
+
+W odpowiedzi dla użytkownika taki wpis w `claims` ma `kind=inferred` oraz `inference_id`. Markdown zawiera oznaczenie `[inferred]`. [Decyzje i ograniczenia wnioskowania](../discovery/README.md) są widoczne w raporcie.
+
+## Chronologia i porównania
+
+Gdy zadanie zawiera `reviewed`, [schemat odpowiedzi](../ask-reviewed/response.schema.json) wymaga obu list `review_ids` i `inference_ids`. Pierwsza wybiera zdarzenia, powiązania czasowe lub pary z Reconcile, druga służy wyłącznie do wskazywania wniosków Relation Discovery. Nieużywane listy są puste. Przy `insufficient` wszystkie trzy listy, łącznie z `claims`, muszą być puste.
+
+Genesis wstawia treść, `review_id`, `kind` i cytaty z raportu. Dla pary źródeł zachowuje oba dowody. UUID spoza udostępnionego zestawu, powtórzenie lub wpis w niewłaściwej liście powodują odrzucenie odpowiedzi.
 
 ## Wynik Genesis
 

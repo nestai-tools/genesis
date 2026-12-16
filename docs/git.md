@@ -17,6 +17,7 @@ Historią workspace, tagami i gałęziami zarządza Git. Z innego katalogu użyj
 | Czynność | Zapis |
 | --- | --- |
 | `init` w nowym katalogu | Konfiguracja, domyślny `.gitignore`, katalog akcji oraz pliki agentów utworzone przez Genesis |
+| [Profile dziedzinowe](profiles.md) | Definicje, wersje, cytaty i decyzje w `schemas/`. Uzupełnienia dawnych dokumentów trafiają do przeglądu wiedzy. |
 | Odświeżenie skilli | Zmienione pliki zarządzane przez instalator |
 | `add` z nową zawartością | Oryginał, ekstrakcja, Markdown i metadane aktualnego wydania oraz wycofanie widoku poprzedniej rewizji |
 | `add` z nowymi tagami dla znanej treści | Zmieniony `metadata.json`, przy zachowaniu aktualnego wydania |
@@ -88,6 +89,8 @@ Nowy katalog zakładany przez Genesis domyślnie korzysta z automatycznych commi
 To fragment konfiguracji. Zachowaj pozostałe pola. W starszych workspace bez sekcji `git` domyślnie działa automatyczny zapis. W trybie ręcznym zatwierdź pliki pierwszego wydania przed zastąpieniem ich kolejnym. `history`, `show` i `diff` czytają zapisane commity.
 
 Genesis używa osobnego indeksu do automatycznych commitów i aktualizuje tylko objęte nimi ścieżki w indeksie roboczym. Przy lokalnych zmianach pliku, który operacja miałaby zastąpić, zapis jest wstrzymywany. Git korzysta z ustawionej tożsamości użytkownika. Jeśli jej brakuje, polecenie używa lokalnej tożsamości `Genesis <genesis@localhost>` bez zmiany konfiguracji globalnej.
+
+Przy dużej liczbie plików Genesis sprawdza zmiany w mniejszych grupach. Do zapisu przekazuje Gitowi dokładne nazwy plików przez standardowe wejście. Dzięki temu nawet dziesiątki tysięcy kart i rekordów mogą trafić do jednego commita bez przekroczenia systemowego limitu argumentów. Genesis sprawdza reguły ignorowania nowych plików przed zapisem.
 
 Po aktualizacji wykonaj `genesis init <directory>`. Dla starego układu `sources/<id>/revisions/<sha256>/` migracja wymaga automatycznego zapisu. Sprawdza pliki oryginalne, odtwarza kolejne wydania w osobnych commitach i porównuje zapisane obiekty Git z plikami przed usunięciem starych kopii. Zachowuje numery wydań oraz aktualny zestaw tagów. Dawny format nie zawierał dat zmian tagów, więc commity migracji opisują stan w chwili przenoszenia. W razie przerwania ponów `init`.
 

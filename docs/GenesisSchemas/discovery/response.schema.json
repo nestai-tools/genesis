@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "proposals": {
+      "type": "array", "maxItems": 24,
+      "items": {
+        "type": "object",
+        "properties": {
+          "subject": {"type": "string"},
+          "predicate": {"type": "string"},
+          "target": {"type": "string"},
+          "evidence": {"type": "array", "items": {"type": "string"}, "minItems": 2},
+          "reason": {"type": "string"},
+          "confidence": {"type": "string", "enum": ["low", "medium", "high"]}
+        },
+        "required": ["subject", "predicate", "target", "evidence", "reason", "confidence"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["proposals"],
+  "additionalProperties": false
+}
