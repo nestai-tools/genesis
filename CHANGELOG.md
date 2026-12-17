@@ -1,5 +1,57 @@
 # Historia zmian
 
+## 2026-12-17 · Drzewo relacji z Neo4j
+
+- [`genesis graph`](docs/graph.md) pokazuje powiązania zatwierdzonych kart po nazwie, aliasie lub UUID. Można ograniczyć głębokość i liczbę gałęzi oraz filtrować relacje po rodzaju, kierunku, treści i dokumencie.
+- Opcja `--quotes` prowadzi do zweryfikowanych fragmentów Markdown. Wnioski oznaczone `[inferred]` zachowują wszystkie źródła. Akcja `graph` jest dostępna też przez `genesis.Invoke` i skill `genesis-navigate`.
+
+## 2026-12-17 · Seria recenzji w terminalu
+
+- [`Review` w `FLOW`](docs/process.md#sterowanie-przebiegiem) pokazuje liczbę propozycji. Jedno naciśnięcie Enter uruchamia serię recenzji z automatycznym zatwierdzaniem i odświeżaniem aktywnych indeksów między dokumentami.
+- W CLI odpowiada temu `genesis process --next --review-series`. Samo `--next` zachowuje pojedynczą recenzję. Przebieg zatrzymuje się przed kolejnym etapem.
+
+## 2026-12-17 · Powtarzalne wektory Qwen3
+
+- [Usługa kodująca](docs/indexes.md#qwen3-i-niezależność-od-partii) przetwarza każdy fragment osobno w ONNX. Żądania HTTP nadal mogą zawierać wiele tekstów. Dodano testy składu i kolejności partii.
+- Zmiana wersji kodera na `u8-single-v2` odłącza poprzednie wektory od nowej pamięci podręcznej. Starsze generacje mają status `stale` do pierwszego odświeżenia przez `genesis project indexes`.
+- [Powtórka próby w demo1](docs/validation.md#wynik-po-zmianie-kodera) dała zgodne 529 par wektorów i 18 porównań zapytań. Wcześniej 522 pary przekraczały próg odległości kosinusowej.
+
+## 2026-12-17 · Walidacja projekcji z historii Git
+
+- [`genesis project validate`](docs/validation.md) porównuje publikację przyrostową, czystą odbudowę i ponowienie bez zmian. Zgłasza rozbieżności w plikach i wynikach wyszukiwania. Opcja `--indexes` dodaje test Neo4j i pgvector w wydzielonych przestrzeniach.
+- Akcja `project.validate` i skill `genesis-project` udostępniają tę samą kontrolę agentom. Raport JSON i kod wyjścia ułatwiają automatyzację.
+
+## 2026-12-17 · Przewodnik po CLI i przykład pracy z agentem
+
+- [Dokumentacja poleceń](docs/cli.md) obejmuje składnię, opcje, wartości domyślne, skutki zapisu, sterowanie przebiegiem i obsługę zadań agenta.
+- [Indeks projektu](docs/README.md) prowadzi do przykładów analizy etapami, diagnostyki i [interaktywnej sceny z demo1](docs/demo1-scene.md). Przykładowa karta JSON oddziela materiał źródłowy od reakcji dopisanych dla słuchacza.
+
+## 2026-12-17 · Zmiana liczby workerów w trakcie pracy
+
+- W `status --watch` klawisze `-` i `+` zmieniają [limit wywołań AI](docs/process.md#zmiana-liczby-workerów) w wierszu `WORKERS` nad `FLOW`. Wywołania w toku kończą się normalnie. Genesis przelicza ETA dla nowej liczby workerów.
+
+## 2026-12-17 · Wznawianie Temporal Discovery
+
+- [Naprawa zablokowanych partii](docs/GenesisSchemas/temporal-discovery/README.md#ponowienie-zablokowanych-partii) działa w `watch` przez `r` i `Enter` oraz z CLI przez `--retry-blocked`. `--plan` sprawdza lokalnie zapisane wyniki. Recenzja dzieli problematyczne partie i wskazuje niedozwolone decyzje przy niższej pewności.
+
+## 2026-12-17 · Sterowanie przebiegiem z terminala
+
+- [Pasek FLOW](docs/process.md#sterowanie-przebiegiem) w `status --watch` pokazuje kolejność i stan etapów. Strzałki i `Enter` uruchamiają jeden dostępny krok, `p` wstrzymuje nowe partie, a `r` wznawia pracę. `genesis process --next` wykonuje taki krok z linii poleceń.
+
+## 2026-12-17 · Budowa indeksów w terminalu
+
+- `status --watch` pokazuje postęp samodzielnego `project indexes` oraz indeksowania w `process`. Widać partie Qwen3, ponownie użyte wektory, węzły i krawędzie Neo4j, walidację oraz publikację. [Opis liczników](docs/indexes.md#podgląd-budowy-indeksów).
+
+## 2026-12-17 · Naprawa ekstrakcji artefaktów
+
+- [Grupowa ekstrakcja](docs/process.md#wznowienie-ekstrakcji-artefaktów) przekazuje modelowi dokładniejszy powód odrzucenia. Po dwóch nieudanych próbach dla części bez dalszego podziału może użyć modelu zapasowego. Terminal pokazuje przebieg naprawy, a metadane wyników zachowują informację o użytym modelu.
+- Wznowienie `--until knowledge` odkłada wykrywanie nowych pól z już zapisanych propozycji do pełnego przebiegu. Dzięki temu można dokończyć ekstrakcję na tym samym schemacie.
+
+## 2026-12-17 · Temporal Discovery i ekstrakcja bez zatwierdzania
+
+- Opcjonalny [Temporal Discovery](docs/GenesisSchemas/temporal-discovery/README.md) porównuje zdarzenia, wykrywa sprzeczności i wiąże wątki z artefaktami. `--plan` pokazuje zakres lokalnie. Przyjęte wnioski są widoczne w Markdownie i `timeline`. Raport zachowuje recenzje i ręczne korekty.
+- `plan` i `process` przyjmują `--until knowledge`. Można zakończyć analizę na propozycjach artefaktów przed automatycznym zatwierdzeniem.
+
 ## 2026-12-16 · Stan workspace w TUI
 
 - `genesis status --watch` pokazuje `READY` dla gotowego workspace z pustą kolejką. Po zatrzymaniu lub zakończeniu przebiegu jego liczniki nie przesłaniają stanu dokumentów. Szczegóły `Last run` można otworzyć klawiszem `b`.

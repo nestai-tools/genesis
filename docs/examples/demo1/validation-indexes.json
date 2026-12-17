@@ -1,0 +1,675 @@
+{
+  "status": "failed",
+  "incremental": [
+    {
+      "commit": "1d2c3fce6af62042566bb3b1088db75ef70a1bfa",
+      "snapshot_sha256": "976dd5c35eab53c15550d589c3f2697d962877ea78d202091df7fee4af415a28",
+      "counts": {
+        "artifacts": 159,
+        "mentions": 486,
+        "assertions": 353,
+        "relations": 420,
+        "evidence": 603
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 603,
+      "pages": 494,
+      "built": 494,
+      "reused": 0,
+      "changed": 494,
+      "removed": 0,
+      "restore_ms": 296,
+      "document_build_ms": 0,
+      "projection_ms": 610,
+      "index_ms": 96589,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-last-v1",
+        "nodes": 2920,
+        "edges": 7387,
+        "search_entries": 221,
+        "embedded": 221,
+        "reused": 0
+      }
+    },
+    {
+      "commit": "bc7eb219ff62e2419674bb28638cee26081bea8e",
+      "snapshot_sha256": "f853aa4ded4f007d024b25c734674d54cf977610fe4f6cd1884a9035b7e268dd",
+      "counts": {
+        "artifacts": 337,
+        "mentions": 1001,
+        "assertions": 735,
+        "relations": 805,
+        "evidence": 1219
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1219,
+      "pages": 1029,
+      "built": 581,
+      "reused": 448,
+      "changed": 578,
+      "removed": 0,
+      "restore_ms": 827,
+      "document_build_ms": 0,
+      "projection_ms": 965,
+      "index_ms": 123439,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-last-v1",
+        "nodes": 6745,
+        "edges": 16608,
+        "search_entries": 551,
+        "embedded": 324,
+        "reused": 227
+      }
+    },
+    {
+      "commit": "8a487e3638bebc76eae3b331642e8d1404c46c85",
+      "snapshot_sha256": "dec59a297917daadb9ff0ea668ecf1a469fd4230b24d8b31f1d3d618ea81a1e2",
+      "counts": {
+        "artifacts": 365,
+        "mentions": 1134,
+        "assertions": 817,
+        "relations": 908,
+        "evidence": 1345
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1345,
+      "pages": 1115,
+      "built": 286,
+      "reused": 829,
+      "changed": 280,
+      "removed": 0,
+      "restore_ms": 1159,
+      "document_build_ms": 0,
+      "projection_ms": 906,
+      "index_ms": 9402,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-last-v1",
+        "nodes": 6731,
+        "edges": 16771,
+        "search_entries": 529,
+        "embedded": 13,
+        "reused": 516
+      }
+    },
+    {
+      "commit": "490c9349622c27f890729fbb95c04fe3c2a54c41",
+      "snapshot_sha256": "fef52ebd1990c72af528f10498c12baf7a8b295f8f60ebc776346c8ebcf7a004",
+      "counts": {
+        "artifacts": 365,
+        "mentions": 1134,
+        "assertions": 817,
+        "relations": 908,
+        "evidence": 1345
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1345,
+      "pages": 1115,
+      "built": 158,
+      "reused": 957,
+      "changed": 111,
+      "removed": 0,
+      "restore_ms": 951,
+      "document_build_ms": 0,
+      "projection_ms": 696,
+      "index_ms": 2388,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-last-v1",
+        "nodes": 6786,
+        "edges": 17050,
+        "search_entries": 529,
+        "embedded": 0,
+        "reused": 529
+      }
+    },
+    {
+      "commit": "8dc97fb03d267ab1f1ad65b26c258a1f663ed81f",
+      "snapshot_sha256": "6f593ea00a7333f7c3bd4e617de5261129c2c423477e6c2f7fd426fa48b6d525",
+      "counts": {
+        "artifacts": 365,
+        "mentions": 1134,
+        "assertions": 817,
+        "relations": 908,
+        "evidence": 1345
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1345,
+      "pages": 1431,
+      "built": 633,
+      "reused": 798,
+      "changed": 633,
+      "removed": 0,
+      "restore_ms": 948,
+      "document_build_ms": 0,
+      "projection_ms": 1352,
+      "index_ms": 3451,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-last-v1",
+        "nodes": 12108,
+        "edges": 25904,
+        "search_entries": 529,
+        "embedded": 0,
+        "reused": 529
+      }
+    },
+    {
+      "commit": "2079b91357c7233f119bb96080277ebfcbf28341",
+      "snapshot_sha256": "35f4fcde99463aab79ed47075a65a2baedb9ed968f39084fa799533c12697c89",
+      "counts": {
+        "artifacts": 365,
+        "mentions": 1134,
+        "assertions": 817,
+        "relations": 908,
+        "evidence": 1345
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1345,
+      "pages": 1432,
+      "built": 620,
+      "reused": 812,
+      "changed": 620,
+      "removed": 0,
+      "restore_ms": 1153,
+      "document_build_ms": 0,
+      "projection_ms": 1796,
+      "index_ms": 4445,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-last-v1",
+        "nodes": 13697,
+        "edges": 34715,
+        "search_entries": 529,
+        "embedded": 0,
+        "reused": 529
+      }
+    }
+  ],
+  "full": {
+    "commit": "2079b91357c7233f119bb96080277ebfcbf28341",
+    "snapshot_sha256": "35f4fcde99463aab79ed47075a65a2baedb9ed968f39084fa799533c12697c89",
+    "counts": {
+      "artifacts": 365,
+      "mentions": 1134,
+      "assertions": 817,
+      "relations": 908,
+      "evidence": 1345
+    },
+    "removed_ids": {
+      "artifacts": 0,
+      "mentions": 0,
+      "assertions": 0,
+      "relations": 0,
+      "evidence": 0
+    },
+    "active_evidence": 1345,
+    "pages": 1432,
+    "built": 1432,
+    "reused": 0,
+    "changed": 1432,
+    "removed": 0,
+    "restore_ms": 1350,
+    "document_build_ms": 498,
+    "projection_ms": 2450,
+    "index_ms": 199481,
+    "index": {
+      "model": "qwen3-embedding-0.6b-c25a394-u8-last-v1",
+      "nodes": 13697,
+      "edges": 34715,
+      "search_entries": 529,
+      "embedded": 523,
+      "reused": 6
+    }
+  },
+  "repeat": {
+    "commit": "2079b91357c7233f119bb96080277ebfcbf28341",
+    "snapshot_sha256": "35f4fcde99463aab79ed47075a65a2baedb9ed968f39084fa799533c12697c89",
+    "counts": {
+      "artifacts": 365,
+      "mentions": 1134,
+      "assertions": 817,
+      "relations": 908,
+      "evidence": 1345
+    },
+    "removed_ids": {
+      "artifacts": 0,
+      "mentions": 0,
+      "assertions": 0,
+      "relations": 0,
+      "evidence": 0
+    },
+    "active_evidence": 1345,
+    "pages": 1432,
+    "built": 0,
+    "reused": 1432,
+    "changed": 0,
+    "removed": 0,
+    "restore_ms": 0,
+    "document_build_ms": 0,
+    "projection_ms": 1237
+  },
+  "unchanged_head": true,
+  "published_views": "current",
+  "files": 1609,
+  "document_files": 176,
+  "files_sha256": "700c82d0a0e1469871363971e8f499e326c0c6832453baea939d760464fc26f1",
+  "full_files_sha256": "700c82d0a0e1469871363971e8f499e326c0c6832453baea939d760464fc26f1",
+  "indexes": {
+    "nodes_sha256": "f8294e08a6d6fd1efee43ac30945be9b6dabfddcf76737fe758e63371764e1d1",
+    "edges_sha256": "d153a666e4567a31889699b72c75c8d329c36e59416104900c2ccdeb0dde1b41",
+    "entries_sha256": "f73bd50542a5b539a72e55998c99927c31f2130d28257099885ae66bc34e841b"
+  },
+  "full_indexes": {
+    "nodes_sha256": "f8294e08a6d6fd1efee43ac30945be9b6dabfddcf76737fe758e63371764e1d1",
+    "edges_sha256": "d153a666e4567a31889699b72c75c8d329c36e59416104900c2ccdeb0dde1b41",
+    "entries_sha256": "f73bd50542a5b539a72e55998c99927c31f2130d28257099885ae66bc34e841b"
+  },
+  "matched_vectors": 529,
+  "vectors_outside_tolerance": 522,
+  "cosine_tolerance": 0.0001,
+  "max_cosine_distance": 0.13505303859710693,
+  "query_limit": 12,
+  "queries": [
+    {
+      "query": "Alicja",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "dd635f47-e6d3-59de-875d-dd18a9a9de58",
+      "results_sha256": "e99e0c8c25f74b5c95d63249f07921816276ae45f9f93cffb650c4c080998945"
+    },
+    {
+      "query": "Alicja",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "dd635f47-e6d3-59de-875d-dd18a9a9de58",
+      "results_sha256": "d256b2ac3c54636d23b3987db0812c56d38379c8ceb0b9fb375950a21b80f85d",
+      "full_results_sha256": "e0dd3e57755b5525351ef06e4d97fde7060e6e844f747ef5192bd3ac0e77e15a",
+      "ids": [
+        "dd635f47-e6d3-59de-875d-dd18a9a9de58",
+        "section:alice-in-wonderland:49",
+        "section:through-the-looking-glass:26",
+        "3dbc3498-86bc-5ee2-9c8a-8bd83440510f",
+        "section:through-the-looking-glass:65",
+        "section:alice-in-wonderland:45",
+        "section:songs-from-through-the-looking-glass:21",
+        "section:through-the-looking-glass:60",
+        "section:through-the-looking-glass:56",
+        "section:through-the-looking-glass:63",
+        "b4090f41-f26a-5739-9b9b-30394eb23b56",
+        "f3f77b22-063c-5d46-8ed2-9d7136c9a744"
+      ],
+      "full_ids": [
+        "dd635f47-e6d3-59de-875d-dd18a9a9de58",
+        "section:alice-in-wonderland:49",
+        "section:through-the-looking-glass:26",
+        "f3f77b22-063c-5d46-8ed2-9d7136c9a744",
+        "section:through-the-looking-glass:56",
+        "section:through-the-looking-glass:65",
+        "3dbc3498-86bc-5ee2-9c8a-8bd83440510f",
+        "section:alice-in-wonderland:45",
+        "section:through-the-looking-glass:60",
+        "section:songs-from-through-the-looking-glass:21",
+        "section:through-the-looking-glass:63",
+        "8ba82e21-026a-594e-8c0b-f3de71c909df"
+      ]
+    },
+    {
+      "query": "Alicja",
+      "via": "both",
+      "hits": 12,
+      "first_id": "dd635f47-e6d3-59de-875d-dd18a9a9de58",
+      "results_sha256": "d2ca8d4f4a8e59843b65bad545494a56f63d567611f8bdce54c7dc41360d0afb"
+    },
+    {
+      "query": "zegarek",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "results_sha256": "c16795b7f2d44a8f3d52350c6b5d95d094729b608d7ce9e250a5a07a6f7fcb24"
+    },
+    {
+      "query": "zegarek",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+      "results_sha256": "2984f108d17782986756f4525127197ac3355f59ff7d2ee0ab4c1613f49a447e",
+      "full_results_sha256": "b746b3a006bad08855fc28f580ef47112148d404719fa5e16270ecd5ed43e1d1",
+      "ids": [
+        "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+        "74660a6d-3490-5610-a3ce-603044fd72df",
+        "section:alice-in-wonderland:29",
+        "section:alice-in-wonderland:3",
+        "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+        "a55c198c-d5c4-5a2b-8f32-ec92957b8090",
+        "607c95c7-62d0-5847-bf24-1806e5a6c296",
+        "a02f7486-4c25-5069-ad27-86838ab7c6db",
+        "ade9b8be-9b4f-5554-822d-9876a8408aec",
+        "053cc43e-a519-5fe0-81bd-feaaca06d9e7",
+        "a34ef96e-4113-5ca9-98f2-e7047d7d9f26",
+        "0e0fc415-ab68-5bec-ba6c-2e9f83cf6eef"
+      ],
+      "full_ids": [
+        "74660a6d-3490-5610-a3ce-603044fd72df",
+        "section:alice-in-wonderland:29",
+        "section:alice-in-wonderland:3",
+        "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+        "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+        "607c95c7-62d0-5847-bf24-1806e5a6c296",
+        "a55c198c-d5c4-5a2b-8f32-ec92957b8090",
+        "2980dd98-da0a-51f5-af0d-d006788a9cbb",
+        "0e0fc415-ab68-5bec-ba6c-2e9f83cf6eef",
+        "a02f7486-4c25-5069-ad27-86838ab7c6db",
+        "039e1c2e-de71-53ac-9c53-0294c9e91a90",
+        "4cd54eb4-8986-53a2-a4fd-f570aeb083a4"
+      ]
+    },
+    {
+      "query": "zegarek",
+      "via": "both",
+      "hits": 7,
+      "first_id": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "results_sha256": "071c36dabd488317b5d0c51ba8bee328f9488ec839dd3dd23f7d48745ec1356d"
+    },
+    {
+      "query": "o bieganiu",
+      "via": "markdown",
+      "hits": 0,
+      "results_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "query": "o bieganiu",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "7eb01946-1102-558a-bce6-542460c554f1",
+      "results_sha256": "cd964a2107ddea51eab4f05e40ad1d5f9be2218fe9b98b6e37a91bd5d65cb4f5",
+      "full_results_sha256": "c050b22344bbfd9a57424859f060f26fa1ce731f8c6d0abc2fbeff9a899b18ce",
+      "ids": [
+        "7eb01946-1102-558a-bce6-542460c554f1",
+        "0bf310c3-dd11-5d19-a60e-621bafcd2ee3",
+        "7f725273-fc31-5e35-af54-044fc438a2aa",
+        "section:alice-in-wonderland:3",
+        "a189adac-af0c-5edd-aa0f-b3bae629eb34",
+        "0e6cfdca-c905-50a5-9420-6527c8533c91",
+        "5242a27d-c2a5-513d-a5d0-756dacb8f827",
+        "a55c198c-d5c4-5a2b-8f32-ec92957b8090",
+        "0e0fc415-ab68-5bec-ba6c-2e9f83cf6eef",
+        "d8c95169-a4c4-59d7-9c30-ce898eecc52b",
+        "f7ab9318-789f-5dbf-8882-e2868e31740c",
+        "127315ed-ebd4-56ba-8d08-a4c7987324ad"
+      ],
+      "full_ids": [
+        "0e6cfdca-c905-50a5-9420-6527c8533c91",
+        "7eb01946-1102-558a-bce6-542460c554f1",
+        "0bf310c3-dd11-5d19-a60e-621bafcd2ee3",
+        "section:alice-in-wonderland:3",
+        "section:through-the-looking-glass:15",
+        "127315ed-ebd4-56ba-8d08-a4c7987324ad",
+        "56456359-3210-5a01-80cd-c9c6bec38641",
+        "dc049cdf-25f6-57ae-bc9e-585cfd58cc02",
+        "5242a27d-c2a5-513d-a5d0-756dacb8f827",
+        "d8c95169-a4c4-59d7-9c30-ce898eecc52b",
+        "282eda92-b2a2-5158-a416-e7e38471d9d6",
+        "0cfda2ed-625e-553d-aad5-f80dbe5fa80c"
+      ]
+    },
+    {
+      "query": "o bieganiu",
+      "via": "both",
+      "hits": 12,
+      "first_id": "7eb01946-1102-558a-bce6-542460c554f1",
+      "results_sha256": "6cea333b443bd612012297d7d3a08c545468a2fade8ab3397838ab9765bed2c8",
+      "full_results_sha256": "aac76f078ae80b2bd1821fa0df669669b98c228a1166b742b97cad9d8372b06b",
+      "ids": [
+        "7eb01946-1102-558a-bce6-542460c554f1",
+        "0bf310c3-dd11-5d19-a60e-621bafcd2ee3",
+        "7f725273-fc31-5e35-af54-044fc438a2aa",
+        "section:alice-in-wonderland:3",
+        "a189adac-af0c-5edd-aa0f-b3bae629eb34",
+        "0e6cfdca-c905-50a5-9420-6527c8533c91",
+        "block:songs-from-through-the-looking-glass:60",
+        "block:through-the-looking-glass:195",
+        "block:through-the-looking-glass:395",
+        "block:alice-in-wonderland:15",
+        "block:through-the-looking-glass:159",
+        "block:through-the-looking-glass:133"
+      ],
+      "full_ids": [
+        "0e6cfdca-c905-50a5-9420-6527c8533c91",
+        "7eb01946-1102-558a-bce6-542460c554f1",
+        "0bf310c3-dd11-5d19-a60e-621bafcd2ee3",
+        "section:alice-in-wonderland:3",
+        "section:through-the-looking-glass:15",
+        "127315ed-ebd4-56ba-8d08-a4c7987324ad",
+        "block:through-the-looking-glass:133",
+        "block:songs-from-through-the-looking-glass:60",
+        "block:through-the-looking-glass:195",
+        "block:alice-in-wonderland:15",
+        "block:through-the-looking-glass:129",
+        "block:through-the-looking-glass:400"
+      ]
+    },
+    {
+      "query": "zajączek",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "947f652f-8114-53e1-bf0e-853a87bebf27",
+      "results_sha256": "462d577436c4b3dbec5312637f22d85e93dcd08710dc4ec3a0c1696039eb2170"
+    },
+    {
+      "query": "zajączek",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "section:alice-in-wonderland:28",
+      "results_sha256": "64f4abddc8a8d85ba45909c9289cc7f878b64225120eb3eb6078d911cdd8198a",
+      "full_results_sha256": "42d513e231175e7466b60e98ae70e2705c20c7f8d19fd8c9a957a99412388f52",
+      "ids": [
+        "section:alice-in-wonderland:28",
+        "3bfbaee8-0660-5600-99cd-e5619296fd86",
+        "a7b57ab3-74ed-505c-8b69-76b1fd61e365",
+        "a55c198c-d5c4-5a2b-8f32-ec92957b8090",
+        "a02f7486-4c25-5069-ad27-86838ab7c6db",
+        "section:alice-in-wonderland:50",
+        "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+        "15249c0b-2412-5abb-acf1-4beaae64b913",
+        "9e210ec5-d27e-54da-9014-fde3d398e0bc",
+        "section:alice-in-wonderland:30",
+        "74660a6d-3490-5610-a3ce-603044fd72df",
+        "1b58171f-a83c-584c-99db-350551444f8b"
+      ],
+      "full_ids": [
+        "a7b57ab3-74ed-505c-8b69-76b1fd61e365",
+        "3bfbaee8-0660-5600-99cd-e5619296fd86",
+        "1b58171f-a83c-584c-99db-350551444f8b",
+        "section:alice-in-wonderland:50",
+        "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+        "a02f7486-4c25-5069-ad27-86838ab7c6db",
+        "bcc6a84d-b597-56fc-98eb-84b485eb2f45",
+        "section:alice-in-wonderland:27",
+        "8cb2c93d-5077-5244-a2a5-5d0ab78dcd36",
+        "74660a6d-3490-5610-a3ce-603044fd72df",
+        "08cc524e-b98b-5cec-b37d-3d7366c8bc93",
+        "15249c0b-2412-5abb-acf1-4beaae64b913"
+      ]
+    },
+    {
+      "query": "zajączek",
+      "via": "both",
+      "hits": 12,
+      "first_id": "947f652f-8114-53e1-bf0e-853a87bebf27",
+      "results_sha256": "1ac31fc360d94d7121df6a172db932e2db77e6bea83b3f87688e8cb97acb91f5"
+    },
+    {
+      "query": "kto zanurzył zegarek w herbacie",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "results_sha256": "c16795b7f2d44a8f3d52350c6b5d95d094729b608d7ce9e250a5a07a6f7fcb24"
+    },
+    {
+      "query": "kto zanurzył zegarek w herbacie",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+      "results_sha256": "08c9f9f4213952f7c3e249f3c0ca5fc43cc923af77c5280e9f930a77062985f5",
+      "full_results_sha256": "e94791ef157a19479142fd375093f5d6b07081cae07a3c4704d0ee6599c52aff",
+      "ids": [
+        "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+        "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+        "74660a6d-3490-5610-a3ce-603044fd72df",
+        "section:alice-in-wonderland:29",
+        "section:alice-in-wonderland:3",
+        "section:alice-in-wonderland:48",
+        "section:through-the-looking-glass:41",
+        "section:songs-from-through-the-looking-glass:18",
+        "a55c198c-d5c4-5a2b-8f32-ec92957b8090",
+        "82704712-ab85-5dfe-baf3-2ab8ecf65549",
+        "63e8824e-862a-5ad5-bb2c-94554985357c",
+        "section:through-the-looking-glass:1"
+      ],
+      "full_ids": [
+        "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+        "74660a6d-3490-5610-a3ce-603044fd72df",
+        "section:alice-in-wonderland:3",
+        "section:alice-in-wonderland:29",
+        "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+        "section:through-the-looking-glass:41",
+        "section:alice-in-wonderland:48",
+        "82704712-ab85-5dfe-baf3-2ab8ecf65549",
+        "section:songs-from-through-the-looking-glass:15",
+        "0e0fc415-ab68-5bec-ba6c-2e9f83cf6eef",
+        "section:songs-from-through-the-looking-glass:13",
+        "a55c198c-d5c4-5a2b-8f32-ec92957b8090"
+      ]
+    },
+    {
+      "query": "kto zanurzył zegarek w herbacie",
+      "via": "both",
+      "hits": 12,
+      "first_id": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "results_sha256": "6d71909cc0c3c3da0892fec5a731cbdae579979979e643f19e1069c63fed4e24",
+      "full_results_sha256": "cd95988b187620034eec24c0c2132f63de9033327fb585b5ea6bf6b2e2dfade9",
+      "ids": [
+        "74660a6d-3490-5610-a3ce-603044fd72df",
+        "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+        "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+        "section:alice-in-wonderland:3",
+        "section:alice-in-wonderland:29",
+        "section:alice-in-wonderland:48",
+        "block:alice-in-wonderland:332",
+        "block:alice-in-wonderland:18",
+        "block:through-the-looking-glass:37",
+        "block:alice-in-wonderland:15",
+        "block:alice-in-wonderland:669",
+        "block:through-the-looking-glass:533"
+      ],
+      "full_ids": [
+        "74660a6d-3490-5610-a3ce-603044fd72df",
+        "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+        "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+        "section:alice-in-wonderland:3",
+        "section:alice-in-wonderland:29",
+        "section:through-the-looking-glass:41",
+        "block:alice-in-wonderland:332",
+        "block:through-the-looking-glass:37",
+        "block:alice-in-wonderland:18",
+        "block:alice-in-wonderland:15",
+        "block:through-the-looking-glass:533",
+        "block:alice-in-wonderland:669"
+      ]
+    },
+    {
+      "query": "śpiewnik",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "506397a3-a6bf-5c8c-ac00-f33579043788",
+      "results_sha256": "83f6e329eca130722aaafaf44e8a4bd8532006a8843beb83607f6f442aeca435"
+    },
+    {
+      "query": "śpiewnik",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "506397a3-a6bf-5c8c-ac00-f33579043788",
+      "results_sha256": "e171db0c8523594087f349bb296292756344032a699b3728f8e7ae0fcddb5391",
+      "full_results_sha256": "dc09ef5a165a303203cb26e80b179b1695f346ff956419c8812d634938e17344",
+      "ids": [
+        "506397a3-a6bf-5c8c-ac00-f33579043788",
+        "83fff318-7056-5962-9c17-3d7bb3a66963",
+        "section:alice-in-wonderland:50",
+        "0c8781eb-769a-52e6-9f4f-744b90033a6e",
+        "7f725273-fc31-5e35-af54-044fc438a2aa",
+        "56456359-3210-5a01-80cd-c9c6bec38641",
+        "f9687efc-cb6f-59d1-ab58-b1fcc2a08f7c",
+        "b92a5984-ce57-5c99-a0bf-a70468d5ddd3",
+        "5485d635-ffd7-5e0e-ab37-cc336359df35",
+        "18f6a165-e8c8-5bd4-a569-0619e21536ba",
+        "053cc43e-a519-5fe0-81bd-feaaca06d9e7",
+        "c8ed8559-542c-5472-b2a5-bc22dc2603b5"
+      ],
+      "full_ids": [
+        "506397a3-a6bf-5c8c-ac00-f33579043788",
+        "2b7aabf0-4c4e-53fd-b2c9-17c4e0a47f3d",
+        "83fff318-7056-5962-9c17-3d7bb3a66963",
+        "section:alice-in-wonderland:50",
+        "053cc43e-a519-5fe0-81bd-feaaca06d9e7",
+        "56456359-3210-5a01-80cd-c9c6bec38641",
+        "bcc6a84d-b597-56fc-98eb-84b485eb2f45",
+        "0c8781eb-769a-52e6-9f4f-744b90033a6e",
+        "f4e2f49b-04df-57a8-9193-fe95a8c2afcb",
+        "7f725273-fc31-5e35-af54-044fc438a2aa",
+        "155d43d0-1f2e-5348-a6e7-59e3230d3b06",
+        "b92a5984-ce57-5c99-a0bf-a70468d5ddd3"
+      ]
+    },
+    {
+      "query": "śpiewnik",
+      "via": "both",
+      "hits": 12,
+      "first_id": "506397a3-a6bf-5c8c-ac00-f33579043788",
+      "results_sha256": "47e8aea400c5a37b794ddf7fd5ace73a10b04b397633dd1552aaf4939bb571c3"
+    }
+  ],
+  "differences": [
+    "pgvector embeddings",
+    "pgvector query: Alicja",
+    "pgvector query: zegarek",
+    "pgvector query: o bieganiu",
+    "both query: o bieganiu",
+    "pgvector query: zajączek",
+    "pgvector query: kto zanurzył zegarek w herbacie",
+    "both query: kto zanurzył zegarek w herbacie",
+    "pgvector query: śpiewnik"
+  ]
+}

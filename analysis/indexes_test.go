@@ -14,6 +14,37 @@ import (
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
+func TestPreviousEncoderIsStaleOffline(t *testing.T) {
+	root := sample(t, example)
+	t.Setenv("GENESIS_INDEX_ENV", filepath.Join(t.TempDir(), "absent"))
+	space, err := indexes.Space(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := indexes.State{
+		Format: indexes.Format, Backend: "both", Space: space,
+		Model: "qwen3-embedding-0.6b-c25a394-u8-last-v1", Generation: "previous",
+	}
+	raw, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, indexes.Receipt)
+	if err = os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := analysis.ProjectIndexes(t.Context(), root, analysis.IndexOptions{Status: true})
+	if err != nil || result.Status != "stale" || result.Index == nil || result.Index.Generation != old.Generation {
+		t.Fatal(result, err)
+	}
+	if _, err := analysis.ProjectIndexes(t.Context(), root, analysis.IndexOptions{}); err == nil {
+		t.Fatal("unexpected success with offline databases")
+	}
+	if string(read(t, path)) != string(raw) {
+		t.Fatal("offline upgrade changed the published receipt")
+	}
+}
+
 func TestLocalIndexesWorkflow(t *testing.T) {
 	if os.Getenv("GENESIS_TEST_INDEXES") != "1" {
 		t.Skip("requires deploy/start.sh")
@@ -213,9 +244,28 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	if err != nil || ask.Retrieval != "both" {
 		t.Fatal(ask, err)
 	}
-	old, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Rebuild: true})
+	var phases []string
+	watched := analysis.WithProgress(ctx, func(p analysis.Progress) {
+		if x := p.IndexBuild(); x != nil && (len(phases) == 0 || phases[len(phases)-1] != x.Phase) {
+			phases = append(phases, x.Phase)
+		}
+	})
+	old, err := analysis.ProjectIndexes(watched, root, analysis.IndexOptions{Rebuild: true})
 	if err != nil || old.Index.Embedded != 0 {
 		t.Fatal(old, err)
+	}
+	if strings.Join(phases, ",") != "preparing,writing_entries,graph,validating,publishing,published" {
+		t.Fatal("index progress for cached build", phases)
+	}
+	last, err := analysis.ReadProgress(root)
+	if err != nil || last.IndexBuild() == nil || last.Phase != "complete" || last.IndexBuild().Nodes != old.Index.Nodes || last.IndexBuild().Edges != old.Index.Edges || last.IndexBuild().Reused != old.Index.Entries {
+		t.Fatal(last, err)
+	}
+	if _, err = analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Status: true}); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := analysis.ReadProgress(root); err != nil || p == nil || p.RunID != last.RunID {
+		t.Fatal("status replaced last progress", p, err)
 	}
 	for _, backend := range []string{"pgvector", "neo4j"} {
 		adapter, err := indexes.Open(ctx, backend)

@@ -8,42 +8,50 @@ import (
 
 	"github.com/nestai-tools/genesis/ai"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 // Input describes the arguments of a UI action listed in skills.Actions.
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
-	Until             string                            `json:"until,omitempty"`
-	Profiles          []string                          `json:"profiles,omitempty"`
-	Bundle            json.RawMessage                   `json:"bundle,omitempty"`
-	SchemaDecision    string                            `json:"schema_decision,omitempty"`
-	Move              bool                              `json:"move,omitempty"`
-	Copy              bool                              `json:"copy,omitempty"`
-	Apply             bool                              `json:"apply,omitempty"`
-	Providers         map[string]analysis.StageProvider `json:"-"`
-	DiscoveryFallback bool                              `json:"discovery_fallback,omitempty"`
-	Rounds            int                               `json:"rounds,omitempty"`
-	History           []analysis.ResearchTurn           `json:"history,omitempty"`
-	Crosscheck        string                            `json:"crosscheck,omitempty"`
-	Reconcile         bool                              `json:"reconcile,omitempty"`
-	Backend           string                            `json:"backend,omitempty"`
-	IndexStatus       bool                              `json:"index_status,omitempty"`
-	Disable           bool                              `json:"disable,omitempty"`
-	Draft             bool                              `json:"draft,omitempty"`
-	TeX               string                            `json:"tex,omitempty"`
-	Patch             analysis.KnowledgePatch           `json:"patch,omitempty"`
-	Root              string                            `json:"root,omitempty"`
-	Directory         string                            `json:"directory,omitempty"`
-	Name              string                            `json:"name,omitempty"`
-	Path              string                            `json:"path,omitempty"`
-	ID                string                            `json:"id,omitempty"`
-	Tags              []string                          `json:"tags,omitempty"`
-	All               bool                              `json:"all,omitempty"`
-	Revision          int                               `json:"revision,omitempty"`
-	SHA256            string                            `json:"sha256,omitempty"`
-	Part              string                            `json:"part,omitempty"`
-	From              int                               `json:"from,omitempty"`
-	To                int                               `json:"to,omitempty"`
+	Commits            []string                          `json:"commits,omitempty"`
+	Indexes            bool                              `json:"indexes,omitempty"`
+	ValidationProgress func(string)                      `json:"-"`
+	Until              string                            `json:"until,omitempty"`
+	NextOnly           bool                              `json:"next_only,omitempty"`
+	ReviewSeries       bool                              `json:"review_series,omitempty"`
+	ExpectedStep       string                            `json:"expected_step,omitempty"`
+	RetryRun           string                            `json:"retry_run,omitempty"`
+	Profiles           []string                          `json:"profiles,omitempty"`
+	Bundle             json.RawMessage                   `json:"bundle,omitempty"`
+	SchemaDecision     string                            `json:"schema_decision,omitempty"`
+	Move               bool                              `json:"move,omitempty"`
+	Copy               bool                              `json:"copy,omitempty"`
+	Apply              bool                              `json:"apply,omitempty"`
+	Providers          map[string]analysis.StageProvider `json:"-"`
+	DiscoveryFallback  bool                              `json:"discovery_fallback,omitempty"`
+	Rounds             int                               `json:"rounds,omitempty"`
+	History            []analysis.ResearchTurn           `json:"history,omitempty"`
+	Crosscheck         string                            `json:"crosscheck,omitempty"`
+	Reconcile          bool                              `json:"reconcile,omitempty"`
+	Backend            string                            `json:"backend,omitempty"`
+	IndexStatus        bool                              `json:"index_status,omitempty"`
+	Disable            bool                              `json:"disable,omitempty"`
+	Draft              bool                              `json:"draft,omitempty"`
+	TeX                string                            `json:"tex,omitempty"`
+	Patch              analysis.KnowledgePatch           `json:"patch,omitempty"`
+	Root               string                            `json:"root,omitempty"`
+	Directory          string                            `json:"directory,omitempty"`
+	Name               string                            `json:"name,omitempty"`
+	Path               string                            `json:"path,omitempty"`
+	ID                 string                            `json:"id,omitempty"`
+	Tags               []string                          `json:"tags,omitempty"`
+	All                bool                              `json:"all,omitempty"`
+	Revision           int                               `json:"revision,omitempty"`
+	SHA256             string                            `json:"sha256,omitempty"`
+	Part               string                            `json:"part,omitempty"`
+	From               int                               `json:"from,omitempty"`
+	To                 int                               `json:"to,omitempty"`
 	analysis.Settings
 	Ticket           string            `json:"ticket,omitempty"`
 	Answer           json.RawMessage   `json:"answer,omitempty"`
@@ -65,11 +73,22 @@ type Input struct {
 	Type             string            `json:"type,omitempty"`
 	Chronological    bool              `json:"chronological,omitempty"`
 	Depth            int               `json:"depth,omitempty"`
+	Branches         int               `json:"branches,omitempty"`
+	Kind             string            `json:"kind,omitempty"`
+	Relation         string            `json:"relation,omitempty"`
+	Document         string            `json:"document,omitempty"`
+	Direction        string            `json:"direction,omitempty"`
+	Quotes           bool              `json:"quotes,omitempty"`
 	Limit            int               `json:"limit,omitempty"`
 	Offset           int               `json:"offset,omitempty"`
 	Budget           int               `json:"budget,omitempty"`
 	Plan             bool              `json:"plan,omitempty"`
 	Rebuild          bool              `json:"rebuild,omitempty"`
+}
+
+func (in Input) GraphOptions() indexes.GraphOptions {
+	return indexes.GraphOptions{Query: in.Query, Depth: in.Depth, Limit: in.Limit, Branches: in.Branches,
+		Kind: in.Kind, Relation: in.Relation, Document: in.Document, Direction: in.Direction}
 }
 
 // Invoke maps a catalog ID to the same functions used by the CLI.
@@ -103,15 +122,19 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		return nil, err
 	}
 	switch action {
+	case "project.validate":
+		return analysis.ValidateProjections(ctx, in.Root, analysis.ValidateOptions{Commits: in.Commits, Indexes: in.Indexes, Queries: in.Queries, Limit: in.Limit, Progress: in.ValidationProgress})
 	case "project.indexes":
 		return analysis.ProjectIndexes(ctx, in.Root, analysis.IndexOptions{Backend: in.Backend, Rebuild: in.Rebuild, Status: in.IndexStatus, Disable: in.Disable})
 	case "retrieve":
 		return analysis.Retrieve(ctx, in.Root, in.Query, in.Limit, in.Draft)
+	case "graph":
+		return analysis.ExploreGraph(ctx, in.Root, in.GraphOptions(), in.Quotes)
 	case "status":
 		return analysis.Status(ctx, in.Root)
 	case "plan":
 		return analysis.Plan(ctx, in.Root, analysis.PlanOptions{Until: in.Until, GroupSize: in.GroupSize, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile})
-	case "process", "knowledge.delta", "knowledge.discover", "knowledge.temporal", "knowledge.reconcile":
+	case "process", "knowledge.delta", "knowledge.discover", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile":
 		opt := analysis.WorkflowOptions{Settings: in.Settings, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}
 		if in.DiscoveryFallback {
 			if (action != "process" && action != "knowledge.discover") || generate == nil || len(in.Override) > 0 {
@@ -130,6 +153,9 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 			}
 			opt.DiscoveryFallback = &fb
 		}
+		if action == "knowledge.temporal-discovery" {
+			return analysis.TemporalDiscovery(ctx, in.Root, analysis.SynthesisOptions{WorkflowOptions: opt, Override: in.Override, Reason: in.Reason, Plan: in.Plan, RetryRun: in.RetryRun}, generate)
+		}
 		if action == "knowledge.temporal" || action == "knowledge.reconcile" {
 			options := analysis.SynthesisOptions{WorkflowOptions: opt, Override: in.Override, Reason: in.Reason}
 			if action == "knowledge.temporal" {
@@ -143,7 +169,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		if action == "knowledge.delta" {
 			return analysis.KnowledgeDelta(ctx, in.Root, analysis.DeltaOptions{WorkflowOptions: opt, ID: in.ID, From: in.From, To: in.To}, generate)
 		}
-		return analysis.Process(ctx, in.Root, analysis.ProcessOptions{Until: in.Until, Providers: in.Providers, WorkflowOptions: opt, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile, GroupSize: in.GroupSize, Parallel: in.Parallel,
+		return analysis.Process(ctx, in.Root, analysis.ProcessOptions{Until: in.Until, NextOnly: in.NextOnly, ReviewSeries: in.ReviewSeries, ExpectedStep: in.ExpectedStep, Providers: in.Providers, WorkflowOptions: opt, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile, GroupSize: in.GroupSize, Parallel: in.Parallel,
 			BatchSections: in.BatchSections, BatchBytes: in.BatchBytes, AdaptiveBatching: in.AdaptiveBatching}, generate)
 	case "schema.show", "schema.export":
 		r, err := analysis.ShowSchema(in.Root)

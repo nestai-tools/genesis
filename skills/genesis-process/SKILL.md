@@ -5,7 +5,11 @@ description: Run or resume the full Genesis workflow, including analysis, automa
 
 Use the process action in genesis.skills.json. Preview with plan or `genesis process --dry-run`. Execution publishes validated results and automatically approves proposals. Use `genesis process --prepare` to obtain one pending task, then `genesis process --submit response.json --ticket HASH` repeatedly until done. Keep workspace and settings fixed. A prepared step can already publish cached or deterministic work. Never start a second provider from the agent.
 
+In provider mode, `process --next` runs one step. If knowledge.review is next, display next_review_count before offering `process --next --review-series` (action inputs next_only and review_series). This auto-approves the displayed proposals in order and refreshes enabled indexes after each approval. Use expected_step from WorkspaceStatus.NextToken() to guard a selection. The series stops before downstream stages. In watch, Enter on Review runs this series.
+
 For structure only, keep `--until structure` (action input `until` set to `structure`) on plan, process and every prepare, submit or resume call. This scope ends after validated structure and its Markdown, before indexing, schema discovery or knowledge extraction. Use ordinary status to see later pending stages.
+
+For knowledge proposals only, use `--until knowledge` on the same calls. This includes prerequisites, then stops before identity review, approval or indexing. Keep Temporal Discovery separate. Run the optional genesis-temporal-discovery skill after Temporal only when requested.
 
 If a workspace profile is active, use genesis-schema for schema.discover, schema.review and schema.enrich. Follow the frozen vocabulary supplied with each task. Report unresolved proposals separately from knowledge review.
 

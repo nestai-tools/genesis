@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
 	"github.com/nestai-tools/genesis/skills"
@@ -18,6 +16,7 @@ import (
 
 // The callback must allow concurrent calls when Workers > 1.
 type WorkflowOptions struct {
+	retryCheck        *timeRetryCheck
 	DiscoveryFallback *StageProvider
 	checkPrior        []Settings
 	Settings
@@ -58,28 +57,39 @@ func (o *WorkflowOptions) defaults(root string, generate Generate) error {
 func workers(ctx context.Context, n, limit int, work func(context.Context, int) error) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	var wg sync.WaitGroup
 	blocked := make([]error, n)
-	// Take the next available index as soon as a worker is free. Results are
-	// still stored by source index, independent of completion order.
-	var next atomic.Int64
-	for range min(n, limit) {
-		wg.Go(func() {
-			for ctx.Err() == nil {
-				i := int(next.Add(1) - 1)
-				if i >= n {
+	done := make(chan struct{})
+	// A larger limit starts queued work immediately. On a reduction, drain
+	// in-flight jobs before assigning more. Keep results in source order.
+	next, active := 0, 0
+	for {
+		capacity, changed := workerCapacity(ctx, limit)
+		for next < n && active < capacity && ctx.Err() == nil {
+			i := next
+			next++
+			active++
+			go func() {
+				defer func() { done <- struct{}{} }()
+				if err := checkpoint(ctx); err != nil {
+					cancel(err)
 					return
 				}
 				if err := work(ctx, i); errors.Is(err, ErrBlocked) {
 					blocked[i] = err
 				} else if err != nil {
 					cancel(err)
-					return
 				}
-			}
-		})
+			}()
+		}
+		if active == 0 {
+			break
+		}
+		select {
+		case <-changed:
+		case <-done:
+			active--
+		}
 	}
-	wg.Wait()
 	if err := context.Cause(ctx); err != nil {
 		return err
 	}
@@ -221,6 +231,8 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		name = "genesis-discover"
 	} else if stage == "temporal" || stage == "temporal-review" {
 		name = "genesis-temporal"
+	} else if stage == "temporal-discovery" || stage == "temporal-discovery-review" {
+		name = "genesis-temporal-discovery"
 	} else if stage == "reconcile" {
 		name = "genesis-reconcile"
 	}
@@ -268,12 +280,17 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		if err != nil {
 			return nil, err
 		}
+		if stage == "temporal-discovery-review" {
+			task = guideTimeReview(task, batches[i].input.(timeGroup))
+		}
 		return exchangeBatch(ctx, dir, offset+i+1, o, generate, task, nil, batches[i].apply)
 	}
 	if generate != nil {
 		runner := batchRunner{dir, generate}
-		if err := dir.MkdirAll(".genesis/analysis", 0700); err != nil {
-			return nil, err
+		if opt.retryCheck == nil {
+			if err := dir.MkdirAll(".genesis/analysis", 0700); err != nil {
+				return nil, err
+			}
 		}
 		var runCheck func(context.Context, workflowBatch) (bool, error)
 		runCheck = func(ctx context.Context, b workflowBatch) (bool, error) {
@@ -290,6 +307,9 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			if err != nil {
 				return false, err
 			}
+			if stage == "temporal-discovery-review" {
+				task = guideTimeReview(task, b.input.(timeGroup))
+			}
 			var prior []string
 			if stage == "crosscheck" {
 				for _, settings := range opt.checkPrior {
@@ -303,9 +323,15 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 				}
 			}
 			var recovery *batchRecovery
-			temporal := stage == "temporal" || stage == "temporal-review"
+			temporal := stage == "temporal" || strings.HasPrefix(stage, "temporal-")
 			if temporal || b.onFallback != nil {
 				recovery = &batchRecovery{stage: stage, part: b.partID, model: r.Settings.Model, used: b.onFallback, retryTimeout: temporal}
+				if opt.retryCheck != nil {
+					recovery.inspectMissing = func(ticket string) error {
+						i, _ := ctx.Value(batchKey{}).(int)
+						return opt.retryCheck.missing(dir, ticket, stage, i+1, b)
+					}
+				}
 				if b.onFallback != nil && b.split == nil && opt.DiscoveryFallback != nil {
 					recovery.fallback = opt.DiscoveryFallback
 					alt := r
@@ -316,7 +342,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 					}
 				}
 			}
-			cached, err := runner.runRecoverable(ctx, task, prior, b.split != nil, func(raw []byte) error {
+			cached, err := runner.runRecoverable(ctx, task, prior, b.split != nil, func(_ string, raw []byte) error {
 				if err := schemas.Validate(stage+".response", raw); err != nil {
 					if recovery != nil && !json.Valid(raw) {
 						return validationIssue("invalid JSON")
@@ -396,7 +422,10 @@ func AutoCrosscheck(ctx context.Context, root string, opt CheckOptions, settings
 			}
 		}
 	}
-	tracker := startProgress(ctx, root, true)
+	tracker, err := beginProgress(ctx, root, "step")
+	if err != nil {
+		return CheckResult{}, err
+	}
 	tracker.snapshot.Workers = flow.Workers
 	tracker.model(flow.Settings)
 	tracker.stage([]Step{{Action: "knowledge.crosscheck"}})

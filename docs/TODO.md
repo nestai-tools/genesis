@@ -8,7 +8,9 @@ Proponowana kolejność na podstawie [planu etapu 1](roadmap.md#odbiór-etapu-1)
 
 - [ ] **Etap 1, pkt 2** — dodać dwa rzeczywiście różne wydania dużej instrukcji. Sprawdzić oryginały, idempotencję i historyczny cytat prowadzący do strony pierwszego wydania.
 - [ ] **Etap 1, pkt 3 i 6** — porównać analizę identycznego PDF-u przez Codex CLI i Claude Code w osobnych projektach. Powtórzyć na PDF-ie z drugiej domeny i zweryfikować drogę od indeksu do cytatu. Porównywać pokrycie i poprawność adresów, dopuszczając różne opisy.
-- [ ] **MVP-10** — wykonać [próbę przyrostową](roadmap.md#próba-przyrostowa). Zmierzyć import, aktualizację po drugim dokumencie i pełną odbudowę z Git. Sprawdzić zgodność plików i manifestów.
+- [x] **MVP-10** — [walidacja projekcji](validation.md) z historii Git, porównanie plików, manifestów, indeksów i wyszukiwania na `demo1`.
+- [x] **MVP-10** — [wektory Qwen3 niezależne od partii](validation.md#wynik-po-zmianie-kodera), nowa wersja klucza pamięci i pomiar kosztu. Na `demo1` potwierdzono zgodność 529 par wektorów i 18 wyników wyszukiwania.
+- [ ] **MVP-10** — uzupełnić [próbę przyrostową](roadmap.md#próba-przyrostowa) o pomiar od importu przez ekstrakcję i akceptację. Historia Git pozwala już sprawdzić, jak zmieniała się wspólna karta Alicji.
 - [ ] **Profile dziedzinowe** — porównać wyniki [fikcyjnego regulaminu](profiles.md) z większym zbiorem po uzyskaniu zgody na analizę. Sprawdzić wyjątki od reguł, liczbę podobnych definicji, zgodność cytatów i koszt uzupełniania wcześniejszych dokumentów.
 - [ ] **Temporal** — rozszerzyć [próbę na pełnych tomach](demo2-tex.md#pełne-tomy-i-test-odpowiedzi) o przypadki oznaczone jako niejednoznaczne. Sprawdzono adresy cytatów i rozróżnienie roku wydania od oznaczenia dwóch roczników. Pozostaje weryfikacja dat samych badań.
 
@@ -47,7 +49,9 @@ Ekstrakcja → uzgodnienie tożsamości → **Relation Discovery** → Auto Revi
 
 [Raport z prób na dwóch tomach](demo2-tex.md) i [pomiary indeksów](indexes.md) opisują konkretne przebiegi. Aktualny etap można sprawdzić przez `genesis status --workspace demo2 --watch`, a pozostałe kroki przez `genesis plan --workspace demo2`.
 
-## Temporal i Reconcile · 16 grudnia 2026 r.
+## Temporal i Reconcile · 17 grudnia 2026 r.
+
+- [x] [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) działa jako osobny skill z planem lokalnym, recenzją AI, kontrolą spójności i korektami. Wiąże wątki ze zdarzeniami i artefaktami.
 
 - [x] [Temporal](GenesisSchemas/temporal/README.md) rozdziela osie czasu, zachowuje niepełne daty, publikuje chronologię i weryfikuje powiązania w osobnym przebiegu.
 - [x] [Reconcile](GenesisSchemas/reconcile/README.md) odróżnia konflikty, zmiany w czasie, zgodność i przypadki niejednoznaczne. Zachowuje oba dowody oraz ręczne korekty.

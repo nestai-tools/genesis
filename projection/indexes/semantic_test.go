@@ -3,6 +3,7 @@ package indexes
 import (
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"testing"
 )
@@ -32,6 +33,46 @@ func TestQwenEmbeddingChecks(t *testing.T) {
 	}
 	if _, err := db.search(t.Context(), State{Model: "e5"}, "query", 2, false); err == nil {
 		t.Fatal("cross-model search")
+	}
+}
+
+// Compare the actual service output, before any database cache can mask a
+// dependency on the other texts in the request.
+func TestQwenBatchIndependence(t *testing.T) {
+	if os.Getenv("GENESIS_TEST_INDEXES") != "1" {
+		t.Skip("requires deploy/start.sh")
+	}
+	r, err := Open(t.Context(), "pgvector")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	const a = "Alicja i zegarek"
+	const b = "Książka o barwach i liczbach. Kolorowe obrazy z pracowni."
+	for _, query := range []bool{false, true} {
+		embed := func(texts ...string) []string {
+			t.Helper()
+			v, err := r.vectors.embed(t.Context(), texts, query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return v
+		}
+		left, right := embed(a)[0], embed(b)[0]
+		pair := embed(a, b)
+		reversed := embed(b, a, a)
+		if left == right || pair[0] != left || pair[1] != right || reversed[0] != right || reversed[1] != left || reversed[2] != left {
+			t.Fatalf("embedding changed with request composition, query=%t", query)
+		}
+	}
+	long := strings.Repeat(" Alice", 600)
+	single, err := r.vectors.embed(t.Context(), []string{long}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixed, err := r.vectors.embed(t.Context(), []string{a, long}, false)
+	if err != nil || mixed[1] != single[0] {
+		t.Fatal("multi-chunk embedding changed with request composition", err)
 	}
 }
 

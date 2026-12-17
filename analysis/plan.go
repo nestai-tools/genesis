@@ -43,8 +43,8 @@ type WorkPlan struct {
 
 func Plan(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
 	var p WorkPlan
-	if opt.Until != "" && opt.Until != "structure" {
-		return p, fmt.Errorf("unknown process boundary %q, expected structure", opt.Until)
+	if opt.Until != "" && opt.Until != "structure" && opt.Until != "knowledge" {
+		return p, fmt.Errorf("unknown process boundary %q, expected structure or knowledge", opt.Until)
 	}
 	switch opt.Crosscheck {
 	case "":
@@ -129,7 +129,6 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory) erro
 		if inv.Until == "structure" {
 			continue
 		}
-		from := inv.previous(d.ID, d.Revision)
 		fresh := d.Revision != d.KnowledgeRevision && len(d.Changes) == 0
 		if fresh {
 			knowledge = append(knowledge, Step{Action: "analyze.knowledge", ID: d.ID, Tokens: tokens})
@@ -138,6 +137,10 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory) erro
 				d.Status = "needs_knowledge"
 			}
 		}
+		if inv.Until == "knowledge" {
+			continue
+		}
+		from := inv.previous(d.ID, d.Revision)
 		for _, id := range d.Changes {
 			raw, _ := json.Marshal(inv.pending[id])
 			review = append(review, Step{Action: "knowledge.review", ID: d.ID, Change: id, Tokens: projection.Tokens(string(raw))})
@@ -183,12 +186,17 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory) erro
 	}
 	// The requested boundary is inclusive. Finish here on every replan,
 	// before adding AI tasks or prepending an index refresh.
-	if inv.Until == "structure" {
+	if inv.Until == "structure" || (inv.Until == "knowledge" && len(knowledge) == 0) {
 		p.finish(inv)
 		return nil
 	}
 	if schema.Version > 0 {
-		next := schema.next(inv)
+		var next Step
+		if inv.Until == "knowledge" {
+			next = schema.prerequisites(inv)
+		} else {
+			next = schema.next(inv)
+		}
 		if next.Action == "" && len(structure) > 0 {
 			next = Step{Action: "schema.discover", Change: schema.Hash}
 		}
@@ -204,6 +212,10 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory) erro
 		}
 	}
 	p.Steps = append(p.Steps, knowledge...)
+	if inv.Until == "knowledge" {
+		p.finish(inv)
+		return nil
+	}
 	if textDocs > 1 && (len(known) > 0 || len(knowledge) > 0) {
 		if len(knowledge) == 0 {
 			if err := inv.checkCoverage(dir, known, textDocs); err != nil {
@@ -266,8 +278,17 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory) erro
 }
 
 func (p *WorkPlan) finish(inv *inventory) {
+	for _, step := range p.Steps {
+		if step.Action != "knowledge.review" || step.Change == "" {
+			break
+		}
+		inv.ReviewCount++
+	}
 	for _, s := range p.Steps {
 		p.Tokens += s.Tokens
+		if n := len(inv.Queue); n == 0 || inv.Queue[n-1] != s.Action {
+			inv.Queue = append(inv.Queue, s.Action)
+		}
 	}
 	inv.Status = "ready"
 	inv.Pending = len(p.Steps)

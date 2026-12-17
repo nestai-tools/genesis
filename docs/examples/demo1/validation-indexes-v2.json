@@ -1,0 +1,433 @@
+{
+  "status": "passed",
+  "incremental": [
+    {
+      "commit": "1d2c3fce6af62042566bb3b1088db75ef70a1bfa",
+      "snapshot_sha256": "976dd5c35eab53c15550d589c3f2697d962877ea78d202091df7fee4af415a28",
+      "counts": {
+        "artifacts": 159,
+        "mentions": 486,
+        "assertions": 353,
+        "relations": 420,
+        "evidence": 603
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 603,
+      "pages": 494,
+      "built": 494,
+      "reused": 0,
+      "changed": 494,
+      "removed": 0,
+      "restore_ms": 305,
+      "document_build_ms": 0,
+      "projection_ms": 624,
+      "index_ms": 92426,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-single-v2",
+        "nodes": 2920,
+        "edges": 7387,
+        "search_entries": 221,
+        "embedded": 221,
+        "reused": 0
+      }
+    },
+    {
+      "commit": "bc7eb219ff62e2419674bb28638cee26081bea8e",
+      "snapshot_sha256": "f853aa4ded4f007d024b25c734674d54cf977610fe4f6cd1884a9035b7e268dd",
+      "counts": {
+        "artifacts": 337,
+        "mentions": 1001,
+        "assertions": 735,
+        "relations": 805,
+        "evidence": 1219
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1219,
+      "pages": 1029,
+      "built": 581,
+      "reused": 448,
+      "changed": 578,
+      "removed": 0,
+      "restore_ms": 779,
+      "document_build_ms": 0,
+      "projection_ms": 816,
+      "index_ms": 135172,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-single-v2",
+        "nodes": 6745,
+        "edges": 16608,
+        "search_entries": 551,
+        "embedded": 324,
+        "reused": 227
+      }
+    },
+    {
+      "commit": "8a487e3638bebc76eae3b331642e8d1404c46c85",
+      "snapshot_sha256": "dec59a297917daadb9ff0ea668ecf1a469fd4230b24d8b31f1d3d618ea81a1e2",
+      "counts": {
+        "artifacts": 365,
+        "mentions": 1134,
+        "assertions": 817,
+        "relations": 908,
+        "evidence": 1345
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1345,
+      "pages": 1115,
+      "built": 286,
+      "reused": 829,
+      "changed": 280,
+      "removed": 0,
+      "restore_ms": 1168,
+      "document_build_ms": 0,
+      "projection_ms": 871,
+      "index_ms": 9261,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-single-v2",
+        "nodes": 6731,
+        "edges": 16771,
+        "search_entries": 529,
+        "embedded": 13,
+        "reused": 516
+      }
+    },
+    {
+      "commit": "490c9349622c27f890729fbb95c04fe3c2a54c41",
+      "snapshot_sha256": "fef52ebd1990c72af528f10498c12baf7a8b295f8f60ebc776346c8ebcf7a004",
+      "counts": {
+        "artifacts": 365,
+        "mentions": 1134,
+        "assertions": 817,
+        "relations": 908,
+        "evidence": 1345
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1345,
+      "pages": 1115,
+      "built": 158,
+      "reused": 957,
+      "changed": 111,
+      "removed": 0,
+      "restore_ms": 1162,
+      "document_build_ms": 0,
+      "projection_ms": 764,
+      "index_ms": 2918,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-single-v2",
+        "nodes": 6786,
+        "edges": 17050,
+        "search_entries": 529,
+        "embedded": 0,
+        "reused": 529
+      }
+    },
+    {
+      "commit": "8dc97fb03d267ab1f1ad65b26c258a1f663ed81f",
+      "snapshot_sha256": "6f593ea00a7333f7c3bd4e617de5261129c2c423477e6c2f7fd426fa48b6d525",
+      "counts": {
+        "artifacts": 365,
+        "mentions": 1134,
+        "assertions": 817,
+        "relations": 908,
+        "evidence": 1345
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1345,
+      "pages": 1431,
+      "built": 633,
+      "reused": 798,
+      "changed": 633,
+      "removed": 0,
+      "restore_ms": 1229,
+      "document_build_ms": 0,
+      "projection_ms": 1424,
+      "index_ms": 3709,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-single-v2",
+        "nodes": 12108,
+        "edges": 25904,
+        "search_entries": 529,
+        "embedded": 0,
+        "reused": 529
+      }
+    },
+    {
+      "commit": "2079b91357c7233f119bb96080277ebfcbf28341",
+      "snapshot_sha256": "35f4fcde99463aab79ed47075a65a2baedb9ed968f39084fa799533c12697c89",
+      "counts": {
+        "artifacts": 365,
+        "mentions": 1134,
+        "assertions": 817,
+        "relations": 908,
+        "evidence": 1345
+      },
+      "removed_ids": {
+        "artifacts": 0,
+        "mentions": 0,
+        "assertions": 0,
+        "relations": 0,
+        "evidence": 0
+      },
+      "active_evidence": 1345,
+      "pages": 1432,
+      "built": 620,
+      "reused": 812,
+      "changed": 620,
+      "removed": 0,
+      "restore_ms": 998,
+      "document_build_ms": 0,
+      "projection_ms": 1915,
+      "index_ms": 4813,
+      "index": {
+        "model": "qwen3-embedding-0.6b-c25a394-u8-single-v2",
+        "nodes": 13697,
+        "edges": 34715,
+        "search_entries": 529,
+        "embedded": 0,
+        "reused": 529
+      }
+    }
+  ],
+  "full": {
+    "commit": "2079b91357c7233f119bb96080277ebfcbf28341",
+    "snapshot_sha256": "35f4fcde99463aab79ed47075a65a2baedb9ed968f39084fa799533c12697c89",
+    "counts": {
+      "artifacts": 365,
+      "mentions": 1134,
+      "assertions": 817,
+      "relations": 908,
+      "evidence": 1345
+    },
+    "removed_ids": {
+      "artifacts": 0,
+      "mentions": 0,
+      "assertions": 0,
+      "relations": 0,
+      "evidence": 0
+    },
+    "active_evidence": 1345,
+    "pages": 1432,
+    "built": 1432,
+    "reused": 0,
+    "changed": 1432,
+    "removed": 0,
+    "restore_ms": 1395,
+    "document_build_ms": 695,
+    "projection_ms": 2422,
+    "index_ms": 208069,
+    "index": {
+      "model": "qwen3-embedding-0.6b-c25a394-u8-single-v2",
+      "nodes": 13697,
+      "edges": 34715,
+      "search_entries": 529,
+      "embedded": 523,
+      "reused": 6
+    }
+  },
+  "repeat": {
+    "commit": "2079b91357c7233f119bb96080277ebfcbf28341",
+    "snapshot_sha256": "35f4fcde99463aab79ed47075a65a2baedb9ed968f39084fa799533c12697c89",
+    "counts": {
+      "artifacts": 365,
+      "mentions": 1134,
+      "assertions": 817,
+      "relations": 908,
+      "evidence": 1345
+    },
+    "removed_ids": {
+      "artifacts": 0,
+      "mentions": 0,
+      "assertions": 0,
+      "relations": 0,
+      "evidence": 0
+    },
+    "active_evidence": 1345,
+    "pages": 1432,
+    "built": 0,
+    "reused": 1432,
+    "changed": 0,
+    "removed": 0,
+    "restore_ms": 0,
+    "document_build_ms": 0,
+    "projection_ms": 1249
+  },
+  "unchanged_head": true,
+  "published_views": "current",
+  "files": 1609,
+  "document_files": 176,
+  "files_sha256": "700c82d0a0e1469871363971e8f499e326c0c6832453baea939d760464fc26f1",
+  "full_files_sha256": "700c82d0a0e1469871363971e8f499e326c0c6832453baea939d760464fc26f1",
+  "indexes": {
+    "nodes_sha256": "f8294e08a6d6fd1efee43ac30945be9b6dabfddcf76737fe758e63371764e1d1",
+    "edges_sha256": "d153a666e4567a31889699b72c75c8d329c36e59416104900c2ccdeb0dde1b41",
+    "entries_sha256": "a175b3607f4929c34a1bf0aef6fcf0710347786c3cd7e2e106f91fa1e3b5fa41"
+  },
+  "full_indexes": {
+    "nodes_sha256": "f8294e08a6d6fd1efee43ac30945be9b6dabfddcf76737fe758e63371764e1d1",
+    "edges_sha256": "d153a666e4567a31889699b72c75c8d329c36e59416104900c2ccdeb0dde1b41",
+    "entries_sha256": "a175b3607f4929c34a1bf0aef6fcf0710347786c3cd7e2e106f91fa1e3b5fa41"
+  },
+  "matched_vectors": 529,
+  "vectors_outside_tolerance": 0,
+  "cosine_tolerance": 0.0001,
+  "max_cosine_distance": 0,
+  "query_limit": 12,
+  "queries": [
+    {
+      "query": "Alicja",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "dd635f47-e6d3-59de-875d-dd18a9a9de58",
+      "results_sha256": "e99e0c8c25f74b5c95d63249f07921816276ae45f9f93cffb650c4c080998945"
+    },
+    {
+      "query": "Alicja",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "dd635f47-e6d3-59de-875d-dd18a9a9de58",
+      "results_sha256": "ec558ec790f34fe84f5616aebac42abe3886012c61ed5172bf47738fa11fb8a2"
+    },
+    {
+      "query": "Alicja",
+      "via": "both",
+      "hits": 12,
+      "first_id": "dd635f47-e6d3-59de-875d-dd18a9a9de58",
+      "results_sha256": "d2ca8d4f4a8e59843b65bad545494a56f63d567611f8bdce54c7dc41360d0afb"
+    },
+    {
+      "query": "zegarek",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "results_sha256": "c16795b7f2d44a8f3d52350c6b5d95d094729b608d7ce9e250a5a07a6f7fcb24"
+    },
+    {
+      "query": "zegarek",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "78bcf3dd-7f73-5756-ab6f-bc5a848b9ae0",
+      "results_sha256": "6e7e5e6a1ace49e81df30cab80f0a16a3e25502182dd24648e126b2b58a38925"
+    },
+    {
+      "query": "zegarek",
+      "via": "both",
+      "hits": 7,
+      "first_id": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "results_sha256": "071c36dabd488317b5d0c51ba8bee328f9488ec839dd3dd23f7d48745ec1356d"
+    },
+    {
+      "query": "o bieganiu",
+      "via": "markdown",
+      "hits": 0,
+      "results_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "query": "o bieganiu",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "0e6cfdca-c905-50a5-9420-6527c8533c91",
+      "results_sha256": "c1a92e964b93a75e4ece1ab1f2d02bb542024145e274cde73b0680d256a4e05a"
+    },
+    {
+      "query": "o bieganiu",
+      "via": "both",
+      "hits": 12,
+      "first_id": "0e6cfdca-c905-50a5-9420-6527c8533c91",
+      "results_sha256": "d766b634c615e3d9d899b8b1e6323b3dc33303c65db8e6864135d9097348c543"
+    },
+    {
+      "query": "zajączek",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "947f652f-8114-53e1-bf0e-853a87bebf27",
+      "results_sha256": "462d577436c4b3dbec5312637f22d85e93dcd08710dc4ec3a0c1696039eb2170"
+    },
+    {
+      "query": "zajączek",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "a7b57ab3-74ed-505c-8b69-76b1fd61e365",
+      "results_sha256": "78ab8d004354e7f4a459304f2140cd37dd81a5faf6c710aedbedab9c368897b5"
+    },
+    {
+      "query": "zajączek",
+      "via": "both",
+      "hits": 12,
+      "first_id": "947f652f-8114-53e1-bf0e-853a87bebf27",
+      "results_sha256": "1ac31fc360d94d7121df6a172db932e2db77e6bea83b3f87688e8cb97acb91f5"
+    },
+    {
+      "query": "kto zanurzył zegarek w herbacie",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "results_sha256": "c16795b7f2d44a8f3d52350c6b5d95d094729b608d7ce9e250a5a07a6f7fcb24"
+    },
+    {
+      "query": "kto zanurzył zegarek w herbacie",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "c7bc5a0a-d39a-5d10-bae5-8fbfe85dcb76",
+      "results_sha256": "7de009a8ddb1591a2b15549a2410afab9652d35d9b2e87ca2bae7ec507e0bc20"
+    },
+    {
+      "query": "kto zanurzył zegarek w herbacie",
+      "via": "both",
+      "hits": 12,
+      "first_id": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "results_sha256": "1e9550f8d52b98af67f28c5a4e1b6c39c2d5d901c8c610ae1006082ac3bb2bd4"
+    },
+    {
+      "query": "śpiewnik",
+      "via": "markdown",
+      "hits": 12,
+      "first_id": "506397a3-a6bf-5c8c-ac00-f33579043788",
+      "results_sha256": "83f6e329eca130722aaafaf44e8a4bd8532006a8843beb83607f6f442aeca435"
+    },
+    {
+      "query": "śpiewnik",
+      "via": "pgvector",
+      "hits": 12,
+      "first_id": "83fff318-7056-5962-9c17-3d7bb3a66963",
+      "results_sha256": "001d84bdaf0efe2191c07086f7da23f82bcd68a23e0075eaf2eda7dc0f771cdf"
+    },
+    {
+      "query": "śpiewnik",
+      "via": "both",
+      "hits": 12,
+      "first_id": "506397a3-a6bf-5c8c-ac00-f33579043788",
+      "results_sha256": "47e8aea400c5a37b794ddf7fd5ace73a10b04b397633dd1552aaf4939bb571c3"
+    }
+  ],
+  "differences": []
+}

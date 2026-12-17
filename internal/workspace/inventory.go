@@ -49,7 +49,18 @@ func processing(root string, now time.Time) bool {
 		Phase   string
 		Updated time.Time `json:"updated_at"`
 	}
-	return err == nil && json.Unmarshal(data, &p) == nil && (p.Phase == "running" || p.Phase == "checking") && now.Sub(p.Updated) < 12*time.Minute
+	if err != nil || json.Unmarshal(data, &p) != nil {
+		return false
+	}
+	if p.Phase == "paused" || p.Phase == "running" {
+		if f, err := d.Open(".genesis/run.lock"); err == nil {
+			defer f.Close()
+			if syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) == syscall.EWOULDBLOCK {
+				return true
+			}
+		}
+	}
+	return (p.Phase == "running" || p.Phase == "checking") && now.Sub(p.Updated) < 12*time.Minute
 }
 
 func (e *registryEntry) observe(now time.Time, checkHead bool) {

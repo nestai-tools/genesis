@@ -341,11 +341,11 @@ func (b SchemaBundle) validateFacts(d *delta, known []artifact) error {
 		for typ := types[a.Subject]; typ != ""; typ = b.Types[typ].Extends {
 			spec := b.Types[typ]
 			if slices.Contains(spec.Relations, a.Predicate) {
-				return fmt.Errorf("%s must be a relation", a.Predicate)
+				return knowledgeIssue("assertions", i, "profile requires a relation for this predicate")
 			}
 			for _, f := range spec.Fields {
 				if f.Name == a.Predicate && !f.valid(a.Value) {
-					return fmt.Errorf("expected %s value for %s.%s", f.Kind, typ, f.Name)
+					return knowledgeIssue("assertions", i, "profile requires %s", fieldFormat(f.Kind))
 				}
 			}
 		}
@@ -356,7 +356,7 @@ func (b SchemaBundle) validateFacts(d *delta, known []artifact) error {
 		for typ := types[r.Subject]; typ != ""; typ = b.Types[typ].Extends {
 			for _, f := range b.Types[typ].Fields {
 				if f.Name == r.Predicate {
-					return fmt.Errorf("%s must be an assertion", r.Predicate)
+					return knowledgeIssue("relations", i, "profile requires an assertion for this predicate")
 				}
 			}
 		}

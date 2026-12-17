@@ -13,6 +13,7 @@ genesis search "watch" --type Object --workspace demo1 --json
 id=74660a6d-3490-5610-a3ce-603044fd72df
 genesis artifact "$id" --workspace demo1
 genesis relations "$id" --depth 2 --limit 10 --workspace demo1
+genesis graph "Czerwona Królowa" --relation tempo --quotes --workspace demo1
 genesis timeline "$id" --workspace demo1 --json
 ```
 
@@ -28,7 +29,11 @@ genesis timeline "$id" --workspace demo1 --json
 
 Pierwsze cztery komendy przyjmują `--limit` (domyślnie 20) i `--offset` (od 0). Przy `more=true` zwiększ offset o limit. W trybie `--json` kontroluj `snapshot_sha256`. Po zmianie skrótu ponów odczyt stron. `total` oznacza liczbę wyników przed zastosowaniem limitu. Dla `artifact` liczy twierdzenia. Przy `archived=true` zweryfikuj cytat przez `genesis show <document_id> --revision <revision> --sha256 <source_sha256> --part extraction`, używając numeru fragmentu i zakresu bajtów.
 
+Przy aktualnym Neo4j [`genesis graph`](graph.md) pozwala od razu przejść od nazwy do drzewa. Opcje `--kind`, `--direction`, `--relation` i `--document` filtrują każdy poziom, a `--quotes` pokazuje cytaty. Do pełnego, stronicowanego przeglądu użyj `relations`.
+
 ## Chronologia
+
+Po opcjonalnym [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) pole `temporal_findings` zawiera przyjęte wnioski powiązane z widocznymi zdarzeniami. Mogą one wskazywać też inne zdarzenia poza stroną. Zawężenia okresów pozostają opisane osobno. Filtry zakresu lat korzystają z dat pierwotnych.
 
 Po [analizie Temporal](GenesisSchemas/temporal/README.md) można odczytać zaakceptowane zdarzenia w całym workspace albo dla jednego artefaktu.
 
@@ -67,7 +72,7 @@ Nową książkę dodaj pod **osobnym ID**. Przeprowadź analizę struktury, anal
 
 ## Dodawanie projekcji w Go
 
-Aplikacje mogą wywołać `genesis.Invoke` dla `project.knowledge`, `project.indexes`, `retrieve`, `search`, `artifact`, `relations`, `timeline` i `context`. Parametry wskazuje `genesis skills --json`. Własną stronę można skomponować z wbudowanymi definicjami w kodzie hosta, np. policzyć osoby w katalogu. Poniższy fragment zwraca generację w pamięci.
+Aplikacje mogą wywołać `genesis.Invoke` dla `project.knowledge`, `project.indexes`, `retrieve`, `graph`, `search`, `artifact`, `relations`, `timeline` i `context`. Parametry wskazuje `genesis skills --json`. Własną stronę można skomponować z wbudowanymi definicjami w kodzie hosta, np. policzyć osoby w katalogu. Poniższy fragment zwraca generację w pamięci.
 
 ```go
 func buildDirectory(ctx context.Context, root string) (projection.Generation, error) {

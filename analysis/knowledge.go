@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -95,62 +94,79 @@ func (d *delta) extend(s *source, batch []block, known []artifact, ticket string
 		ids[a.ID] = a.ID
 	}
 	for i, a := range p.Artifacts {
-		if blank(a.Key, a.Type, a.Label, a.Description) || blank(a.Aliases...) || ids[a.Key] != "" || uuid.Validate(a.Key) == nil {
-			return fmt.Errorf("invalid or duplicate local artifact key %q or empty metadata", a.Key)
+		if blank(a.Key) || ids[a.Key] != "" || uuid.Validate(a.Key) == nil {
+			return knowledgeIssue("artifacts", i, "expected a unique, non-UUID local key")
+		}
+		if blank(a.Type, a.Label, a.Description) || blank(a.Aliases...) {
+			return knowledgeIssue("artifacts", i, "empty type, label, description or alias")
 		}
 		id := newID("artifact", i)
 		ids[a.Key] = id
 		missing[a.Key] = true
 		d.Artifacts = append(d.Artifacts, artifact{"genesis.artifact/v1", id, a.Type, a.Label, a.Aliases, a.Description})
 	}
-	cite := func(c citation) (string, error) {
+	cite := func(kind string, i int, c citation) (string, error) {
 		if c.Block < batch[0].ID || c.Block > batch[len(batch)-1].ID || blank(c.Quote) {
-			return "", errors.New("expected a quotation from the current batch")
+			return "", knowledgeIssue(kind, i, "expected a nonempty quotation from a block in this batch")
 		}
 		b := s.blocks[c.Block-1]
 		text := s.text(b)
 		offset := strings.Index(text, c.Quote)
-		if offset < 0 || strings.LastIndex(text, c.Quote) != offset {
-			return "", fmt.Errorf("expected a unique verbatim quote in block %d", c.Block)
+		if offset < 0 {
+			return "", knowledgeIssue(kind, i, "expected a unique verbatim quote in block %d, text not found", c.Block)
+		}
+		if strings.LastIndex(text, c.Quote) != offset {
+			return "", knowledgeIssue(kind, i, "expected a unique verbatim quote in block %d, multiple matches", c.Block)
 		}
 		start := b.Start + offset
 		owned := batch[c.Block-batch[0].ID]
 		if start < owned.Start || start+len(c.Quote) > owned.End {
-			return "", fmt.Errorf("quote outside assigned rows in block %d", c.Block)
+			return "", knowledgeIssue(kind, i, "quote outside assigned rows in block %d", c.Block)
 		}
 		id := newID("evidence", len(d.Evidence))
 		d.Evidence = append(d.Evidence, evidence{"genesis.evidence/v1", id, s.id, s.rev.Number, s.rev.SHA256, b.Fragment, start, start + len(c.Quote), c.Quote})
 		return id, nil
 	}
 	for i, m := range p.Mentions {
-		if ids[m.Artifact] == "" || blank(m.Name) || !strings.Contains(m.Quote, m.Name) {
-			return fmt.Errorf("invalid mention for %q", m.Artifact)
+		if ids[m.Artifact] == "" {
+			return knowledgeIssue("mentions", i, "unknown artifact reference")
 		}
-		e, err := cite(m.citation)
+		if blank(m.Name) || !strings.Contains(m.Quote, m.Name) {
+			return knowledgeIssue("mentions", i, "name must be a nonempty literal substring of the cited quote")
+		}
+		e, err := cite("mentions", i, m.citation)
 		if err != nil {
 			return err
 		}
 		delete(missing, m.Artifact)
 		d.Mentions = append(d.Mentions, mention{"genesis.mention/v1", newID("mention", i), ids[m.Artifact], m.Name, e})
 	}
-	if len(missing) > 0 {
-		return errors.New("each new artifact needs a mention")
+	for i, a := range p.Artifacts {
+		if missing[a.Key] {
+			return knowledgeIssue("artifacts", i, "each new artifact needs a mention")
+		}
 	}
 	for i, a := range p.Assertions {
-		if ids[a.Subject] == "" || blank(a.Predicate, a.Value) {
-			return fmt.Errorf("invalid assertion about %q", a.Subject)
+		if ids[a.Subject] == "" {
+			return knowledgeIssue("assertions", i, "unknown subject reference")
 		}
-		e, err := cite(a.citation)
+		if blank(a.Predicate, a.Value) {
+			return knowledgeIssue("assertions", i, "empty predicate or value")
+		}
+		e, err := cite("assertions", i, a.citation)
 		if err != nil {
 			return err
 		}
 		d.Assertions = append(d.Assertions, assertion{"genesis.assertion/v1", newID("assertion", i), ids[a.Subject], a.Predicate, a.Value, e})
 	}
 	for i, r := range p.Relations {
-		if ids[r.Subject] == "" || ids[r.Target] == "" || blank(r.Predicate) {
-			return fmt.Errorf("invalid relation from %q to %q", r.Subject, r.Target)
+		if ids[r.Subject] == "" || ids[r.Target] == "" {
+			return knowledgeIssue("relations", i, "unknown subject or target reference")
 		}
-		e, err := cite(r.citation)
+		if blank(r.Predicate) {
+			return knowledgeIssue("relations", i, "empty predicate")
+		}
+		e, err := cite("relations", i, r.citation)
 		if err != nil {
 			return err
 		}

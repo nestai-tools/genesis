@@ -21,16 +21,25 @@ import (
 // Progress describes one stage of one process invocation. It contains no
 // source text, model output, prompts or tickets. A batch counts after validation.
 type Progress struct {
-	Model        *Settings      `json:"model,omitempty"`
-	RunID        string         `json:"run_id"`
-	Phase        string         `json:"phase"`
-	Stage        string         `json:"stage"`
-	Started      time.Time      `json:"started_at,omitzero"`
-	StageStarted time.Time      `json:"stage_started_at,omitzero"`
-	LastBatchAt  time.Time      `json:"last_batch_at,omitzero"`
-	Updated      time.Time      `json:"updated_at"`
-	Tasks        []TaskProgress `json:"tasks"`
-	Workers      int            `json:"workers,omitempty"`
+	ReviewNumber     int            `json:"review_number,omitempty"`
+	ReviewTotal      int            `json:"review_total,omitempty"`
+	RateBaseline     int            `json:"rate_baseline,omitempty"`
+	RateElapsed      time.Duration  `json:"rate_elapsed_ns,omitempty"`
+	WorkerControl    bool           `json:"worker_control,omitempty"`
+	Mode             string         `json:"mode,omitempty"`
+	PausedAt         time.Time      `json:"paused_at,omitzero"`
+	PausedFor        time.Duration  `json:"stage_paused_ns,omitempty"`
+	PausedSinceBatch time.Duration  `json:"paused_since_batch_ns,omitempty"`
+	Model            *Settings      `json:"model,omitempty"`
+	RunID            string         `json:"run_id"`
+	Phase            string         `json:"phase"`
+	Stage            string         `json:"stage"`
+	Started          time.Time      `json:"started_at,omitzero"`
+	StageStarted     time.Time      `json:"stage_started_at,omitzero"`
+	LastBatchAt      time.Time      `json:"last_batch_at,omitzero"`
+	Updated          time.Time      `json:"updated_at"`
+	Tasks            []TaskProgress `json:"tasks"`
+	Workers          int            `json:"workers,omitempty"`
 }
 
 type WorkerProgress struct {
@@ -43,26 +52,59 @@ type WorkerProgress struct {
 	TotalRows int       `json:"total_rows,omitempty"`
 }
 
+// StageElapsed excludes pauses, even when a control update refreshes Updated
+// while the run is paused.
+func (p *Progress) StageElapsed(at time.Time) time.Duration {
+	if !p.PausedAt.IsZero() {
+		at = p.PausedAt
+	}
+	return max(0, at.Sub(p.StageStarted)-p.PausedFor)
+}
+
 type TaskProgress struct {
-	GlobalTypes  int               `json:"global_schema_types,omitempty"`
-	Revision     int               `json:"revision,omitempty"`
-	StructureSHA string            `json:"structure_sha256,omitempty"`
-	Extracted    Counts            `json:"extracted,omitzero"`
-	Check        CheckProgress     `json:"crosscheck,omitzero"`
-	Synthesis    SynthesisProgress `json:"synthesis,omitzero"`
-	Discovery    DiscoveryProgress `json:"discovery,omitzero"`
-	Review       ReviewProgress    `json:"review,omitzero"`
-	ID           string            `json:"document_id,omitempty"`
-	Total        int               `json:"total_batches"`
-	Done         int               `json:"validated_batches"`
-	Reused       int               `json:"reused_batches"`
-	Sections     int               `json:"draft_sections,omitempty"`
-	Finished     bool              `json:"finished"`
-	Cells        string            `json:"batches,omitempty"`
-	Active       []WorkerProgress  `json:"active,omitempty"`
-	Retries      int               `json:"retries,omitempty"`
-	Splits       int               `json:"splits,omitempty"`
-	Blocked      []BlockedBatch    `json:"blocked,omitempty"`
+	GlobalTypes  int                `json:"global_schema_types,omitempty"`
+	Revision     int                `json:"revision,omitempty"`
+	StructureSHA string             `json:"structure_sha256,omitempty"`
+	Extracted    Counts             `json:"extracted,omitzero"`
+	Check        CheckProgress      `json:"crosscheck,omitzero"`
+	Synthesis    SynthesisProgress  `json:"synthesis,omitzero"`
+	Discovery    DiscoveryProgress  `json:"discovery,omitzero"`
+	Extraction   ExtractionProgress `json:"extraction,omitzero"`
+	Indexing     IndexProgress      `json:"indexing,omitzero"`
+	Review       ReviewProgress     `json:"review,omitzero"`
+	ID           string             `json:"document_id,omitempty"`
+	Total        int                `json:"total_batches"`
+	Done         int                `json:"validated_batches"`
+	Reused       int                `json:"reused_batches"`
+	Sections     int                `json:"draft_sections,omitempty"`
+	Finished     bool               `json:"finished"`
+	Cells        string             `json:"batches,omitempty"`
+	Active       []WorkerProgress   `json:"active,omitempty"`
+	Retries      int                `json:"retries,omitempty"`
+	Splits       int                `json:"splits,omitempty"`
+	Blocked      []BlockedBatch     `json:"blocked,omitempty"`
+}
+
+type ExtractionProgress struct {
+	FallbackModel     string `json:"fallback_model,omitempty"`
+	FallbackCalls     int    `json:"fallback_calls,omitempty"`
+	FallbackValidated int    `json:"fallback_validated,omitempty"`
+	FallbackReused    int    `json:"fallback_reused,omitempty"`
+}
+
+// ExtractionTotals combines fallback calls for all documents in this stage.
+func (p *Progress) ExtractionTotals() ExtractionProgress {
+	var total ExtractionProgress
+	for _, task := range p.Tasks {
+		e := task.Extraction
+		if e.FallbackModel != "" {
+			total.FallbackModel = e.FallbackModel
+		}
+		total.FallbackCalls += e.FallbackCalls
+		total.FallbackValidated += e.FallbackValidated
+		total.FallbackReused += e.FallbackReused
+	}
+	return total
 }
 
 // MergeReview returns the dependent checks of identity review. Its eventual
@@ -120,10 +162,14 @@ func WithProgress(ctx context.Context, observe func(Progress)) context.Context {
 }
 
 type progressTracker struct {
-	mu       sync.Mutex
-	snapshot Progress
-	observe  func(Progress)
-	dir      *os.Root
+	live      *liveWorkers
+	nextModel *Settings
+	lock      *os.File
+	ctx       context.Context
+	mu        sync.Mutex
+	snapshot  Progress
+	observe   func(Progress)
+	dir       *os.Root
 }
 type taskReporter struct {
 	tracker *progressTracker
@@ -149,7 +195,7 @@ func (s WorkspaceStatus) LiveProgress(root string) (*Progress, error) {
 	raw, err := dir.ReadFile(progressPath)
 	var p Progress
 	if errors.Is(err, fs.ErrNotExist) {
-		p = s.supervisedProgress(dir)
+		p = s.supervisedProgress(dir, time.Time{})
 		if p.Updated.IsZero() {
 			return nil, nil
 		}
@@ -159,7 +205,17 @@ func (s WorkspaceStatus) LiveProgress(root string) (*Progress, error) {
 		return nil, err
 	}
 	p.readLegacyReview()
-	if p.Phase == "running" && time.Since(p.Updated) > 12*time.Minute {
+	if err := controlStatus(dir, &p); err != nil {
+		return nil, err
+	}
+	// Older supervisors may publish the next stage after a standalone command.
+	// Their timestamps have second precision. Never mask a live controlled run.
+	if p.Mode == "step" && !p.Active() {
+		if newer := s.supervisedProgress(dir, p.Updated.Truncate(time.Second)); !newer.Updated.IsZero() {
+			p = newer
+		}
+	}
+	if p.Mode == "" && p.Phase == "running" && time.Since(p.Updated) > 12*time.Minute {
 		p.Phase = "stale"
 	}
 	return &p, nil
@@ -178,13 +234,13 @@ type supervisedRecord struct {
 // Older, externally supervised processes only report aggregate counters.
 // Prefer the latest run. Its cache spans stages, so only use the sections
 // counter against the structure total and never infer per-document progress.
-func (s WorkspaceStatus) supervisedProgress(dir *os.Root) Progress {
+func (s WorkspaceStatus) supervisedProgress(dir *os.Root, since time.Time) Progress {
 	var latest Progress
 	files, _ := fs.Glob(dir.FS(), ".genesis/runs/*/progress.json")
 	for _, name := range files {
 		var run supervisedRecord
 		raw, err := dir.ReadFile(name)
-		if err != nil || json.Unmarshal(raw, &run) != nil || run.Phase == "" || !run.Updated.After(latest.Updated) || run.Cache == nil {
+		if err != nil || json.Unmarshal(raw, &run) != nil || run.Phase == "" || run.Updated.Before(since) || !run.Updated.After(latest.Updated) || run.Cache == nil {
 			continue
 		}
 		stage := "process"
@@ -263,7 +319,7 @@ func startProgress(ctx context.Context, root string, persist bool) *progressTrac
 		return nil
 	}
 	now := time.Now().UTC()
-	t := &progressTracker{snapshot: Progress{RunID: rand.Text(), Phase: "running", Started: now}, observe: observe}
+	t := &progressTracker{ctx: ctx, snapshot: Progress{RunID: rand.Text(), Phase: "running", Started: now}, observe: observe}
 	if persist {
 		// Reporting must not cause the analysis to fail or lose a valid result.
 		t.dir, _ = os.OpenRoot(root)
@@ -303,7 +359,7 @@ func (p Progress) ModelLabel() string {
 
 func (t *progressTracker) model(settings Settings) {
 	if t != nil {
-		t.snapshot.Model = &settings
+		t.nextModel = &settings
 	}
 }
 
@@ -311,8 +367,19 @@ func (t *progressTracker) stage(steps []Step) {
 	if t == nil {
 		return
 	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.startWorkerControl()
+	t.snapshot.Model = t.nextModel
 	t.snapshot.Stage = steps[0].Action
+	if t.snapshot.ReviewTotal > 0 && t.snapshot.Stage == "knowledge.review" {
+		t.snapshot.ReviewNumber++
+	}
 	t.snapshot.StageStarted = time.Now().UTC()
+	t.snapshot.RateBaseline = 0
+	t.snapshot.RateElapsed = 0
+	t.snapshot.PausedFor = 0
+	t.snapshot.PausedSinceBatch = 0
 	t.snapshot.LastBatchAt = time.Time{}
 	t.snapshot.Tasks = make([]TaskProgress, len(steps))
 	for i, s := range steps {
@@ -332,7 +399,15 @@ func (t *progressTracker) close(phase string) {
 	if t == nil {
 		return
 	}
+	t.stopWorkerControl()
 	if t.snapshot.Stage != "" {
+		if phase == "failed" && t.ctx != nil && t.ctx.Err() != nil {
+			phase = "stopped"
+		}
+		if !t.snapshot.PausedAt.IsZero() {
+			t.snapshot.PausedFor += time.Since(t.snapshot.PausedAt)
+			t.snapshot.PausedAt = time.Time{}
+		}
 		t.snapshot.Phase = phase
 		for i := range t.snapshot.Tasks {
 			p := &t.snapshot.Tasks[i]
@@ -340,6 +415,12 @@ func (t *progressTracker) close(phase string) {
 			p.Cells = strings.NewReplacer("r", "q", "!", "q").Replace(p.Cells)
 		}
 		t.emit()
+	}
+	if t.lock != nil {
+		if pauseRequested(t.dir, t.snapshot.RunID) {
+			_ = t.dir.Remove(pausePath(t.snapshot.RunID))
+		}
+		t.lock.Close()
 	}
 	if t.dir != nil {
 		t.dir.Close()
@@ -359,6 +440,7 @@ func reportTask(ctx context.Context, update func(*TaskProgress)) {
 	update(p)
 	if p.Done > before.Done && p.Reused == before.Reused {
 		t.snapshot.LastBatchAt = time.Now().UTC()
+		t.snapshot.PausedSinceBatch = 0
 	}
 	t.emit()
 }

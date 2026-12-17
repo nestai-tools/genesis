@@ -9,6 +9,21 @@ import (
 func (v *View) eventText(e Event) string {
 	return v.ByID[e.Artifact].Label + " · " + e.String()
 }
+func (f TemporalFinding) String() string {
+	description := f.Label
+	if f.Kind == "narrower" {
+		description = (EventTime{Label: f.Label, Axis: "constraint", Start: f.Start, End: f.End}).String()
+	}
+	return f.Kind + " · " + description
+}
+
+func (v *View) findingDetails(b *strings.Builder, f TemporalFinding, events map[string]Event, prefix string) {
+	fmt.Fprintf(b, "%s · %s\n\n", f.Confidence, plain(f.Reason))
+	for _, id := range f.Events {
+		e := events[id]
+		fmt.Fprintf(b, "- [%s](%sprojections/chronology/%s.md) · %s · `%s`\n\n  > %s\n\n", plain(v.eventText(e)), prefix, e.Artifact, e.Source.address(prefix), id, plain(e.Source.Quote))
+	}
+}
 func (v *View) caseText(c ReconcileCase) string {
 	return v.Compared[c.Left].Statement + " ↔ " + v.Compared[c.Right].Statement + " · " + current(c.History).Reason
 }
@@ -22,7 +37,16 @@ func (v *View) synthesisMarkdown(stage string) string {
 		}
 	}
 	cite := func(c *Citation) { fmt.Fprintf(&b, "\n%s\n\n> %s\n", c.address("../../../"), plain(c.Quote)) }
-	if stage == "temporal" {
+	if stage == "temporal-discovery" {
+		r := v.TemporalDiscovery
+		fmt.Fprintf(&b, "# Temporal Discovery · %d propozycji\n\n[Indeks wiedzy](../../index.md) · [Raport](report.json)\n\nProfile · %s\n", len(r.Findings), plain(strings.Join(r.Profiles, ", ")))
+		events := v.eventMap()
+		for _, f := range r.Findings {
+			fmt.Fprintf(&b, "\n## %s · %s\n\n", current(f.History).Decision, plain(f.String()))
+			v.findingDetails(&b, f, events, "../../../")
+			history(f.ID, f.History)
+		}
+	} else if stage == "temporal" {
 		fmt.Fprintf(&b, "# Temporal · %d zdarzeń · %d powiązań\n\n[Indeks wiedzy](../../index.md) · [Raport](report.json)\n", len(v.Temporal.Events), len(v.Temporal.Links))
 		names := map[string]string{}
 		for _, e := range v.Temporal.Events {
@@ -85,6 +109,23 @@ func (v *View) synthesisPages() []synthesisPage {
 			if a.Artifact != b.Artifact {
 				byArtifact[b.Artifact].WriteString(row)
 			}
+		}
+		if r := v.TemporalDiscovery; r != nil {
+			var b strings.Builder
+			b.WriteString(heading("Temporal Discovery"))
+			fmt.Fprintf(&b, "[Wszystkie decyzje](../../%sindex.md) · [Chronologia](index.md)\n\nPrzyjęte wnioski. Ograniczenia dat dotyczą pierwszego zdarzenia na liście. Wspólny wątek nie ustala kolejności wydarzeń.\n", v.reportPath("temporal-discovery"))
+			index.WriteString("\n[Wnioski i wątki Temporal Discovery](discovery.md)\n")
+			for _, f := range r.Findings {
+				if !accepted(f.History) {
+					continue
+				}
+				fmt.Fprintf(&b, "\n## %s\n\n`%s`\n\n", plain(f.String()), f.ID)
+				v.findingDetails(&b, f, events, "../../")
+				for _, id := range f.Artifacts {
+					fmt.Fprintf(byArtifact[id], "\n- [Temporal Discovery](discovery.md) · %s · `%s`\n", plain(f.String()), f.ID)
+				}
+			}
+			pages = append(pages, synthesisPage{"chronology/discovery.md", "Wnioski i wątki Temporal Discovery", b.String()})
 		}
 		pages = append(pages, synthesisPage{"chronology/index.md", "Chronologia zdarzeń", index.String()})
 		for _, n := range v.Entities {

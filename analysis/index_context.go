@@ -62,7 +62,7 @@ func (v *View) retrievePassages(ctx context.Context, root, question string) (str
 	if err != nil || state.Generation == "" {
 		return "", err
 	}
-	if state.Accepted != v.Snapshot || state.Format != indexes.Format || state.Head != workspace.ProjectionHead(root) {
+	if state.Accepted != v.Snapshot || state.Format != indexes.Format || state.Model != indexes.Model || state.Head != workspace.ProjectionHead(root) {
 		return "stale", nil
 	}
 	hits, err := searchGeneration(ctx, state, question, 24, false)

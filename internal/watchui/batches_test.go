@@ -178,6 +178,28 @@ func TestBlockedTiles(t *testing.T) {
 	}
 }
 
+func TestExtractionFallbackProgress(t *testing.T) {
+	m := &model{height: 28}
+	p := &analysis.Progress{Stage: "analyze.knowledge", Workers: 2, Phase: "running", Tasks: []analysis.TaskProgress{
+		{ID: "one", Total: 2, Cells: "c!", Extraction: analysis.ExtractionProgress{FallbackModel: "backup", FallbackCalls: 1, FallbackReused: 1}},
+		{ID: "two", Total: 1, Cells: "d", Extraction: analysis.ExtractionProgress{FallbackModel: "backup", FallbackCalls: 1, FallbackValidated: 1}},
+	}}
+	for _, w := range []int{32, 96} {
+		rows := m.batchMap(p, w)
+		for _, row := range rows {
+			if ansi.StringWidth(row) > w {
+				t.Errorf("overflow %d %q", w, row)
+			}
+		}
+		got := ansi.Strip(strings.Join(rows, " "))
+		for _, want := range []string{"FALLBACK", "backup", "1/2 validated", "1 reused"} {
+			if !strings.Contains(got, want) {
+				t.Fatal(got)
+			}
+		}
+	}
+}
+
 func TestTableRowProgress(t *testing.T) {
 	m := &model{batchView: true, height: 28, now: time.Unix(2, 0)}
 	p := &analysis.Progress{Workers: 1, Phase: "running", Tasks: []analysis.TaskProgress{

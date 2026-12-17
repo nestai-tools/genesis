@@ -17,16 +17,20 @@ type StageProvider struct {
 }
 
 type ProcessOptions struct {
-	Until     string
-	Providers map[string]StageProvider
+	NextOnly     bool
+	ReviewSeries bool
+	ExpectedStep string
+	Until        string
+	Providers    map[string]StageProvider
 	WorkflowOptions
-	GroupSize        int
-	Crosscheck       string
-	Reconcile        bool
-	Parallel         bool
-	BatchSections    int
-	BatchBytes       int
-	AdaptiveBatching bool
+	GroupSize         int
+	Crosscheck        string
+	Reconcile         bool
+	Parallel          bool
+	BatchSections     int
+	BatchBytes        int
+	AdaptiveBatching  bool
+	knowledgeFallback *StageProvider
 }
 type CompletedStep struct {
 	Step
@@ -61,6 +65,9 @@ func (p WorkPlan) scope(parallel bool) string {
 // Replan after every publication phase. Identity decisions must be serialized.
 func Process(ctx context.Context, root string, opt ProcessOptions, generate Generate) (ProcessResult, error) {
 	result := ProcessResult{Completed: []CompletedStep{}}
+	if opt.NextOnly && (generate == nil || opt.Until != "") || (opt.ExpectedStep != "" || opt.ReviewSeries) && !opt.NextOnly {
+		return result, errors.New("next step requires a provider and cannot be combined with until")
+	}
 	if err := opt.defaults(root, generate); err != nil {
 		return result, err
 	}
@@ -79,8 +86,10 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		}
 	}
 	baseGenerate := generate
+	var slots callPool
 	if generate != nil {
-		generate = limitCalls(generate, opt.Workers)
+		slots = newCallPool(opt.Workers)
+		generate = slots.wrap(generate)
 	}
 	if generate != nil {
 		guard, err := workspace.ProjectionGuard(false)
@@ -89,7 +98,22 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		}
 		defer guard.Close()
 	}
-	tracker := startProgress(ctx, root, generate != nil)
+	var tracker *progressTracker
+	if generate == nil {
+		tracker = startProgress(ctx, root, false)
+	} else {
+		mode := "continuous"
+		if opt.NextOnly {
+			mode = "step"
+		} else if opt.Until != "" {
+			mode = "until"
+		}
+		var err error
+		tracker, err = beginProgress(ctx, root, mode)
+		if err != nil {
+			return result, err
+		}
+	}
 	if tracker != nil && generate != nil {
 		tracker.snapshot.Workers = opt.Workers
 	}
@@ -97,7 +121,13 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 	defer func() { tracker.close(phase) }()
 	var sources string
 	var previous Step
+	var reviews []Step
 	for {
+		if tracker != nil && previous.Action != "" && (!opt.NextOnly || opt.ReviewSeries) {
+			if err := checkpoint(tracker.task(ctx, 0)); err != nil {
+				return result, err
+			}
+		}
 		p, err := Plan(ctx, root, PlanOptions{Until: opt.Until, GroupSize: opt.GroupSize, Crosscheck: opt.Crosscheck, Reconcile: opt.Reconcile})
 		if err != nil {
 			return result, err
@@ -110,6 +140,23 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		opt.Crosscheck = p.CrosscheckMode
 		opt.GroupSize = p.GroupSize
 		result.State = p.WorkspaceStatus
+		if len(result.Completed) == 0 {
+			if err := verifyNext(result.State, opt.ExpectedStep); err != nil {
+				return result, err
+			}
+			if opt.ReviewSeries {
+				if p.ReviewCount == 0 {
+					return result, errors.New("review series requires knowledge.review as the next step")
+				}
+				// Pin the ordered proposals from the selected plan. Replan after
+				// each acceptance so the next document uses fresh identities.
+				reviews = p.Steps[:p.ReviewCount]
+				tracker.snapshot.ReviewTotal = len(reviews)
+			}
+		} else if opt.NextOnly && !(opt.ReviewSeries && continueReviews(previous, p.Next, reviews)) {
+			phase, result.Status, result.Next = "complete", "complete", p.Next
+			return result, nil
+		}
 		if len(p.Steps) == 0 {
 			if opt.Ticket != "" {
 				return result, errors.New("stale ticket, no steps pending")
@@ -155,7 +202,18 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 			if err := stageOpt.defaults(root, choice.Generate); err != nil {
 				return result, err
 			}
-			stageGenerate = limitCalls(choice.Generate, opt.Workers)
+			stageGenerate = slots.wrap(choice.Generate)
+		}
+		// Both extraction models share one pool across all documents. A
+		// pinned model selects the same model for both and disables escalation.
+		if first.Action == "analyze.knowledge" && opt.batching() && generate != nil {
+			if fb, ok := opt.Providers["analyze.knowledge.fallback"]; ok && fb.Settings.Model != stageOpt.Model {
+				if fb.Generate == nil || blank(fb.Settings.Model) || fb.Settings.Provider != stageOpt.Provider || fb.Settings.Language != stageOpt.Language {
+					return result, errors.New("knowledge fallback requires a model with the same provider and language")
+				}
+				fb.Generate = slots.wrap(fb.Generate)
+				stageOpt.knowledgeFallback = &fb
+			}
 		}
 		// Discovery owns a single slot pool shared by both model profiles.
 		if first.Action == "knowledge.discover" && generate != nil {
@@ -165,7 +223,7 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 			}
 		}
 		if tracker != nil && stageGenerate != nil {
-			tracker.snapshot.Model = nil
+			tracker.nextModel = nil
 			if !strings.HasPrefix(first.Action, "project.") {
 				tracker.model(stageOpt.Settings)
 			}
@@ -176,7 +234,7 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		if err != nil {
 			return result, err
 		}
-		err = workers(stageCtx, count, opt.Workers, func(ctx context.Context, i int) error {
+		err = workers(tracker.task(stageCtx, 0), count, opt.Workers, func(ctx context.Context, i int) error {
 			ctx = tracker.task(ctx, i)
 			step := p.Steps[i]
 			item, task, err := runStep(ctx, root, stageOpt, step, stageGenerate)
@@ -208,7 +266,23 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 			return result, nil
 		}
 		result.Completed = append(result.Completed, done...)
+		if opt.ReviewSeries && first.Action == "knowledge.review" {
+			reviews = reviews[1:]
+		}
 	}
+}
+
+// Only follow an acceptance into its local refresh (including the last one)
+// or the next proposal the user selected. Never start discovery or a new draft.
+func continueReviews(previous Step, next *Step, remaining []Step) bool {
+	if next == nil {
+		return false
+	}
+	if next.Action == "project.indexes" {
+		return previous.Action == "knowledge.review"
+	}
+	return len(remaining) > 0 && next.Action == "knowledge.review" &&
+		next.ID == remaining[0].ID && next.Change == remaining[0].Change
 }
 
 func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, generate Generate) (CompletedStep, *Task, error) {

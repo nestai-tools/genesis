@@ -72,10 +72,17 @@ type run struct {
 	ExtractionSHA string `json:"extraction_sha256"`
 	Stage         string `json:"stage"`
 	Settings
-	SkillSHA  string   `json:"skill_sha256"`
-	SchemaSHA string   `json:"response_schema_sha256"`
-	Batches   []string `json:"batches"`
-	DomainSHA string   `json:"domain_schema_sha256,omitempty"`
+	SkillSHA  string              `json:"skill_sha256"`
+	SchemaSHA string              `json:"response_schema_sha256"`
+	Batches   []string            `json:"batches"`
+	DomainSHA string              `json:"domain_schema_sha256,omitempty"`
+	Fallback  *extractionFallback `json:"fallback,omitempty"`
+}
+
+// Batches holds one-based positions in the final, source-ordered run.
+type extractionFallback struct {
+	Settings
+	Batches []int `json:"batches"`
 }
 
 type block struct {

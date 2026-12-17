@@ -1,5 +1,7 @@
 # Agenci i przyciski aplikacji
 
+[Wymiana zadań przez CLI](cli.md#tryb-agentowy) · [Mapa akcji Go](features.md#katalog-akcji) · [Przykładowa sesja z kartą sceny](demo1-scene.md#test-w-czacie)
+
 ## Własne skille każdego workspace
 
 `genesis init <directory>` instaluje definicje osadzone w binarce. Dla istniejącego katalogu ponów `init` po aktualizacji aplikacji. Polecenie `workspace register` wiąże folder z rejestrem użytkownika i może uzupełnić UUID starszego projektu. [Zasady obsługi kopii i przenosin](workspaces.md) obowiązują również przy wywołaniu `workspace.register` z opcjonalnym polem `move` lub `copy`. Akcja `gc` domyślnie zwraca raport. Włącz `apply` tylko na wyraźne polecenie sprzątania.
@@ -28,11 +30,17 @@ Akcja [`research`](research.md) używa instrukcji [genesis-research](../skills/g
 
 ## Projekcje lokalne
 
+Akcja [`graph`](graph.md) przyjmuje `root` i `query`. Opcjonalne parametry to `depth`, `branches`, `limit`, `kind`, `direction`, `relation`, `document` i `quotes`. W przypadku kilku kart zwróć użytkownikowi `matches` do wyboru. Po wyborze przekaż UUID jako `query`. Pokazuj wszystkie przesłanki wniosków oraz informację o ograniczeniu drzewa przy `truncated`.
+
 Źródłem cytatu jest blok w Markdown. Neo4j wskazuje adresy i relacje, a pgvector podpowiada karty i sekcje. `retrieve` może zwrócić `via` równe `graph`, `hybrid` lub `markdown`. Pole `index_warning` po `add` oznacza zapisany import i potrzebę odświeżenia projekcji. Wtedy ponów tylko `project.indexes`.
 
 Akcja `project.indexes` przyjmuje `root`, opcjonalny `backend` (`both`, `pgvector` lub `neo4j`), `rebuild`, `index_status` albo `disable`. Akcja `retrieve` przyjmuje `root`, `query`, `limit` oraz `draft`. W akcjach `process` i `plan` parametr `crosscheck` ma domyślną wartość `off`. Audyt wymaga `strict` lub `adaptive`. Osobna akcja `knowledge.crosscheck` domyślnie działa w trybie `strict`. Wszystkie trzy przyjmują `group_size`. Do podglądu kosztu ustaw `plan: true` w `knowledge.crosscheck`. [Zasady aktywacji i pokrycia](indexes.md) obowiązują również hosta korzystającego z akcji.
 
+[`project.validate`](validation.md) porównuje wynik przyrostowy z odbudową z Git. Wymaga `root`. Przyjmuje też listę `commits`, przełącznik `indexes`, listę `queries` i `limit`. Host Go może wyświetlać postęp przez `Input.ValidationProgress`. Po wywołaniu sprawdź pole `status` wyniku. Rozbieżności dają `failed` z listą `differences`, a błąd wykonania wraca osobno jako `error`.
+
 ## Podłączenie przycisku w Go
+
+Gdy `next.action` ma wartość `knowledge.review`, pokaż `next_review_count` obok przycisku zatwierdzania serii. Uruchom akcję `process` z `next_only: true`, `review_series: true` i `expected_step` z `WorkspaceStatus.NextToken()`. Użytkownik uruchamia recenzje u skonfigurowanego dostawcy i automatyczną akceptację całej widocznej serii. `progress.review_number` i `progress.review_total` pokazują numer dokumentu także podczas odświeżania indeksów. Dla pojedynczego kroku pozostaw `review_series` wyłączone.
 
 Akcje `status` i `plan` działają lokalnie. Aby włączyć [pełne porównanie źródeł](process.md#opcjonalny-reconcile) w `plan` lub `process`, ustaw `Input.Reconcile` na `true` (JSON `reconcile: true`). W wyniku `reconcile_enabled` opisuje plan, a `reconcile` wskazuje ścieżkę do aktualnego raportu. [Przetwarzanie całego workspace](process.md) przez `process` automatycznie zatwierdza propozycje. Akcja `knowledge.delta` porównuje wydania wybranego dokumentu. Akcja [`knowledge.discover`](GenesisSchemas/discovery/README.md) wyszukuje i weryfikuje relacje wynikające z wielu źródeł. Akcja [`knowledge.temporal`](GenesisSchemas/temporal/README.md) wydobywa i recenzuje zdarzenia, a [`knowledge.reconcile`](GenesisSchemas/reconcile/README.md) porównuje twierdzenia o tym samym podmiocie w różnych źródłach. Obie zwracają `analysis.SynthesisResult` i przyjmują korekty w `Input.Override` z `Input.Reason`. Dla `timeline` ustaw `Chronological` lub zakres lat `From` i `To`. Akcje analityczne obsługują zadania `task` i odpowiedzi z `ticket`. Przekazuj token w całości. W trybie podglądu wywołuj `plan`.
 

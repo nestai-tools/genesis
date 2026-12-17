@@ -18,6 +18,8 @@ import (
 const knowledgeUsage = `Usage:
   genesis knowledge temporal [--workspace <name>] [--workers N] [--json]
     [--override <uuid>=accept|reject|ambiguous --reason <text>]
+  genesis knowledge temporal-discovery [--workspace <name>] [--plan] [--workers N] [--json]
+    [--override <uuid>=accept|reject|ambiguous --reason <text>]
   genesis knowledge reconcile [--workspace <name>] [--workers N] [--json]
     [--override <uuid>=conflict|changed|compatible|equivalent|ambiguous|unrelated --reason <text>]
   genesis knowledge discover [--workers N] [--workspace <name>] [--json]
@@ -185,6 +187,9 @@ func runKnowledge(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	ctx := context.Background()
+	if generate != nil {
+		ctx = analysis.WithWorkerControl(ctx)
+	}
 	autoCheck := args[0] == "crosscheck" && in.Auto
 	if autoCheck {
 		var stop context.CancelFunc

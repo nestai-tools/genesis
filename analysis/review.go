@@ -3,6 +3,7 @@ package analysis
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -158,6 +159,18 @@ func (s *source) checkDelta(d *delta, known []artifact) error {
 		return err
 	}
 	r := d.Run
+	if fb := r.Fallback; fb != nil {
+		if fb.Provider != r.Provider || fb.Language != r.Language || fb.Model == r.Model {
+			return errors.New("invalid knowledge fallback settings")
+		}
+		last := 0
+		for _, batch := range fb.Batches {
+			if batch <= last || batch > len(r.Batches) {
+				return errors.New("invalid knowledge fallback batch number")
+			}
+			last = batch
+		}
+	}
 	if r.Stage != "knowledge" || r.DocumentID != s.id || r.Revision != s.rev.Number || r.SourceSHA != s.rev.SHA256 || r.ExtractionSHA != s.extractionSHA || report.StructureSHA != d.StructureSHA {
 		return fmt.Errorf("proposal for %s is stale, analyze the current revision again", s.id)
 	}
@@ -354,12 +367,14 @@ func ReviewKnowledge(ctx context.Context, root, id string, opt ReviewOptions, ge
 	if err != nil || generate == nil || out.Task == nil {
 		return out, err
 	}
-	opt.Ticket = out.Task.Ticket
-	opt.Answer, err = out.generateChoices(ctx, root, opt, generate)
-	if err != nil {
-		return Review{}, err
-	}
-	return reviewLocked(ctx, root, id, opt, false, nil)
+	return standalone(ctx, root, Step{Action: "knowledge.review"}, opt.Settings, 1, generate, func(ctx context.Context, generate Generate) (Review, error) {
+		opt.Ticket = out.Task.Ticket
+		opt.Answer, err = out.generateChoices(ctx, root, opt, generate)
+		if err != nil {
+			return Review{}, err
+		}
+		return reviewLocked(ctx, root, id, opt, false, nil)
+	})
 }
 
 func reviewLocked(ctx context.Context, root, id string, opt ReviewOptions, accept bool, decisions map[string]string) (Review, error) {

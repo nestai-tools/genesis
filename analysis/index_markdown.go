@@ -41,6 +41,14 @@ func markdownBlock(page string, number int) (string, error) {
 // returned by an adapter. Read the actual Markdown, even on a vector hit.
 func hydrate(dir *os.Root, hits []indexes.Hit, draft bool) error {
 	pages := map[string]string{}
+	if err := readMarkdownHits(dir, hits, draft, pages); err != nil {
+		return err
+	}
+	attachStatements(hits, pages)
+	return nil
+}
+
+func readMarkdownHits(dir *os.Root, hits []indexes.Hit, draft bool, pages map[string]string) error {
 	for i := range hits {
 		h := &hits[i]
 		if h.Draft && !draft || !fs.ValidPath(h.Path) || !strings.HasSuffix(h.Path, ".md") {
@@ -101,7 +109,6 @@ func hydrate(dir *os.Root, hits []indexes.Hit, draft bool) error {
 			h.Text = strings.TrimSpace(body)
 		}
 	}
-	attachStatements(hits, pages)
 	return nil
 }
 

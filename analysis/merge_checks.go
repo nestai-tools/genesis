@@ -177,8 +177,9 @@ func (r Review) runMergeChecks(ctx context.Context, runner batchRunner, opt Revi
 		decision Decision
 		err      error
 	}
-	limit := max(1, opt.workers)
-	results := make(chan result, limit)
+	// Allow all outstanding workers to finish even after shrinking the limit
+	// or cancelling the scheduler on an error.
+	results := make(chan result, 32)
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	defer func() { cancel(); wg.Wait() }()
@@ -191,6 +192,7 @@ func (r Review) runMergeChecks(ctx context.Context, runner batchRunner, opt Revi
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		limit, changed := workerCapacity(ctx, max(1, opt.workers))
 		newChecks := g.advance(r)
 		queue = append(queue, newChecks...)
 		if len(newChecks) > 0 || last != nil {
@@ -230,7 +232,13 @@ func (r Review) runMergeChecks(ctx context.Context, runner batchRunner, opt Revi
 		if active == 0 {
 			break
 		}
-		done := <-results
+		last = nil
+		var done result
+		select {
+		case <-changed:
+			continue
+		case done = <-results:
+		}
 		active--
 		last = &done
 		if errors.Is(done.err, ErrBlocked) {

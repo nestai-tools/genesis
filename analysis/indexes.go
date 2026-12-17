@@ -114,7 +114,8 @@ func RefreshIndexes(ctx context.Context, root string) error {
 	prev, err := readIndex(dir)
 	dir.Close()
 	if err == nil && prev.Generation != "" {
-		_, err = ProjectIndexes(ctx, root, IndexOptions{})
+		// Preserve the progress of the action that triggered this refresh.
+		_, err = projectIndexes(ctx, root, IndexOptions{}, false)
 	}
 	if err != nil {
 		return fmt.Errorf("change saved, local indexes need refresh with genesis project indexes: %w", err)
@@ -125,6 +126,10 @@ func RefreshIndexes(ctx context.Context, root string) error {
 // ProjectIndexes publishes a single generation pointer under the repository
 // lock only after validating both databases and checking for concurrent edits.
 func ProjectIndexes(ctx context.Context, root string, opt IndexOptions) (IndexResult, error) {
+	return projectIndexes(ctx, root, opt, true)
+}
+
+func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bool) (IndexResult, error) {
 	var result IndexResult
 	if !opt.Status {
 		guard, err := workspace.ProjectionGuard(false)
@@ -166,15 +171,17 @@ func ProjectIndexes(ctx context.Context, root string, opt IndexOptions) (IndexRe
 	if opt.Status && old.Generation == "" {
 		return IndexResult{Status: "disabled"}, nil
 	}
+	// A receipt from an older encoder is stale even when the databases are
+	// offline. Keep the published generation until its replacement validates.
+	if opt.Status && (old.Format != s.Format || old.Model != s.Model) {
+		return IndexResult{Status: "stale", Index: &old}, nil
+	}
 	runtime, err := indexes.Open(ctx, s.Backend)
 	if err != nil {
 		return result, err
 	}
 	defer runtime.Close()
-	if old.Generation != "" && opt.Status && old.Format != s.Format {
-		return IndexResult{Status: "stale", Index: &old}, nil
-	}
-	if old.Format == s.Format && old.Generation != "" && old.Backend == s.Backend && !opt.Rebuild {
+	if old.Format == s.Format && old.Model == s.Model && old.Generation != "" && old.Backend == s.Backend && !opt.Rebuild {
 		if err := runtime.Validate(ctx, old); err == nil {
 			if old.Snapshot == s.Snapshot && old.Head == s.Head {
 				return IndexResult{Status: "current", Index: &old}, nil
@@ -200,15 +207,20 @@ func ProjectIndexes(ctx context.Context, root string, opt IndexOptions) (IndexRe
 			_ = runtime.Drop(scope, s)
 		}
 	}()
-	data.Progress = func(done, total int) {
-		if done == 0 {
-			reportTotal(ctx, total)
-		} else {
-			reportBatch(ctx, false, 0)
+	success := false
+	if track {
+		var finish func(bool)
+		ctx, finish, err = trackIndexBuild(ctx, root, &s, data)
+		if err != nil {
+			return result, err
 		}
+		defer func() { finish(success) }()
 	}
 	if err := runtime.Build(ctx, &s, data); err != nil {
 		return result, err
+	}
+	if track {
+		reportTask(ctx, func(p *TaskProgress) { p.Indexing.Phase = "publishing" })
 	}
 	err = inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, inv *inventory) error {
 		prev, err := readIndex(dir)
@@ -244,6 +256,7 @@ func ProjectIndexes(ctx context.Context, root string, opt IndexOptions) (IndexRe
 	if err != nil {
 		return IndexResult{Status: "published", Index: &s}, fmt.Errorf("published indexes, could not retire previous generation: %w", err)
 	}
+	success = true
 	return IndexResult{Status: "published", Index: &s}, nil
 }
 

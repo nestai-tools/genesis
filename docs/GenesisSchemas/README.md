@@ -26,6 +26,7 @@ W trybie równoległym dostawca może przekazać [odpowiedź ze słownikiem cyta
 | [Relation Discovery](discovery/README.md) | Jaka relacja wynika z kilku dokumentów? | Kolejność publikacji ustalona z dat w dwóch tomach |
 | [Event](event/README.md) | Kiedy zaszło zdarzenie lub obowiązywał dany stan? | Publikacja w latach 1761–1780 |
 | [Temporal](temporal/README.md) | Jaka kolejność wynika ze źródeł? | Zdarzenia, relacje czasowe i decyzje recenzenta |
+| [Temporal Discovery](temporal-discovery/README.md) | Co łączy zdarzenia w różnych źródłach? | Zależności, powtórne opisy zdarzeń, ograniczenia dat, sprzeczności i wątki |
 | [Reconcile](reconcile/README.md) | Czy dwa źródła się wykluczają? | Zmiana w czasie, zgodność lub konflikt z dowodami |
 | [Knowledge delta](knowledge-delta/README.md) | Co zmieniło się po zatwierdzeniu kolejnej rewizji? | Termin zmienił się z 30 na 45 dni |
 | [Research plan](research-plan/README.md) | Jak agent wybiera kolejne odczyty? | Do pięciu działań na rundę |

@@ -15,7 +15,7 @@ func TestModelSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stage := range []string{"analyze.structure", "analyze.knowledge", "analyze.media", "knowledge.crosscheck", "knowledge.verify", "knowledge.review", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.reconcile", "research", "ask", "status.watch"} {
+	for _, stage := range []string{"analyze.structure", "analyze.knowledge", "analyze.knowledge.fallback", "analyze.media", "knowledge.crosscheck", "knowledge.verify", "knowledge.review", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile", "research", "ask", "status.watch"} {
 		for _, provider := range []string{"claude", "codex"} {
 			got, err := models.Select(stage, analysis.Settings{Provider: provider}, defaults)
 			if err != nil || got.Provider != provider || got.Language != "pl" || got.Model == "" {
@@ -33,6 +33,12 @@ func TestModelSelection(t *testing.T) {
 	got, err := models.Select("knowledge.crosscheck", analysis.Settings{Provider: "claude"}, defaults)
 	if err != nil || got.Model != "haiku" || got.Effort != "" {
 		t.Fatal(got, err)
+	}
+	for provider, want := range map[string]string{"codex": "gpt-6.3-astra", "claude": "opus"} {
+		fb, err := models.Select("analyze.knowledge.fallback", analysis.Settings{Provider: provider}, defaults)
+		if err != nil || fb.Model != want || fb.Effort != "medium" {
+			t.Fatal(fb, err)
+		}
 	}
 	defaults.Model = "special"
 	write := func(data string) {
@@ -53,6 +59,7 @@ func TestModelSelection(t *testing.T) {
 	}{
 		{"knowledge.crosscheck", analysis.Settings{}, "custom", "medium"},
 		{"knowledge.crosscheck", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
+		{"analyze.knowledge.fallback", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
 		{"knowledge.crosscheck", analysis.Settings{Provider: "claude"}, "haiku", ""},
 		{"research", analysis.Settings{}, "special", "high"},
 		{"research", analysis.Settings{Effort: "default"}, "special", ""},

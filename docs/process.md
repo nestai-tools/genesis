@@ -1,5 +1,7 @@
 # Stan i przetwarzanie workspace
 
+[Składnia plan i process](cli.md#plan-i-przetwarzanie) · [Opcje status](cli.md#stan-i-sterowanie) · [Diagnostyka](cli.md#diagnostyka)
+
 Po `genesis add` sprawdź stan i koszt następnego przebiegu.
 
 ```bash
@@ -24,6 +26,7 @@ Te polecenia działają lokalnie. Sprawdzają źródła, mapy sekcji, sumy plik�
 
 ```bash
 genesis status --workspace library --watch
+genesis status --workspace library --watch --workers 16
 genesis status --workspace library --watch --ai --provider codex
 genesis status --workspace library --watch --json
 genesis status --workspace library --watch --a2ui
@@ -35,8 +38,13 @@ Gdy workspace jest gotowy i kolejka jest pusta, pulpit pokazuje `READY`. Wiersz 
 
 | Klawisz | Działanie |
 | --- | --- |
-| `↑` i `↓` lub `k` i `j` | Wybór dokumentu, kiedy panel dokumentów jest widoczny |
-| `Enter` | Pokazanie lub ukrycie szczegółów dokumentu i tagów |
+| `↑` i `↓` lub `k` i `j` | Powrót do dokumentów i wybór dokumentu |
+| `←` i `→` | Pierwsze naciśnięcie wybiera bieżący lub następny etap na pasku `FLOW`. Kolejne przesuwają wybór |
+| `Tab` | Przełączenie między etapami i dokumentami |
+| `Enter` | Na dokumencie rozwija szczegóły. Na etapie z podpowiedzią `Enter run once` uruchamia jeden krok |
+| `-` i `+` | Zmniejszenie lub zwiększenie limitu równoległych wywołań AI w wierszu `WORKERS`. Działają też `[` i `]` |
+| `p` i `r` | Pauza i wznowienie aktywnego przebiegu. Spacja przełącza między nimi |
+| `r`, potem `Enter` przy `BLOCKED` w Temporal Discovery | Wybór i ponowienie zablokowanych partii ostatniego przebiegu, również przy pustej kolejce. `Tab` pozwala wrócić bez uruchamiania. [Szczegóły naprawy](GenesisSchemas/temporal-discovery/README.md#ponowienie-zablokowanych-partii) |
 | `b` | Przełączenie między pulpitem a mapą partii 1:1 z listą aktywnych wywołań |
 | `PgUp`, `PgDn`, `Home` i `End` | Przewijanie ekranu |
 | `a` | Jedno zapytanie do AI o układ paneli |
@@ -44,6 +52,46 @@ Gdy workspace jest gotowy i kolejka jest pusta, pulpit pokazuje `READY`. Wiersz 
 | `q`, `Esc` lub `Ctrl+C` | Zamknięcie podglądu. Analiza działa dalej |
 
 Domyślny układ działa lokalnie. `--ai` zleca kompozycję raz przy otwarciu widoku. Dostawcę określa konfiguracja workspace lub `--provider codex` albo `--provider claude`. Model dostaje zbiorcze liczniki, etap z ustalonej listy oraz wymiary ekranu. Nazwy workspace, nazwy dokumentów, tagi i treść źródeł zostają lokalnie. Odświeżanie liczników nie uruchamia kolejnych zapytań. Przy błędzie dostawcy, niepoprawnym układzie lub braku odpowiedzi w ciągu minuty widok zachowuje dotychczasowe panele.
+
+#### Sterowanie przebiegiem
+
+Pasek `FLOW` nad dolnym menu pokazuje wyniki zapisane w workspace i plan dalszej pracy. `✓` oznacza etap wykonany, `▶` aktywny, `Ⅱ` pauzę, `!` problem, `›` następny krok, `○` kolejkę, a `·` etap zależny od wyników przeglądu. Po ekstrakcji `Fields` oznacza ponowne wykrywanie pól schematu. Plan zmienia się po publikacjach. Na wąskim ekranie strzałki przewijają pasek.
+
+Samo otwarcie `--watch` nie uruchamia analizy. Po zakończeniu pojedynczego etapu wybierz `→` i sprawdź nazwę kroku. `Enter` uruchamia w tle odpowiednik `genesis process --next --adaptive-batching`. Dla kroków AI oznacza to przekazanie danych do dostawcy skonfigurowanego w workspace i użycie limitu konta. `--workers` ustala limit dla nowych kroków uruchamianych z tego terminala, od 1 do 32, domyślnie 1. Układ A2UI i strumienie wyjściowe nie mają dostępu do sterowania.
+
+Jeden krok może obejmować wszystkie niezależne dokumenty na etapie struktury lub ekstrakcji. Genesis sprawdza aktualność wyboru i blokuje równoległy start drugiego przebiegu w tym samym workspace.
+
+**Seria recenzji w `FLOW`.** Wybierz strzałką `Review`. Ekran pokaże liczbę propozycji, np. `Enter approve 14`. Jedno naciśnięcie `Enter` uruchamia AI i automatyczne zatwierdzanie całej pokazanej serii. Dostawca otrzymuje dane do recenzji kolejnych dokumentów. Genesis po każdej akceptacji odświeża włączone indeksy, również po ostatnim dokumencie. Karty otrzymują aktualne powiązania, a pgvector wykorzystuje zapisane wektory niezmienionych opisów. Recenzje dokumentów przebiegają kolejno, bo decyzje o scaleniu wpływają na następny dokument. Limit `WORKERS` dotyczy pracy wewnątrz recenzji.
+
+Przykładowy przebieg dla dwóch dokumentów z aktywnymi indeksami wygląda tak.
+
+`Review 1/2 → Indexes → Review 2/2 → Indexes → stop`
+
+Seria kończy się przed następnym etapem, np. Relation Discovery lub Temporal. Po zmianie kolejki Genesis nie rozszerza serii o nowe propozycje. Zmiana źródeł może przerwać pracę. Jeśli wystąpi błąd lub przerwanie, sprawdź plan. Po usunięciu przyczyny wybierz ponownie dostępny krok. Jeśli pierwsze jest `Indexes`, dokończ lokalne odświeżenie. Wybór `Review` wznowi recenzje pozostałych dokumentów. Zatwierdzone decyzje pozostają w Git.
+
+Poniższe polecenie odpowiada wyborowi `Review` w terminalu z limitem czterech wywołań. Wymaga `knowledge.review` na początku planu. Do pojedynczej recenzji w CLI wystarczy `genesis process --next`.
+
+```bash
+genesis process --workspace library --next --review-series --adaptive-batching --workers 4
+```
+
+`p` wstrzymuje pobieranie kolejnych partii. Podczas `PAUSING` trwające wywołania mogą dokończyć pracę i zapisać wyniki. Jeśli nie ma już kolejnej partii, etap może się zakończyć. W stanie `PAUSED` możesz zamknąć pulpit i wznowić ten sam działający proces klawiszem `r` po ponownym otwarciu `--watch`. Pauza wymaga procesu uruchomionego wersją Genesis obsługującą sterowanie. Po zakończeniu procesu przez system można ponownie wydać jego polecenie i wykorzystać zapisane wyniki.
+
+#### Zmiana liczby workerów
+
+Wiersz `WORKERS` nad `FLOW` pozwala wybrać `1, 2, 4, 6, 8, 10, 12, 16, 24, 32`. Wybrany limit jest w nawiasach kwadratowych. Klawisze `-` i `+` działają od razu, również na mapie partii. Jeśli przebieg wystartował z inną wartością, na przykład `--workers 3`, pulpit pokazuje `[3]` do pierwszej zmiany.
+
+| Oznaczenie | Zakres zmiany |
+| --- | --- |
+| `LIVE` | Aktywny przebieg. Wszystkie dokumenty, ponowienia i modele zapasowe dzielą jeden limit. |
+| `APPLYING` | Pulpit czeka, aż proces potwierdzi nowy limit. |
+| `PAUSED` | Nowy limit obowiązuje po wznowieniu. Zmiana zachowuje pauzę. |
+| `NEXT AI` | Trwa lokalny etap pełnego przebiegu. Limit obejmie następne wywołania AI. |
+| `NEXT` | Następny krok lub ponowienie uruchamiane z tego pulpitu. Tak działa również podgląd starszej wersji procesu bez obsługi zmian na żywo. |
+
+Przy zwiększeniu limitu Genesis od razu przydziela dostępne zadania. Przy zmniejszeniu, np. z 8 do 4, pozwala zakończyć rozpoczęte wywołania. Gdy pracuje jeszcze 6 workerów, widzisz `6 busy · reducing to 4`. Kolejne wywołanie ruszy, gdy liczba aktywnych spadnie poniżej 4. Faktyczna równoległość zależy od liczby niezależnych zadań. Pojedyncza partia i etapy sekwencyjne mogą wykorzystywać tylko jedno miejsce. Limit dotyczy AI, a budowa lokalnych indeksów ma własne zasady przetwarzania.
+
+Otwarcie `watch --workers 16` ustawia wartość początkową dla nowych uruchomień z pulpitu. Podłączenie do działającego procesu zachowuje jego bieżący limit. Zmiana przez `-` lub `+` pozostaje w aktywnym przebiegu po zamknięciu podglądu i jest domyślną wartością kolejnego kroku w tym samym oknie. Po zmianie limitu Genesis ponownie wyznacza ETA na podstawie co najmniej trzech nowych, poprawnych odpowiedzi.
 
 #### Liczniki wiedzy
 
@@ -153,6 +201,15 @@ Pierwsze polecenie sprawdza lokalny plan. Taki sam zakres pokazuje `genesis plan
 
 Proces kończy się przed indeksowaniem, wykrywaniem schematu, ekstrakcją wiedzy i akceptacją propozycji. Wznowienie z tą samą flagą pomija opublikowane struktury i używa pasujących zapisanych partii. W trybie agenta zachowaj `--until structure` w `--prepare` oraz `--submit`. Wynik ograniczonego przebiegu może mieć status `complete`, gdy zwykłe `genesis status` wciąż pokazuje kolejne etapy projektu. Pełny przebieg można uruchomić osobno bez `--until`.
 
+### Do propozycji artefaktów
+
+```bash
+genesis process --workspace library --until knowledge --dry-run
+genesis process --workspace library --until knowledge --adaptive-batching --workers 8
+```
+
+`--until knowledge` obejmuje brakujące struktury, Markdown, potrzebne przygotowanie schematu oraz ekstrakcję do `knowledge/changes/`. Kończy pracę przed recenzją tożsamości, zatwierdzeniem, indeksowaniem i dalszą syntezą. Zapisane propozycje są pomijane przy wznowieniu. Zachowaj granicę również w poleceniach `--prepare` i `--submit`. Zwykłe `genesis status` pokazuje kolejkę całego projektu.
+
 ### Pełny przebieg
 
 ```bash
@@ -172,6 +229,12 @@ Po włączeniu [projekcji lokalnych](indexes.md) `add` rejestruje w grafie impor
 6. Genesis porównuje wydania tylko dla dokumentów z wcześniejszą zatwierdzoną rewizją i weryfikuje aktualność projekcji. Pierwsze zatwierdzenie tworzy punkt odniesienia.
 
 `--workers` ogranicza równoległość do 1–32 wywołań, domyślnie jednego. Równolegle mogą pracować analizy różnych dokumentów oraz niezależne partie kontroli i porównania. Po przerwaniu ponów komendę z tymi samymi ustawieniami. Genesis odtwarza plan z zapisanych wyników. Poprawne partie analizy, kontroli i porównania pozostają w lokalnym `.genesis/analysis/`. Błędne cytaty lub odpowiedzi zatrzymują dany etap. Przy kilku otwartych propozycjach tego samego wydania sprawdź je osobno przez `knowledge review`. Lokalne zmiany w generowanych plikach wymagają zachowania lub przywrócenia przed przebudową.
+
+### Opcjonalny Temporal Discovery
+
+Po Temporal użyj `genesis knowledge temporal-discovery --workspace library --plan`, żeby sprawdzić liczbę grup. Drugie polecenie `genesis knowledge temporal-discovery --workspace library --workers 8` zleca AI wykrycie zależności, tożsamych zdarzeń, ograniczeń dat, sprzeczności i wątków. Wyniki i sposób korekty opisuje [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md).
+
+Gdy opcjonalny przebieg zatrzyma się na `BLOCKED`, `genesis process` może już mieć pustą kolejkę. Sprawdź [plan naprawy i opcje ponowienia](cli.md#genesis-knowledge-temporal-discovery) albo naciśnij `r` i potwierdź przez `Enter` w podglądzie.
 
 ### Opcjonalny Reconcile
 
@@ -211,6 +274,16 @@ genesis process --workspace library --provider codex --workers 8 \
 Każda z opcji `--batch-sections`, `--batch-bytes` i `--adaptive-batching` włącza niezależne partie ekstrakcji wiedzy w trybie dostawcy. Domyślne wartości w tym trybie to 4 sąsiednie sekcje i 16 000 bajtów tekstu źródłowego. Zakresy opcji to odpowiednio 1–16 oraz 1–64 000. Jedna partia obejmuje najwyżej 128 bloków. Genesis zachowuje granice sekcji, gdy to możliwe. Pojedynczy większy blok trafia do osobnej partii. Tryb adaptacyjny może dalej dzielić tabelę wewnątrz bloku. Limit bajtów pomija instrukcje, metadane oraz odpowiedź modelu. Struktura nadal powstaje w kolejności tekstu.
 
 `--workers` ogranicza sumę wywołań dla wszystkich dokumentów jednego procesu. Można zmienić ten limit przy wznowieniu. Zachowaj pozostałe ustawienia, aby wykorzystać pamięć podręczną. Genesis odtwarza ciąg wcześniejszych zwalidowanych partii sekwencyjnych, grupuje pozostały tekst i zapisuje każdą poprawną odpowiedź niezależnie. Dlatego liczba partii może zmaleć mimo identycznego zakresu źródeł. [Słownik cytatów](GenesisSchemas/knowledge-batch/README.md) ogranicza powtórzenia w odpowiedzi. Genesis scala wyniki w kolejności tekstu, sprawdza dowody i publikuje kompletną propozycję.
+
+### Wznowienie ekstrakcji artefaktów
+
+Po usunięciu przyczyny przerwania uruchom ponownie `genesis process --workspace library --until knowledge --adaptive-batching --workers 8` z ustawieniami partii użytymi podczas ekstrakcji. Genesis odtwarza zapisane podziały i ponownie waliduje zapisane odpowiedzi. Jeśli struktury dokumentów mają już zatwierdzony schemat, `--until knowledge` odkłada ocenę nowych pól wykrytych w propozycjach do pełnego przebiegu. Zachowuje przy tym wymóg skanowania nowych struktur i recenzji oczekujących zmian schematu.
+
+1. Po błędzie walidacji model podstawowy ponawia zadanie ze wskazaniem błędu. Przykładowo `mentions[2]` oznacza trzecią wzmiankę. Model dostaje oryginalny zakres źródła i wskazówki do poprawy.
+2. Przy `--adaptive-batching` Genesis dzieli trudne partie według sekcji, bloków lub wierszy tabeli. Zachowuje osobno każdą poprawną część.
+3. Gdy dalszy podział jest niedostępny, po dwóch nieudanych próbach lub przekroczeniach czasu [model zapasowy](models.md#model-zapasowy-dla-ekstrakcji) dostaje jedną próbę. Genesis stosuje te same reguły walidacji. Jeżeli wynik nadal jest błędny, oznacza tę część jako `blocked` i kończy pozostałe niezależne zadania.
+
+`status --watch` pokazuje w wierszu `FALLBACK` model, liczbę poprawnych odpowiedzi względem liczby wywołań i liczbę odpowiedzi odzyskanych z pamięci podręcznej. Klawisz `b` otwiera szczegóły blokad. W `.genesis/analysis/<ticket>.failures` znajdziesz numer partii, dokument, pierwszy blok, ewentualny zakres wierszy, model i przyczynę odrzucenia dla prób danego zadania. Plik pomija cytaty i odrzucone odpowiedzi. Zatwierdzony przez walidator wynik ma osobny wpis w pamięci podręcznej, a [metadane przebiegu](GenesisSchemas/run/README.md) wskazują model, który go wygenerował.
 
 ### Wznowienie Relation Discovery
 
@@ -261,4 +334,4 @@ genesis process --workspace library --submit answer.json --ticket "$TICKET"
 
 Przekaż agentowi `task.prompt` oraz `task.schema`. Zapisz sam wynik JSON i użyj całego `task.ticket`. Powtarzaj `--submit`, dopóki wynik zawiera `task`. Opcjonalne `--parallel` przy obu wywołaniach udostępnia podział analizy na części. Zachowaj te same parametry. Przy zmianie danych przygotuj bieżące zadanie od nowa. `--prepare` może opublikować gotowe etapy lokalne. Do samego podglądu służy `plan`.
 
-Akcje Go `status`, `plan`, `knowledge.discover`, `knowledge.temporal`, `knowledge.reconcile`, `knowledge.delta` i `process` są w `genesis.skills.json`. Przekazanie `nil` do `genesis.Invoke` jako funkcji generującej umożliwia wymianę z agentem. Przy `workers > 1` funkcja dostarczona przez aplikację musi dopuszczać współbieżne wywołania.
+Akcje Go `status`, `plan`, `knowledge.discover`, `knowledge.temporal`, `knowledge.temporal-discovery`, `knowledge.reconcile`, `knowledge.delta` i `process` są w `genesis.skills.json`. Przekazanie `nil` do `genesis.Invoke` jako funkcji generującej umożliwia wymianę z agentem. Przy `workers > 1` funkcja dostarczona przez aplikację musi dopuszczać współbieżne wywołania.

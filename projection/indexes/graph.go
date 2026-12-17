@@ -45,14 +45,23 @@ func (g *Graph) query(ctx context.Context, s State, q string, p params) ([]*neo4
 	return res.Records, nil
 }
 func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
-	_, err := g.query(ctx, *s, "CREATE CONSTRAINT genesis_node_v1 IF NOT EXISTS FOR (n:Genesis) REQUIRE (n.space,n.generation,n.id) IS UNIQUE", nil)
-	if err != nil {
-		return err
+	nodes, edges := 0, 0
+	if d.GraphProgress != nil {
+		d.GraphProgress(nodes, edges)
 	}
-	if _, err = g.query(ctx, *s, "CREATE INDEX genesis_routes_v2 IF NOT EXISTS FOR (n:Genesis) ON (n.space,n.generation,n.kind)", nil); err != nil {
-		return err
+	if !d.validation {
+		_, err := g.query(ctx, *s, "CREATE CONSTRAINT genesis_node_v1 IF NOT EXISTS FOR (n:Genesis) REQUIRE (n.space,n.generation,n.id) IS UNIQUE", nil)
+		if err != nil {
+			return err
+		}
+		if _, err = g.query(ctx, *s, "CREATE INDEX genesis_routes_v2 IF NOT EXISTS FOR (n:Genesis) ON (n.space,n.generation,n.kind)", nil); err != nil {
+			return err
+		}
 	}
 	for batch := range slices.Chunk(d.Nodes, 1000) {
+		if err := d.checkpoint(ctx); err != nil {
+			return err
+		}
 		rows := make([]params, len(batch))
 		for i, n := range batch {
 			rows[i] = params{"id": n.ID, "kind": n.Kind, "doc": n.Doc, "block": n.Block, "revision": n.Revision, "label": n.Label, "names": n.Names, "keys": entryKeys(n), "tokens": n.Tokens, "type": n.Type, "path": n.Path, "draft": n.Draft}
@@ -60,8 +69,15 @@ func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
 		if _, err := g.query(ctx, *s, `UNWIND $rows AS row CREATE (n:Genesis {space:$space,generation:$gen}) SET n+=row`, params{"rows": rows}); err != nil {
 			return err
 		}
+		nodes += len(batch)
+		if d.GraphProgress != nil {
+			d.GraphProgress(nodes, edges)
+		}
 	}
 	for batch := range slices.Chunk(d.Edges, 1500) {
+		if err := d.checkpoint(ctx); err != nil {
+			return err
+		}
 		rows := make([]params, len(batch))
 		for i, e := range batch {
 			rows[i] = params{"src": e.From, "dst": e.To, "kind": e.Kind, "predicate": e.Predicate, "evidence": e.Evidence}
@@ -72,6 +88,10 @@ func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
   CREATE (a)-[:LINK {kind:row.kind,predicate:row.predicate,evidence:row.evidence}]->(b)`, params{"rows": rows})
 		if err != nil {
 			return err
+		}
+		edges += len(batch)
+		if d.GraphProgress != nil {
+			d.GraphProgress(nodes, edges)
 		}
 	}
 	return nil

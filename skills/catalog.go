@@ -21,6 +21,7 @@ type Action struct {
 
 func Actions() []Action {
 	return []Action{
+		{"project.validate", "Validate incremental projections against a full rebuild", "genesis-project", "analysis.ValidateProjections", []string{"root"}, []string{"commits", "indexes", "queries", "limit"}},
 		{"schema.show", "Show workspace schema", "genesis-schema", "analysis.ShowSchema", []string{"root"}, []string{}},
 		{"schema.use", "Use workspace schema", "genesis-schema", "analysis.ConfigureSchema", []string{"root", "profiles"}, []string{}},
 		{"schema.import", "Import workspace schema", "genesis-schema", "analysis.ConfigureSchema", []string{"root", "bundle"}, []string{}},
@@ -31,13 +32,15 @@ func Actions() []Action {
 		{"schema.enrich", "Enrich domain knowledge", "genesis-schema", "analysis.RunSchema", []string{"root"}, []string{"provider", "model", "effort", "language", "workers", "ticket", "answer"}},
 		{"project.indexes", "Build and validate semantic and graph indexes", "genesis-project", "analysis.ProjectIndexes", []string{"root"}, []string{"backend", "rebuild", "index_status", "disable"}},
 		{"retrieve", "Search local semantic and graph indexes", "genesis-navigate", "analysis.Retrieve", []string{"root", "query"}, []string{"draft", "limit"}},
+		{"graph", "Trace accepted Neo4j links and their sources", "genesis-navigate", "analysis.ExploreGraph", []string{"root", "query"}, []string{"depth", "branches", "limit", "kind", "relation", "direction", "document", "quotes"}},
 		{"status", "Inspect workspace status", "genesis-status", "analysis.Status", []string{"root"}, []string{}},
 		{"plan", "Plan pending work", "genesis-status", "analysis.Plan", []string{"root"}, []string{"until", "crosscheck", "group_size", "reconcile"}},
 		{"knowledge.temporal", "Extract and review event chronology", "genesis-temporal", "analysis.Temporal", []string{"root"}, []string{"provider", "model", "effort", "language", "workers", "ticket", "answer", "override", "reason"}},
+		{"knowledge.temporal-discovery", "Discover temporal links, conflicts and threads", "genesis-temporal-discovery", "analysis.TemporalDiscovery", []string{"root"}, []string{"plan", "provider", "model", "effort", "language", "workers", "ticket", "answer", "override", "reason"}},
 		{"knowledge.reconcile", "Compare claims across current documents", "genesis-reconcile", "analysis.Reconcile", []string{"root"}, []string{"provider", "model", "effort", "language", "workers", "ticket", "answer", "override", "reason"}},
 		{"knowledge.discover", "Discover and review inferred relations", "genesis-discover", "analysis.Discover", []string{"root"}, []string{"discovery_fallback", "provider", "model", "effort", "language", "workers", "ticket", "answer", "override", "reason"}},
 		{"knowledge.delta", "Compare accepted knowledge", "genesis-delta", "analysis.KnowledgeDelta", []string{"root", "id"}, []string{"from", "to", "provider", "model", "effort", "language", "workers", "ticket", "answer"}},
-		{"process", "Process pending work", "genesis-process", "analysis.Process", []string{"root"}, []string{"until", "discovery_fallback", "provider", "model", "effort", "language", "crosscheck", "group_size", "reconcile", "workers", "batch_sections", "batch_bytes", "adaptive_batching", "parallel", "ticket", "answer"}},
+		{"process", "Process pending work", "genesis-process", "analysis.Process", []string{"root"}, []string{"until", "next_only", "expected_step", "review_series", "discovery_fallback", "provider", "model", "effort", "language", "crosscheck", "group_size", "reconcile", "workers", "batch_sections", "batch_bytes", "adaptive_batching", "parallel", "ticket", "answer"}},
 		{"init", "Initialize workspace", "genesis-init", "genesis.Init", []string{"directory"}, []string{"name", "profiles"}},
 		{"add", "Add document", "genesis-add", "genesis.AddWithTeX", []string{"root", "path", "id"}, []string{"tags", "tex"}},
 		{"list.documents", "List documents", "genesis-list", "genesis.List", []string{"root"}, []string{"tags"}},

@@ -54,6 +54,8 @@ type WorkspaceStatus struct {
 	IndexBackend                       string           `json:"index_backend,omitempty"`
 	Crosscheck                         string           `json:"crosscheck,omitempty"`
 	Temporal                           string           `json:"temporal,omitempty"`
+	TemporalDiscovery                  string           `json:"temporal_discovery,omitempty"`
+	TemporalFindings                   map[string]int   `json:"temporal_findings,omitempty"`
 	Events                             int              `json:"events"`
 	TimeLinks                          int              `json:"temporal_links"`
 	TemporalAmbiguous                  int              `json:"temporal_ambiguous"`
@@ -68,7 +70,9 @@ type WorkspaceStatus struct {
 	Findings                           int              `json:"findings"`
 	Projections                        *projection.Plan `json:"projections,omitempty"`
 	Pending                            int              `json:"pending_steps"`
+	ReviewCount                        int              `json:"next_review_count,omitempty"`
 	Next                               *Step            `json:"next,omitempty"`
+	Queue                              []string         `json:"queue,omitempty"`
 	Progress                           *Progress        `json:"progress,omitempty"`
 	structureBatches, knowledgeBatches int
 }
@@ -298,6 +302,10 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root) (bool, erro
 	if v.Temporal != nil {
 		out := v.synthesisResult("temporal")
 		inv.Temporal, inv.Events, inv.TimeLinks, inv.TemporalAmbiguous = out.Index, len(v.Events), len(v.TimeLinks), out.Counts["ambiguous"]
+	}
+	if v.TemporalDiscovery != nil {
+		out := v.synthesisResult("temporal-discovery")
+		inv.TemporalDiscovery, inv.TemporalFindings = out.Index, out.Counts
 	}
 	if v.Reconcile != nil {
 		out := v.synthesisResult("reconcile")

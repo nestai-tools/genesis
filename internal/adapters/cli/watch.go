@@ -34,6 +34,17 @@ func batches(done, total int) string {
 
 func progressLine(p *analysis.Progress) string {
 	parts := []string{printable(p.Phase), printable(p.Stage)}
+	if p.ReviewTotal > 0 {
+		parts = append(parts, fmt.Sprintf("review %d/%d", p.ReviewNumber, p.ReviewTotal))
+	}
+	if x := p.IndexBuild(); x != nil {
+		parts = append(parts, watchui.IndexPhase(x.Phase))
+		if x.Phase == "embedding" && p.Tasks[0].Total > 0 {
+			parts = append(parts, batches(p.Tasks[0].Done, p.Tasks[0].Total))
+		}
+		parts = append(parts, watchui.IndexDetails(*x)...)
+		return strings.Join(parts, " · ")
+	}
 	if len(p.Tasks) == 1 && p.Tasks[0].GlobalTypes > 0 {
 		parts = append(parts, fmt.Sprintf("global review · %d types", p.Tasks[0].GlobalTypes))
 	}
@@ -68,6 +79,15 @@ func progressLine(p *analysis.Progress) string {
 	if reused > 0 {
 		parts = append(parts, fmt.Sprintf("%d reused", reused))
 	}
+	if e := p.ExtractionTotals(); e.FallbackModel != "" {
+		parts = append(parts, "fallback "+printable(e.FallbackModel))
+		if e.FallbackCalls > 0 {
+			parts = append(parts, fmt.Sprintf("%d/%d validated", e.FallbackValidated, e.FallbackCalls))
+		}
+		if e.FallbackReused > 0 {
+			parts = append(parts, fmt.Sprintf("%d reused", e.FallbackReused))
+		}
+	}
 	if blocked > 0 {
 		parts = append(parts, fmt.Sprintf("%d blocked", blocked))
 	}
@@ -84,7 +104,7 @@ func progressLine(p *analysis.Progress) string {
 
 func showProgress(out io.Writer, p *analysis.Progress) {
 	label := "Last process"
-	if p.Phase == "running" || p.Phase == "checking" {
+	if p.Active() {
 		label = "Process"
 	}
 	fmt.Fprintf(out, "%s · %s\n", label, progressLine(p))
@@ -99,7 +119,11 @@ func showProgress(out io.Writer, p *analysis.Progress) {
 			retries += t.Retries
 			splits += t.Splits
 		}
-		fmt.Fprintf(out, "Workers %d/%d busy · %d queued · %d retries · %d splits\n", active, p.Workers, queued, retries, splits)
+		limit := fmt.Sprintf("%d/%d busy", active, p.Workers)
+		if active > p.Workers {
+			limit = fmt.Sprintf("%d busy · reducing to %d", active, p.Workers)
+		}
+		fmt.Fprintf(out, "Workers %s · %d queued · %d retries · %d splits\n", limit, queued, retries, splits)
 	}
 	for _, task := range p.Tasks {
 		for _, worker := range task.Active {
@@ -128,10 +152,10 @@ func showProgress(out io.Writer, p *analysis.Progress) {
 	fmt.Fprintf(out, "Last update · %s", p.Updated.Local().Format("2006-01-02 15:04:05"))
 	if !p.StageStarted.IsZero() {
 		end := p.Updated
-		if p.Phase == "running" {
+		if p.Phase == "running" || p.Phase == "pausing" {
 			end = time.Now()
 		}
-		fmt.Fprintf(out, " · Stage time %s", end.Sub(p.StageStarted).Truncate(time.Second))
+		fmt.Fprintf(out, " · Stage time %s", p.StageElapsed(end).Truncate(time.Second))
 	}
 	fmt.Fprintln(out)
 }
@@ -158,6 +182,7 @@ func refreshInventory(a, b *analysis.Progress, age time.Duration) bool {
 }
 
 type watchOptions struct {
+	workers        int
 	json, ai, a2ui bool
 	provider       string
 }
@@ -211,6 +236,7 @@ func watchStatus(ctx context.Context, root string, out, stderr io.Writer, view w
 		if view.a2ui {
 			return opts.Stream(ctx, out, stderr)
 		}
+		opts.Controls = watchControls(root, defaults.Provider, view.workers)
 		return opts.Run(ctx, out)
 	}
 	ticker := time.NewTicker(interval)

@@ -2,7 +2,7 @@
 
 Lokalny silnik do wersjonowania dokumentów, budowania ich indeksu z pomocą AI i proponowania wiedzy powiązanej z cytatami.
 
-[Dokumentacja](docs/README.md) · [Spis funkcji i pierwsze kroki](docs/features.md) · [Stan realizacji planu](docs/roadmap.md) · [Otwarte zadania](docs/TODO.md)
+[Dokumentacja](docs/README.md) · **[Pełna lista komend CLI](docs/cli.md)** · [Pierwsze kroki](docs/features.md) · [Drzewo relacji w Neo4j](docs/graph.md) · [Stan realizacji planu](docs/roadmap.md) · [Otwarte zadania](docs/TODO.md)
 
 ```bash
 make build
@@ -16,6 +16,8 @@ genesis history book --workspace library
 git -C library log --oneline
 genesis skills
 ```
+
+Po imporcie możesz [wybrać zakres pracy](docs/cli.md#plan-i-przetwarzanie). `genesis process --workspace library --until structure` tworzy strukturę dokumentów, `--until knowledge` kończy na propozycjach, a `--next` wykonuje jeden krok kolejki. Te warianty mogą uruchomić AI. Do lokalnego podglądu służy `genesis plan --workspace library`.
 
 Po przeniesieniu lub skopiowaniu folderu uruchom w nim `genesis init`. Projekt zachowa swój UUID. Identyczne kopie mogą korzystać z tej samej wersji indeksów. Polecenie `genesis list --workspaces --all` pokaże ich stan, a `genesis gc` wyświetli raport o nieużywanych projekcjach. [Przenoszenie, kopie i sprzątanie](docs/workspaces.md).
 
@@ -33,6 +35,8 @@ Jeśli książka zawiera wzory i masz źródło TeX tego samego wydania, dodaj o
 
 Po zatwierdzeniu tożsamości `process` uruchamia [Relation Discovery](docs/GenesisSchemas/discovery/README.md), gdy różne dokumenty mają relacje ze wspólnym artefaktem i różnymi sąsiadami. Sam ten etap uruchomisz przez `genesis knowledge discover --workspace library --workers 4`. Zatwierdzone wnioski są oznaczone jako `inferred` w kartach, `relations` i `ask`.
 
+Aby zatrzymać przebieg przed zatwierdzeniem artefaktów, użyj `genesis process --workspace library --until knowledge`. [Zakres ekstrakcji](docs/process.md#do-propozycji-artefaktów) możesz sprawdzić lokalnie z `--dry-run`.
+
 Następnie [Temporal](docs/GenesisSchemas/temporal/README.md) buduje chronologię z cytatami i zleca AI sprawdzenie dat. [Reconcile](docs/process.md#opcjonalny-reconcile) porównuje informacje o tym samym artefakcie w różnych dokumentach tylko na żądanie. Koszt sprawdzisz przez `genesis plan --workspace library --reconcile`. Pełne porównanie możesz dodać do `process` opcją `--reconcile` lub zlecić osobno. Otwórz `projections/chronology/index.md` lub `projections/reconcile/index.md` w katalogu workspace, aby sprawdzić wynik.
 
 ```bash
@@ -41,9 +45,11 @@ genesis timeline --workspace library --from 1750 --to 1800
 genesis knowledge reconcile --workspace library --workers 4
 ```
 
+Po Temporal można dodatkowo uruchomić [Temporal Discovery](docs/GenesisSchemas/temporal-discovery/README.md). Polecenie `genesis knowledge temporal-discovery --workspace library --plan` pokazuje lokalnie zakres analizy. Uruchomienie bez `--plan` zleca AI szukanie powiązań, rozbieżności, ograniczeń dat i wątków. Wyniki znajdziesz w `projections/chronology/discovery.md`.
+
 W dużych dokumentach `genesis process --workspace library --provider codex --workers 8 --adaptive-batching` uruchamia [równoległą ekstrakcję](docs/process.md#równoległe-partie-jednego-dokumentu) z podziałem trudnych partii i wznowieniem z lokalnej pamięci.
 
-Uruchom `genesis status --workspace library --watch` w drugim terminalu. Klawisz `b` otwiera [mapę pojedynczych partii](docs/process.md#mapa-partii) i listę aktywnych wywołań. Strzałkami wybierasz dokument, a `Enter` rozwija szczegóły. Klawisz `a` prosi AI o ułożenie paneli, `l` przywraca lokalny układ, a `q` zamyka podgląd. [Instrukcja TUI i A2UI](docs/process.md#podgląd-w-terminalu) opisuje też strumienie `--json` i `--a2ui`.
+Uruchom `genesis status --workspace library --watch`. Na pasku `FLOW` wybierz następny krok strzałkami `←` lub `→` i uruchom go klawiszem `Enter`. W wierszu `WORKERS` klawisze `-` i `+` zmieniają [limit równoległych wywołań AI](docs/process.md#zmiana-liczby-workerów) w trakcie pracy. Klawisz `p` wstrzymuje przebieg, `r` go wznawia, a `q` zamyka pulpit. Strzałki `↑` i `↓` wybierają dokument, `Enter` rozwija jego szczegóły. Klawisz `b` otwiera [mapę partii](docs/process.md#mapa-partii). [Instrukcja TUI i A2UI](docs/process.md#podgląd-w-terminalu) opisuje też układ AI i strumienie wyjściowe.
 
 `add` zapisuje [osadzone obrazy](docs/media.md) w `library/documents/book/media/`. Dla książki dodanej wcześniej użyj `genesis project media book --workspace library`. Opcjonalny `genesis-media` dopasowuje obrazy do nagłówków i podpisów na podstawie samego tekstu.
 
@@ -63,9 +69,11 @@ genesis research "Porównaj oba zegarki i sprawdź, do kogo należą." --workspa
 ```
 
 - [Pytania z cytatami](docs/ask.md) · [Porównanie trzech książek w demo1](docs/demo1-queries.md)
+- [Od źródeł do interaktywnej sceny w demo1](docs/demo1-scene.md)
 - [Nawigacja po wiedzy, budżet kontekstu i projekcje w Go](docs/navigation.md)
+- [Walidacja odbudowy z Git i pomiary dla demo1](docs/validation.md)
 - [Analiza artefaktów, kontrola i zatwierdzanie](docs/knowledge.md)
-- [Indeks implementacji i polecenia](docs/README.md)
+- [Indeks implementacji](docs/README.md#co-działa) · [Składnia, opcje i przykłady CLI](docs/cli.md)
 - [Historia Git, migracja i przywracanie](docs/git.md)
 - [Skille i integracja z przyciskami](docs/agents.md)
 - [Genesis Knowledge Schema v1](docs/GenesisSchemas/README.md)

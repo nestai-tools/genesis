@@ -33,6 +33,44 @@ func fixture(n int) analysis.WorkspaceStatus {
 	}
 }
 
+func TestIndexBuildPanel(t *testing.T) {
+	s := fixture(1)
+	now := time.Now()
+	s.Progress = &analysis.Progress{Stage: "project.indexes", Workers: 16, Phase: "running", StageStarted: now.Add(-time.Minute), Updated: now, LastBatchAt: now, Tasks: []analysis.TaskProgress{
+		{Total: 5, Done: 3, Cells: "dddrq", Indexing: analysis.IndexProgress{Backend: "both", Phase: "embedding", Entries: 200, Embedded: 100, Reused: 20, TotalNodes: 500, TotalEdges: 800}},
+	}}
+	m := &model{now: now, height: 28}
+	m.surface.Root = defaultRoot()
+	render := func() string {
+		m.surface.Data = newData(s, Data{}, now)
+		return ansi.Strip(strings.Join(m.progress(118), "\n"))
+	}
+	text := render()
+	for _, want := range []string{"Qwen3 embeddings", "100/180 embedded", "20 reused", "Embedding ETA", "3 / 5 batches"} {
+		if !strings.Contains(text, want) {
+			t.Fatal(want, text)
+		}
+	}
+	if strings.Contains(text, "WORKERS") {
+		t.Fatal(text)
+	}
+	x := s.Progress.IndexBuild()
+	x.Phase, x.Nodes, x.Edges = "graph", 500, 340
+	text = render()
+	if !strings.Contains(text, "Writing Neo4j graph") || !strings.Contains(text, "340/800 edges") || strings.Contains(text, "Embedding ETA") || strings.Contains(text, "3 / 5 batches") {
+		t.Fatal(text)
+	}
+	x.Backend = "neo4j"
+	if strings.Contains(render(), "pgvector") {
+		t.Fatal(render())
+	}
+	x.Backend = "pgvector"
+	x.Phase = "validating"
+	if strings.Contains(render(), "Neo4j") || !strings.Contains(render(), "Validating indexes") {
+		t.Fatal(render())
+	}
+}
+
 func fake(_ context.Context, t analysis.Task) (json.RawMessage, error) {
 	if strings.Contains(t.Prompt, "hidden") || strings.Contains(t.Prompt, "secret") || !json.Valid(t.Schema) {
 		return nil, fmt.Errorf("unexpected model input")

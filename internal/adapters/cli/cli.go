@@ -15,10 +15,11 @@ Commands:
   init [directory]   Initialize and register a workspace.
   add <file>         Import a document into the current or selected workspace.
   list               Show list options for documents and registered workspaces.
-  status [--watch]   Follow processing in the terminal. Add --ai for an AI layout.
+  status [--watch]   Follow stages, start the next step, pause or resume in the terminal.
   plan               Estimate pending work without calling AI.
-  process            Resume analysis, approval, discovery, deltas and views.
+  process [--next]   Resume the full workflow or run one planned step.
   knowledge temporal Extract and review dates, periods and event order.
+  knowledge temporal-discovery Link events, narrow dates and find conflicts and threads after Temporal.
   knowledge reconcile Compare claims and dates across documents.
   knowledge discover Infer and review relations across accepted documents.
   knowledge delta    Compare accepted knowledge across revisions.
@@ -33,7 +34,9 @@ Commands:
   project media      Extract embedded images from the current revision.
   project indexes    Build local Neo4j and pgvector indexes, check --status or --disable.
   retrieve <query>   Find indexed passages using hybrid search and graph neighbors.
+  graph <name|uuid>  Trace accepted Neo4j links as a tree with optional source quotes.
   project knowledge  Plan or build the workspace projections.
+  project validate   Replay Git snapshots and compare with a clean rebuild.
   search <query>     Find accepted artifacts and relevant sections.
   artifact <uuid>    Read an artifact, review decisions and assertions.
   relations <uuid>   Explore links with --depth <n>.
@@ -85,7 +88,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runNavigation(args[0], args[1:], stdout, stderr)
 	case "retrieve":
 		return runIndexes("retrieve", args[1:], stdout, stderr)
+	case "graph":
+		return runIndexes("graph", args[1:], stdout, stderr)
 	case "analyze", "project":
+		if args[0] == "project" && len(args) > 1 && args[1] == "validate" {
+			return runValidation(args[2:], stdout, stderr)
+		}
 		if args[0] == "project" && len(args) > 1 && args[1] == "indexes" {
 			return runIndexes("project.indexes", args[2:], stdout, stderr)
 		}
@@ -94,7 +102,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		return runAnalysis(args[0], args[1:], stdout, stderr)
 	case "knowledge":
-		if len(args) > 1 && (args[1] == "delta" || args[1] == "discover" || args[1] == "temporal" || args[1] == "reconcile") {
+		if len(args) > 1 && (args[1] == "delta" || args[1] == "discover" || args[1] == "temporal" || args[1] == "temporal-discovery" || args[1] == "reconcile") {
 			return runWorkflow("knowledge."+args[1], args[2:], stdout, stderr)
 		}
 		return runKnowledge(args[1:], stdout, stderr)

@@ -26,7 +26,12 @@ func stageTiming(p *analysis.Progress, t Totals, prev Data, now time.Time) Timin
 	fresh := t.Done - t.Reused
 	old := prev.State.Progress
 	same := old != nil && old.RunID == p.RunID && old.Stage == p.Stage && old.StageStarted.Equal(p.StageStarted) && fresh >= prev.Batches.Done-prev.Batches.Reused
-	tm := Timing{From: p.StageStarted, Last: p.LastBatchAt}
+	tm := Timing{From: p.StageStarted, Last: p.LastBatchAt, Baseline: p.RateBaseline}
+	// Advance the estimate across a pause without changing the recorded time
+	// of the last validated response.
+	if !tm.Last.IsZero() {
+		tm.Last = tm.Last.Add(p.PausedSinceBatch)
+	}
 	if tm.From.IsZero() {
 		// With no recorded start, measure only work observed since attaching.
 		if same && !prev.Timing.From.IsZero() {
@@ -42,7 +47,7 @@ func stageTiming(p *analysis.Progress, t Totals, prev Data, now time.Time) Timin
 		}
 	}
 	samples := fresh - tm.Baseline
-	span := tm.Last.Sub(tm.From)
+	span := tm.Last.Sub(tm.From) - p.PausedFor - p.RateElapsed
 	if p.MergeReview() != nil || p.Phase != "running" || tm.From.IsZero() || samples < 3 || span <= 0 || tm.Last.After(now) {
 		return tm
 	}
@@ -76,8 +81,10 @@ func (m *model) timingRows(width int) []string {
 		tm.From = p.StageStarted
 	}
 	end := p.Updated
-	if p.Phase == "running" {
+	if p.Phase == "running" || p.Phase == "pausing" {
 		end = m.now
+	} else if !p.PausedAt.IsZero() {
+		end = p.PausedAt
 	}
 	var fields []string
 	if !tm.From.IsZero() {
@@ -85,12 +92,13 @@ func (m *model) timingRows(width int) []string {
 		if p.StageStarted.IsZero() {
 			label = "Watching"
 		}
-		fields = append(fields, label+" "+bold.Render(clockDuration(end.Sub(tm.From))))
+		fields = append(fields, label+" "+bold.Render(clockDuration(end.Sub(tm.From)-p.PausedFor)))
 	}
 	if !p.Started.IsZero() && !p.Started.Equal(tm.From) {
 		fields = append(fields, "Run "+bold.Render(clockDuration(end.Sub(p.Started))))
 	}
-	if p.Phase == "running" {
+	estimating := p.IndexBuild() == nil || p.IndexBuild().Phase == "embedding"
+	if p.Phase == "running" && estimating {
 		blocked := false
 		for _, task := range p.Tasks {
 			blocked = blocked || len(task.Blocked) > 0
@@ -122,11 +130,13 @@ func (m *model) timingRows(width int) []string {
 			label := "Stage ETA ~"
 			if p.Stage == "knowledge.review" {
 				label = "First pass ETA ~"
+			} else if p.IndexBuild() != nil {
+				label = "Embedding ETA ~"
 			}
 			fields = append(fields, label+mint.Render(tm.Finish.Local().Format(layout)))
 		}
 	}
-	if tm.PerHour > 0 {
+	if estimating && tm.PerHour > 0 {
 		fields = append(fields, muted.Render(fmt.Sprintf("%.1f batches/h", tm.PerHour)))
 	}
 	// Wrap whole labels on small terminals. Compact AI layouts retain the clock.

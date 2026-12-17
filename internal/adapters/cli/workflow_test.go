@@ -74,6 +74,17 @@ func TestWorkflowCLI(t *testing.T) {
 		t.Fatal(status)
 	}
 	temporal := runJSON[analysis.SynthesisResult](t, "knowledge", "temporal", "--workspace", "demo", "--json")
+	previewTime := runJSON[analysis.SynthesisResult](t, "knowledge", "temporal-discovery", "--workspace", "demo", "--plan", "--json")
+	if previewTime.Status != "planned" || previewTime.Counts["groups"] != 0 || previewTime.Task != nil {
+		t.Fatal(previewTime)
+	}
+	if Run([]string{"knowledge", "temporal-discovery", "--plan", "--prepare", "--workspace", "demo"}, io.Discard, io.Discard) == 0 {
+		t.Fatal("plan accepted a prepare request")
+	}
+	noEvents := runJSON[analysis.SynthesisResult](t, "knowledge", "temporal-discovery", "--workspace", "demo", "--prepare")
+	if noEvents.Status != "no_candidates" {
+		t.Fatal(noEvents)
+	}
 	reconcile := runJSON[analysis.SynthesisResult](t, "knowledge", "reconcile", "--workspace", "demo", "--prepare")
 	timeline := runJSON[analysis.Navigation](t, "timeline", "--workspace", "demo", "--from", "1750", "--to", "1800", "--json")
 	if temporal.Status != "complete" || temporal.Index != status.Temporal || temporal.Temporal == nil || reconcile.Status != "no_candidates" || timeline.Total != 0 {
@@ -106,6 +117,29 @@ func TestWorkflowCLI(t *testing.T) {
 	}
 }
 
+func TestWatchControlFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"knowledge", "temporal-discovery", "--retry-blocked", "--prepare"},
+		{"knowledge", "temporal-discovery", "--retry-blocked", "--model", "different"},
+		{"knowledge", "temporal-discovery", "--expect-run", "old"},
+		{"status", "--workers", "2"},
+		{"status", "--watch", "--workers", "0"},
+		{"status", "--watch", "--workers", "33"},
+		{"status", "--watch", "--json", "--workers", "16"},
+		{"status", "--watch", "--a2ui", "--workers", "2"},
+		{"process", "--next", "--until", "structure"},
+		{"process", "--next", "--dry-run"},
+		{"process", "--review-series"},
+		{"process", "--next", "--review-series", "--prepare"},
+		{"process", "--next", "--prepare"},
+		{"process", "--expect-step", "stale"},
+	} {
+		if got := Run(args, io.Discard, io.Discard); got != 2 {
+			t.Errorf("%v returned %d, want usage error", args, got)
+		}
+	}
+}
+
 func TestCLIUntilStructure(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Chdir(t.TempDir())
@@ -120,7 +154,11 @@ func TestCLIUntilStructure(t *testing.T) {
 	if !reflect.DeepEqual(preview, plan) || len(plan.Steps) != 1 || plan.Steps[0].Action != "analyze.structure" {
 		t.Fatal(preview)
 	}
-	for _, value := range []string{"", "knowledge", "structures"} {
+	knowledge := runJSON[analysis.WorkPlan](t, "plan", "--workspace", "demo", "--until", "knowledge", "--json")
+	if len(knowledge.Steps) != 3 || knowledge.Steps[2].Action != "analyze.knowledge" {
+		t.Fatal(knowledge)
+	}
+	for _, value := range []string{"", "review", "structures"} {
 		if Run([]string{"process", "--workspace", "demo", "--until", value, "--dry-run"}, io.Discard, io.Discard) == 0 {
 			t.Fatal(value)
 		}

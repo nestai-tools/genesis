@@ -215,6 +215,21 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 		cite(l.Source, false)
 		edge(l.From, l.To, "time", l.Kind, l.Source.ID)
 	}
+	if v.TemporalDiscovery != nil {
+		events := v.eventMap()
+		for _, f := range v.TemporalDiscovery.Findings {
+			if !accepted(f.History) {
+				continue
+			}
+			add(indexes.Node{ID: f.ID, Kind: "temporal_finding", Label: f.String(), Path: "projections/chronology/discovery.md"})
+			for i, id := range f.Events {
+				edge(f.ID, id, "temporal_evidence", fmt.Sprint(i+1), events[id].Source.ID)
+			}
+			for _, id := range f.Artifacts {
+				edge(id, f.ID, "temporal_finding", f.Kind, "")
+			}
+		}
+	}
 	if v.Reconcile != nil {
 		for _, c := range v.Reconcile.Cases {
 			kind := current(c.History).Decision

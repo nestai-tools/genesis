@@ -18,20 +18,22 @@ import (
 // View is a read-only snapshot for navigation and custom projections.
 // The ordering of Rows is textual within each document, not historical time.
 type View struct {
-	Snapshot         string
-	base             string
-	relationSnapshot string
-	Temporal         *TemporalReport
-	Reconcile        *ReconcileReport
-	Events           []Event
-	TimeLinks        []TemporalLink
-	Compared         map[string]ReconcileFact
-	discovery        *DiscoveryReport
-	Inferred         map[string][]Fact
-	Entities         []Entity
-	ByID             map[string]Entity
-	Rows             map[string][]Fact
-	Sections         []TopicSection
+	Snapshot          string
+	base              string
+	relationSnapshot  string
+	Temporal          *TemporalReport
+	TemporalDiscovery *TemporalDiscoveryReport
+	timeProfiles      []string
+	Reconcile         *ReconcileReport
+	Events            []Event
+	TimeLinks         []TemporalLink
+	Compared          map[string]ReconcileFact
+	discovery         *DiscoveryReport
+	Inferred          map[string][]Fact
+	Entities          []Entity
+	ByID              map[string]Entity
+	Rows              map[string][]Fact
+	Sections          []TopicSection
 	// Indexed by visible section. Kept in memory for questions about the
 	// passages surrounding an accepted fact. Never serialized as facts.
 	passages    map[string][]passage

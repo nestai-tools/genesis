@@ -193,7 +193,7 @@ func (r *researchSession) lookup(ctx context.Context, s *ResearchStep) ([]passag
 				queue = append(queue, b)
 			}
 			for _, h := range v.reviewHints {
-				if h.subject != n.ID && h.target != n.ID {
+				if !slices.Contains(h.artifacts, n.ID) {
 					continue
 				}
 				if (s.Tool == "timeline" && h.kind == "temporal") || (s.Tool == "compare" && h.kind != "temporal" && h.kind != "inferred") || (s.Tool == "relations" && h.kind == "inferred") {

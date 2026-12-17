@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"time"
@@ -15,6 +16,8 @@ import (
 
 type SynthesisOptions struct {
 	WorkflowOptions
+	RetryRun string
+	Plan     bool
 	Override map[string]string
 	Reason   string
 }
@@ -32,13 +35,15 @@ type Judgment struct {
 	At       time.Time `json:"at"`
 }
 type SynthesisResult struct {
-	Status    string                   `json:"status"`
-	Task      *Task                    `json:"task,omitempty"`
-	Index     string                   `json:"index,omitempty"`
-	Temporal  *TemporalReport          `json:"temporal,omitempty"`
-	Reconcile *ReconcileReport         `json:"reconcile,omitempty"`
-	Facts     map[string]ReconcileFact `json:"facts,omitempty"`
-	Counts    map[string]int           `json:"counts,omitempty"`
+	Status            string                   `json:"status"`
+	Task              *Task                    `json:"task,omitempty"`
+	Index             string                   `json:"index,omitempty"`
+	Temporal          *TemporalReport          `json:"temporal,omitempty"`
+	TemporalDiscovery *TemporalDiscoveryReport `json:"temporal_discovery,omitempty"`
+	Profiles          []string                 `json:"profiles,omitempty"`
+	Reconcile         *ReconcileReport         `json:"reconcile,omitempty"`
+	Facts             map[string]ReconcileFact `json:"facts,omitempty"`
+	Counts            map[string]int           `json:"counts,omitempty"`
 }
 
 func judgment(actor, decision, reason string) Judgment {
@@ -62,6 +67,9 @@ func synthesisID(parts ...any) string {
 	return uuid.NewSHA1(uuid.NameSpaceURL, append([]byte("urn:genesis:"), data...)).String()
 }
 func (v *View) synthesisKey(stage string) string {
+	if stage == "temporal-discovery" {
+		return v.timeDiscoveryKey()
+	}
 	if stage == "temporal" {
 		return v.base
 	}
@@ -78,6 +86,9 @@ func (v *View) reportPath(stage string) string {
 	return "knowledge/" + stage + "/" + v.synthesisKey(stage) + "/"
 }
 func (v *View) report(stage string) any {
+	if stage == "temporal-discovery" && v.TemporalDiscovery != nil {
+		return v.TemporalDiscovery
+	}
 	if stage == "temporal" && v.Temporal != nil {
 		return v.Temporal
 	}
@@ -88,7 +99,15 @@ func (v *View) report(stage string) any {
 }
 func (v *View) synthesisResult(stage string) SynthesisResult {
 	r := SynthesisResult{Status: "complete", Index: v.reportPath(stage) + "index.md", Counts: map[string]int{}}
-	if stage == "temporal" {
+	if stage == "temporal-discovery" {
+		r.TemporalDiscovery, r.Profiles = v.TemporalDiscovery, v.timeProfiles
+		for _, f := range v.TemporalDiscovery.Findings {
+			r.Counts[current(f.History).Decision]++
+			if accepted(f.History) {
+				r.Counts[f.Kind]++
+			}
+		}
+	} else if stage == "temporal" {
 		r.Temporal = v.Temporal
 		r.Counts["events"] = len(v.Events)
 		r.Counts["links"] = len(v.TimeLinks)
@@ -147,15 +166,29 @@ func (v *View) checkEvents(r *TemporalReport) error {
 	return err
 }
 
-// Resolve both reports against the current graph, also when a pending report
+// Resolve reports against the current graph, also when a pending report
 // is about to be published in the same transaction as the Markdown views.
 func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
 	v.Temporal, v.Reconcile, v.Events, v.TimeLinks, v.Compared = nil, nil, nil, nil, nil
+	v.TemporalDiscovery, v.timeProfiles = nil, nil
 	v.Snapshot = v.base
 	if v.relationSnapshot != "" {
 		v.Snapshot = v.relationSnapshot
 	}
-	for _, stage := range []string{"temporal", "reconcile"} {
+	for _, stage := range []string{"temporal", "temporal-discovery", "reconcile"} {
+		if stage == "temporal-discovery" {
+			if v.Temporal == nil {
+				continue
+			}
+			schema, err := readSchema(dir)
+			if err != nil {
+				return err
+			}
+			v.timeProfiles = slices.Sorted(maps.Keys(schema.Active.Profiles))
+			if len(v.timeProfiles) == 0 {
+				v.timeProfiles = []string{"auto"}
+			}
+		}
 		raw := data
 		if stage != pending {
 			var err error
@@ -180,6 +213,18 @@ func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
 				return err
 			}
 			v.Temporal = &r
+		} else if stage == "temporal-discovery" {
+			var r TemporalDiscoveryReport
+			if err := validate(stage, raw, &r); err != nil {
+				return err
+			}
+			if r.Snapshot != key {
+				return errors.New("invalid temporal discovery snapshot")
+			}
+			if err := v.checkTimeDiscovery(&r); err != nil {
+				return err
+			}
+			v.TemporalDiscovery = &r
 		} else {
 			var r ReconcileReport
 			if err := validate(stage, raw, &r); err != nil {
@@ -229,6 +274,12 @@ func (v *View) correct(stage string, opt SynthesisOptions) error {
 				return fmt.Errorf("accept both events before accepting link %s", l.ID)
 			}
 			if err := apply(l.ID, &v.Temporal.Links[i].History); err != nil {
+				return err
+			}
+		}
+	} else if stage == "temporal-discovery" {
+		for i, f := range v.TemporalDiscovery.Findings {
+			if err := apply(f.ID, &v.TemporalDiscovery.Findings[i].History); err != nil {
 				return err
 			}
 		}
@@ -282,12 +333,23 @@ func Temporal(ctx context.Context, root string, opt SynthesisOptions, generate G
 	return synthesize(ctx, root, "temporal", opt, generate)
 }
 
+// TemporalDiscovery runs only when explicitly selected. It never schedules Temporal.
+func TemporalDiscovery(ctx context.Context, root string, opt SynthesisOptions, generate Generate) (SynthesisResult, error) {
+	if opt.Plan && (generate != nil || len(opt.Override) > 0 || opt.Ticket != "") {
+		return SynthesisResult{}, errors.New("use plan without a provider, override or ticket")
+	}
+	return synthesize(ctx, root, "temporal-discovery", opt, generate)
+}
+
 // Reconcile compares primary facts and reviewed events across current sources.
 func Reconcile(ctx context.Context, root string, opt SynthesisOptions, generate Generate) (SynthesisResult, error) {
 	return synthesize(ctx, root, "reconcile", opt, generate)
 }
 func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, generate Generate) (SynthesisResult, error) {
 	var out SynthesisResult
+	if opt.RetryRun != "" && (stage != "temporal-discovery" || len(opt.Override) > 0 || opt.Ticket != "" || generate == nil && !opt.Plan) {
+		return out, errors.New("retry requires temporal discovery with a provider or plan")
+	}
 	if err := opt.defaults(root, generate); err != nil {
 		return out, err
 	}
@@ -296,6 +358,7 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 		return out, errors.New("use override with a reason and without a ticket")
 	}
 	var temporal []temporalGroup
+	var discovery timeDiscoveryInput
 	var compare []reconcileGroup
 	var header SynthesisHeader
 	view := func(dir *os.Root, inv *inventory) (*View, error) {
@@ -311,7 +374,14 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 		if err != nil {
 			return err
 		}
+		if stage == "temporal-discovery" && v.Temporal == nil {
+			return errors.New("run genesis knowledge temporal first")
+		}
 		if v.report(stage) != nil {
+			if stage == "temporal-discovery" && opt.Plan {
+				out = SynthesisResult{Status: "planned", Profiles: v.timeProfiles, Index: v.reportPath(stage) + "index.md", Counts: map[string]int{"groups": 0, "events": len(v.Events)}}
+				return nil
+			}
 			if opt.Ticket != "" {
 				return errors.New("stale ticket, report already published")
 			}
@@ -331,10 +401,18 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 		}
 		if stage == "temporal" {
 			temporal = v.temporalGroups()
+		} else if stage == "temporal-discovery" {
+			discovery = timeDiscoveryInput{v.timeProfiles, v.eventMap(), v.TimeLinks, v.timeGroups()}
+			if opt.Plan && opt.RetryRun == "" {
+				out.Status = "planned"
+				out.Profiles = v.timeProfiles
+				out.Counts = discovery.plan()
+				return nil
+			}
 		} else {
 			v.eachReconcileGroup(func(g reconcileGroup) { compare = append(compare, g) })
 		}
-		header = SynthesisHeader{Schema: "genesis." + stage + "/v1", Model: opt.Settings, Snapshot: v.synthesisKey(stage), Groups: len(temporal) + len(compare)}
+		header = SynthesisHeader{Schema: "genesis." + stage + "/v1", Model: opt.Settings, Snapshot: v.synthesisKey(stage), Groups: len(temporal) + len(compare) + len(discovery.groups)}
 		if header.Groups == 0 {
 			if opt.Ticket != "" {
 				return errors.New("stale ticket, no candidates")
@@ -349,15 +427,36 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 	var tracker *progressTracker
 	phase := "failed"
 	if _, nested := ctx.Value(taskKey{}).(taskReporter); !nested && generate != nil {
-		tracker = startProgress(ctx, root, true)
+		tracker, err = beginProgress(ctx, root, "step")
+		if err != nil {
+			return out, err
+		}
 		defer func() { tracker.close(phase) }()
+	}
+	if opt.RetryRun != "" {
+		out.Counts, err = discovery.checkRetry(ctx, root, header, opt.RetryRun, opt.Plan)
+		if err != nil {
+			return out, err
+		}
+		if opt.Plan {
+			out.Status = "planned"
+			return out, nil
+		}
+	}
+	if tracker != nil {
 		tracker.snapshot.Workers = opt.Workers
 		tracker.model(opt.Settings)
 		tracker.stage([]Step{{Action: "knowledge." + stage}})
 		ctx = tracker.task(ctx, 0)
 		generate = limitCalls(generate, opt.Workers)
 	}
-	report, task, err := runSynthesis(ctx, root, stage, header, temporal, compare, opt.WorkflowOptions, generate)
+	var report any
+	var task *Task
+	if stage == "temporal-discovery" {
+		report, task, err = discovery.run(ctx, root, header, opt.WorkflowOptions, generate)
+	} else {
+		report, task, err = runSynthesis(ctx, root, stage, header, temporal, compare, opt.WorkflowOptions, generate)
+	}
 	if errors.Is(err, ErrBlocked) {
 		phase = "blocked"
 	}

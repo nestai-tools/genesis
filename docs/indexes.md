@@ -2,6 +2,10 @@
 
 Źródłem wiedzy do odczytu są pliki Markdown w workspace. Karty znajdują się w `knowledge/artifacts/`, propozycje w `knowledge/reviews/<sha>/artifacts/`, a tekst podzielony na bloki w `documents/<id>/sections/`. Pliki JSON przechowują m.in. UUID, zakresy bajtów, strukturę, decyzje i dane do walidacji. Git zachowuje historię wydań. Obie bazy można odtworzyć z plików workspace.
 
+Do sprawdzenia powtarzalności służy [`genesis project validate --indexes`](validation.md). Porównuje oddzielne generacje, również pod kątem wpływu grupowania tekstów w partie Qwen3 na wektory i kolejność trafień.
+
+Do przeglądania powiązań w samym Neo4j służy [`genesis graph`](graph.md). Na przykład `genesis graph "Czerwona Królowa" --workspace demo1 --depth 2` pokazuje dwa poziomy drzewa. Zapytanie korzysta tylko z lokalnego grafu i plików workspace.
+
 ## Jak Genesis dobiera kontekst
 
 W Genesis RAG łączy wyszukiwanie źródeł z przygotowaniem odpowiedzi przez model językowy. Qwen3 koduje tekst jako wektor, a pgvector porównuje go z wektorami kart i sekcji. Wysoka pozycja w wynikach oznacza dopasowanie do zapytania. Aby ustalić, czy źródło potwierdza twierdzenie, trzeba odczytać odpowiedni blok Markdown. [Próba z hasłem „o bieganiu”](research.md#próba-z-qwen3-na-haśle-o-bieganiu) pokazuje oba kroki.
@@ -33,13 +37,43 @@ docker compose --env-file "$HOME/.config/genesis/indexes.env" ps
 
 Zatrzymaj usługi przez `docker compose --env-file "$HOME/.config/genesis/indexes.env" stop`. Ponownie uruchom `./deploy/start.sh`. Obliczanie wektorów i `retrieve` działają lokalnie. Wywołania generatywne `process`, `ask` i `research` nadal przekazują wybrane dane dostawcy AI lub agentowi.
 
+## Podgląd budowy indeksów
+
+W drugim terminalu uruchom `genesis status --workspace library --watch`. Zarówno osobne `genesis project indexes`, jak i krok `project.indexes` w `genesis process` raportują postęp w `.genesis/progress.json`. Podczas pełnego przebiegu identyfikator i zegar procesu pozostają wspólne dla wszystkich etapów.
+
+- **Qwen3 embeddings** pokazuje liczbę zakończonych partii, ETA obliczeń oraz liczbę nowych i ponownie użytych wektorów. Każda partia może zawierać inną liczbę tekstów. Mapa partii i ETA dotyczą wyłącznie nowych obliczeń.
+- **Writing pgvector entries** oznacza zapis listy wpisów wyszukiwania. Jeżeli wszystkie wektory są dostępne, Genesis przechodzi od razu do zapisu.
+- **Writing Neo4j graph** pokazuje liczby zapisanych węzłów i krawędzi. Procent dotyczy obu rodzajów rekordów łącznie.
+- **Validating indexes** i **Publishing indexes** oznaczają sprawdzenie danych i publikację nowej generacji. Po pomyślnym zakończeniu `genesis project indexes --workspace library --status` powinno zwrócić `current`.
+
+`status --json` udostępnia szczegóły w `progress.tasks[0].indexing`. Odczyt stanu, wyłączenie indeksów i wywołanie bez zmian nie zastępują ostatniego przebiegu. Automatyczne odświeżenie wywołane przez inne samodzielne polecenie pozostawia jego dotychczasowy zapis postępu.
+
 ## Zmiana modelu na Qwen3
 
 Po aktualizacji programu uruchom `./deploy/start.sh` w repozytorium i `genesis project indexes --workspace library` osobno dla każdego aktywnego workspace. `--rebuild` jest opcjonalne. Status `stale` przy starszej generacji oznacza, że trzeba przeliczyć indeks. Sprawdź `model`, `format` i `generation` przez `genesis project indexes --workspace library --status --json`. Dane logowania, oryginały, Markdown, UUID i wyniki analizy pozostają bez zmian. Nie trzeba uruchamiać ponownie `process`.
 
 - [Pobieranie wag](../deploy/embeddings/fetch.py) podczas budowy obrazu używa przypiętej rewizji oraz sum SHA-256 modelu i tokenizera. [Usługa](../deploy/embeddings/service.py) wysyła instrukcję wyszukiwania tylko w zapytaniu. Długie teksty dzieli lokalnie na odcinki do 512 tokenów razem z instrukcją i tokenem końca tekstu. Odczytuje stan ostatniego rzeczywistego tokenu, sumuje reprezentacje odcinków i normalizuje wektor.
 - [Adapter pgvector](../projection/indexes/semantic.go) usuwa ograniczenie `vector(384)` ze starszej tabeli. Pozwala to przechować starsze wektory w czasie tworzenia nowej generacji. Klucz uwzględnia model. Genesis przed publikacją sprawdza generację i rozmiar wektorów. Zapytania do pgvector używają wyłącznie generacji zgodnej z modelem aplikacji.
-- Przeliczenie pierwszej generacji na CPU może trwać długo. Genesis łączy wejścia według długości. Między partiami model obsługuje w pierwszej kolejności zapytania. Po przerwaniu ponów `genesis project indexes`. Zatwierdzone partie pozostają w pamięci podręcznej PostgreSQL. Przy zmianie dokumentu ponownego przeliczenia wymagają tylko nowe treści.
+- Przeliczenie pierwszej generacji na CPU może trwać długo. Po przerwaniu ponów `genesis project indexes`. Zatwierdzone partie pozostają w pamięci podręcznej PostgreSQL. Przy zmianie dokumentu ponownego przeliczenia wymagają tylko nowe treści.
+
+### Qwen3 i niezależność od partii
+
+Wersja `qwen3-embedding-0.6b-c25a394-u8-single-v2` zachowuje wagi i wymiar wektora. Klient grupuje opisy w żądania HTTP. Tokenizer pracuje na grupie, a ONNX dostaje za każdym razem tylko jeden fragment, bez dopełniania do długości innego tekstu. Zapytania interaktywne mają pierwszeństwo między fragmentami. Przy długich opisach usługa sumuje wektory fragmentów w kolejności tekstu i normalizuje wynik.
+
+Po przejściu z `u8-last-v1` uruchom aktualną wersję CLI i usługi. Starsza generacja ma stan `stale`. Pierwsze odświeżenie przelicza wektory pod nowym kluczem. W razie błędu Genesis zachowuje wskaźnik poprzedniej generacji. Dla każdej kolejnej biblioteki wystarczy powtórzyć polecenia `project indexes`. W środowisku ze standardową lokalizacją konfiguracji możesz wymienić samą usługę kodującą.
+
+```bash
+make build
+docker compose --env-file "$HOME/.config/genesis/indexes.env" up -d --no-deps --build --wait embeddings
+genesis project indexes --workspace library
+genesis project indexes --workspace library --status --json
+```
+
+[Test niezależności kodowania](../projection/indexes/semantic_test.go) porównuje bezpośrednio wektory dla pojedynczych i pogrupowanych opisów, duplikatów, przestawionej kolejności, zapytań i tekstu podzielonego na fragmenty. Wymaga działających usług lokalnych. [Walidator](validation.md) dodatkowo sprawdza wyniki całego procesu z historią Git.
+
+```bash
+GENESIS_TEST_INDEXES=1 go test -count=1 -run '^TestQwenBatchIndependence$' ./projection/indexes
+```
 
 ## Włączenie i cykl życia
 

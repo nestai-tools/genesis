@@ -17,6 +17,7 @@ import (
 type Reader func(context.Context) (analysis.WorkspaceStatus, bool, error)
 
 type Options struct {
+	Controls Controls
 	Read     Reader
 	Interval time.Duration
 	Auto     bool
@@ -85,19 +86,22 @@ type snapshot struct {
 	err     error
 }
 type model struct {
-	opts             Options
-	ctx              context.Context
-	surface          Surface
-	width, height    int
-	selected, offset int
-	detail, ai, busy bool
-	batchView        bool
-	colorTiles       bool
-	seq              int
-	cancel           context.CancelFunc
-	note             string
-	err              error
-	now              time.Time
+	resize                 workerRequest
+	focus                  string
+	launching, controlling bool
+	opts                   Options
+	ctx                    context.Context
+	surface                Surface
+	width, height          int
+	selected, offset       int
+	detail, ai, busy       bool
+	batchView              bool
+	colorTiles             bool
+	seq                    int
+	cancel                 context.CancelFunc
+	note                   string
+	err                    error
+	now                    time.Time
 }
 
 func (o Options) Run(ctx context.Context, out io.Writer) error {
@@ -143,6 +147,48 @@ func (m *model) compose() tea.Cmd {
 
 type poll struct{}
 
+type controlResult struct {
+	launch bool
+	err    error
+}
+
+func (m *model) runStep() tea.Cmd {
+	s := m.surface.Data.State
+	var token string
+	start := m.opts.Controls.RunNext
+	switch {
+	case m.canRetry() && m.focus == s.Progress.Stage:
+		start, token = m.opts.Controls.RetryBlocked, s.Progress.RunID
+	case m.currentStep() && s.Next.Action == m.focus:
+		token = s.NextToken()
+		if m.reviewSeries() {
+			start = m.opts.Controls.RunReviews
+		}
+	default:
+		m.note = "Only the next step can start when idle"
+		return nil
+	}
+	m.launching = true
+	m.note = ""
+	m.focus = ""
+	workers := max(1, m.opts.Controls.Workers)
+	return func() tea.Msg { return controlResult{launch: true, err: start(token, workers)} }
+}
+
+func (m *model) pause(paused bool) tea.Cmd {
+	if m.controlling || !m.canPause() {
+		return nil
+	}
+	p := m.surface.Data.State.Progress
+	if paused == (p.Phase == "paused" || p.Phase == "pausing") {
+		return nil
+	}
+	fn, id := m.opts.Controls.Pause, p.RunID
+	m.note = ""
+	m.controlling = true
+	return func() tea.Msg { return controlResult{err: fn(id, paused)} }
+}
+
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case tea.ColorProfileMsg:
@@ -153,6 +199,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		if v.Width > 0 && v.Height > 0 {
 			m.width, m.height = v.Width, v.Height
+			if v.Height < 10 || v.Width < 34 {
+				m.focus = ""
+			}
 		}
 	case snapshot:
 		if v.err != nil {
@@ -160,8 +209,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		m.now = time.Now()
+		m.observeWorkers(v.state.Progress)
 		var ask tea.Cmd
 		if v.changed {
+			previous := m.surface.Data.State
+			retryChanged := previous.Progress.CanRetryTimeDiscovery() && (!v.state.Progress.CanRetryTimeDiscovery() || previous.Progress.RunID != v.state.Progress.RunID)
+			if m.focus != "" && (retryChanged || previous.NextToken() != v.state.NextToken() || previous.Progress.Active() != v.state.Progress.Active()) {
+				m.focus = ""
+			}
 			event := m.surface.Snapshot(v.state, m.now)
 			if err := m.surface.Apply(event); err != nil {
 				m.err = err
@@ -175,6 +230,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(ask, tea.Tick(m.opts.Interval, func(time.Time) tea.Msg { return poll{} }))
 	case poll:
 		return m, m.read
+	case workerReply:
+		return m, m.workerResult(v)
+	case controlResult:
+		if v.launch {
+			m.launching = false
+		} else {
+			m.controlling = false
+		}
+		if v.err != nil {
+			m.note = clean(v.err.Error())
+		}
 	case layoutResult:
 		if v.seq != m.seq {
 			return m, nil
@@ -190,7 +256,38 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		docs := len(m.surface.Data.State.Documents)
 		hasDocs := docs > 0 && slices.Contains(m.surface.Root.Children, "documents")
 		switch v.String() {
+		case "+", "=", "]":
+			return m, m.adjustWorkers(1)
+		case "-", "[":
+			return m, m.adjustWorkers(-1)
+		case "left", "right", "tab":
+			if !m.batchView {
+				switch v.String() {
+				case "tab":
+					if m.focus != "" {
+						m.focus = ""
+					} else {
+						m.selectStage(0)
+					}
+				case "left":
+					m.selectStage(-1)
+				default:
+					m.selectStage(1)
+				}
+			}
+		case "p", "r", "space", " ":
+			if v.String() == "r" && m.canRetry() {
+				m.batchView = false
+				m.focus = m.surface.Data.State.Progress.Stage
+				m.note = ""
+				return m, nil
+			}
+			if m.canPause() {
+				key := v.String()
+				return m, m.pause(key == "p" || key != "r" && m.surface.Data.State.Progress.Phase == "running")
+			}
 		case "b":
+			m.focus = ""
 			m.batchView = !m.batchView
 			m.offset = 0
 		case "ctrl+c", "q", "esc":
@@ -207,14 +304,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.err = m.surface.Apply(Local())
 			}
 		case "up", "k":
+			m.focus = ""
 			if hasDocs {
 				m.selected = max(0, m.selected-1)
 			}
 		case "down", "j":
+			m.focus = ""
 			if hasDocs {
 				m.selected = min(docs-1, m.selected+1)
 			}
 		case "enter":
+			if m.focus != "" && !m.batchView {
+				return m, m.runStep()
+			}
 			if hasDocs {
 				m.detail = !m.detail
 			}

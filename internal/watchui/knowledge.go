@@ -63,6 +63,9 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 	if p := s.Progress; p != nil && len(p.Tasks) > 0 {
 		task := p.Tasks[0]
 		switch p.Stage {
+		case "knowledge.temporal-discovery":
+			d := task.Synthesis
+			line("TIME DISCOVERY", number(d.Cases)+" proposed", number(d.Reviewed)+" reviewed")
 		case "knowledge.crosscheck":
 			c := task.Check
 			if c.Artifacts > 0 {
@@ -100,10 +103,14 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 	if s.Discovery != "" {
 		line("DISCOVERY", number(s.Inferred)+" inferred", number(s.AmbiguousRelations)+" ambiguous")
 	}
-	if s.Temporal != "" && (s.Progress == nil || s.Progress.Stage != "knowledge.temporal" || s.Progress.Phase != "running") {
+	if s.Temporal != "" && (!s.Progress.Active() || s.Progress.Stage != "knowledge.temporal") {
 		line("CHRONOLOGY", number(s.Events)+" events", number(s.TimeLinks)+" links", number(s.TemporalAmbiguous)+" ambiguous")
 	}
-	if s.Reconcile != "" && (s.Progress == nil || s.Progress.Stage != "knowledge.reconcile" || s.Progress.Phase != "running") {
+	if s.TemporalDiscovery != "" && (!s.Progress.Active() || s.Progress.Stage != "knowledge.temporal-discovery") {
+		f := s.TemporalFindings
+		line("TIME DISCOVERY", number(f["accept"])+" accepted", number(f["thread"])+" threads", number(f["conflict"])+" conflicts", number(f["ambiguous"])+" ambiguous")
+	}
+	if s.Reconcile != "" && (!s.Progress.Active() || s.Progress.Stage != "knowledge.reconcile") {
 		line("SOURCES", number(s.Comparisons)+" comparisons", number(s.Conflicts)+" conflicts", number(s.Unresolved)+" ambiguous")
 	}
 	if s.Status == "ready" && a.Artifacts > 0 {

@@ -94,7 +94,7 @@ func (v *View) passagesFor(query string, facts map[passageKey][]string) [][]pass
 	}
 	for _, h := range v.reviewHints {
 		hit := strings.Contains(normalizeQuery(h.statement), q)
-		if !hit && !namedIDs[h.subject] && !namedIDs[h.target] {
+		if !hit && !slices.ContainsFunc(h.artifacts, func(id string) bool { return namedIDs[id] }) {
 			continue
 		}
 		score := 18
@@ -194,13 +194,14 @@ func (v *View) selectPassages(queries []string, budget int) ([]passage, int, int
 }
 
 type reviewContext struct {
-	id, kind, statement, subject, target string
-	sources                              []*Citation
+	id, kind, statement string
+	artifacts           []string
+	sources             []*Citation
 }
 
 func (v *View) prepareReviewHints() {
-	add := func(id, kind, text, subject, target string, sources ...*Citation) {
-		v.reviewHints = append(v.reviewHints, reviewContext{id, kind, strings.Join(strings.Fields(text), " "), subject, target, sources})
+	add := func(id, kind, text string, artifacts []string, sources ...*Citation) {
+		v.reviewHints = append(v.reviewHints, reviewContext{id, kind, strings.Join(strings.Fields(text), " "), artifacts, sources})
 	}
 	if v.Reconcile != nil {
 		for _, c := range v.Reconcile.Cases {
@@ -208,24 +209,38 @@ func (v *View) prepareReviewHints() {
 			if kind == "unrelated" {
 				continue
 			}
-			add(c.ID, kind, v.caseText(c), c.Subject, "", v.Compared[c.Left].Source, v.Compared[c.Right].Source)
+			add(c.ID, kind, v.caseText(c), []string{c.Subject}, v.Compared[c.Left].Source, v.Compared[c.Right].Source)
 		}
 	}
 	for _, n := range v.Entities {
 		for _, f := range v.Inferred[n.ID] {
 			if n.ID == f.Subject {
-				add(f.ID, f.Kind, strings.TrimPrefix(v.statement(f), "[inferred] "), f.Subject, f.Target, f.Sources...)
+				add(f.ID, f.Kind, strings.TrimPrefix(v.statement(f), "[inferred] "), []string{f.Subject, f.Target}, f.Sources...)
 			}
 		}
 	}
 	events := map[string]Event{}
 	for _, e := range v.Events {
 		events[e.ID] = e
-		add(e.ID, "temporal", v.eventText(e), e.Artifact, "", e.Source)
+		add(e.ID, "temporal", v.eventText(e), []string{e.Artifact}, e.Source)
 	}
 	for _, l := range v.TimeLinks {
 		a, b := events[l.From], events[l.To]
-		add(l.ID, "temporal", v.eventText(a)+" → "+l.Kind+" → "+v.eventText(b), a.Artifact, b.Artifact, a.Source, b.Source, l.Source)
+		add(l.ID, "temporal", v.eventText(a)+" → "+l.Kind+" → "+v.eventText(b), []string{a.Artifact, b.Artifact}, a.Source, b.Source, l.Source)
+	}
+	if v.TemporalDiscovery != nil {
+		for _, f := range v.TemporalDiscovery.Findings {
+			if !accepted(f.History) {
+				continue
+			}
+			var citations []*Citation
+			var names []string
+			for _, id := range f.Events {
+				citations = append(citations, events[id].Source)
+				names = append(names, v.eventText(events[id]))
+			}
+			add(f.ID, "temporal", "[Temporal Discovery] "+f.String()+" · "+f.Reason+" · "+strings.Join(names, " / "), f.Artifacts, citations...)
+		}
 	}
 }
 

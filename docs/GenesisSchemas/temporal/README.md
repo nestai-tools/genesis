@@ -36,6 +36,8 @@ W `.genesis/analysis/<ticket>.failures` znajdziesz numer partii, etap, gałąź 
 
 ## Odczyt i korekty
 
+Po zatwierdzeniu chronologii można dodatkowo uruchomić [Temporal Discovery](../temporal-discovery/README.md). Zestawia zdarzenia z różnych dokumentów i grup, zachowuje alternatywne opisy, wskazuje sprzeczności oraz wyznacza wątki powiązane z artefaktami.
+
 `knowledge/temporal/<snapshot_sha256>/report.json` i `index.md` zachowują wszystkie propozycje, cytaty i decyzje. `projections/chronology/index.md` oraz `projections/chronology/<uuid>.md` pokazują przyjęte zdarzenia. [Filtry i stronicowanie](../../navigation.md#chronologia) działają lokalnie.
 
 `--override` przyjmuje UUID zdarzenia lub powiązania i jedną z trzech decyzji. Można podać kilka korekt z jednym `--reason`. Wycofanie zdarzenia ukrywa zależne powiązania. Przywrócenie wymaga spójnej chronologii. Zmiana zestawu zaakceptowanych zdarzeń dezaktualizuje raport [Reconcile](../reconcile/README.md). Kolejne porównanie wymaga jawnego zlecenia. Poprzedni raport pozostaje dostępny do audytu.

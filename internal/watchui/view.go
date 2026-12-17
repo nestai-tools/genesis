@@ -50,6 +50,8 @@ func stageName(action string) string {
 	switch action {
 	case "analyze.structure":
 		return "Structure analysis"
+	case "analyze.media":
+		return "Media analysis"
 	case "analyze.knowledge":
 		return "Knowledge extraction"
 	case "knowledge.verify":
@@ -58,6 +60,8 @@ func stageName(action string) string {
 		return "Cross-check"
 	case "project.indexes":
 		return "Local graph and semantic indexes"
+	case "knowledge.temporal-discovery":
+		return "Temporal discovery + review"
 	case "knowledge.temporal":
 		return "Temporal analysis + review"
 	case "knowledge.reconcile":
@@ -86,6 +90,22 @@ func stageName(action string) string {
 }
 
 func progressStage(p *analysis.Progress) string {
+	if p.ReviewTotal > 0 {
+		label := fmt.Sprintf("Review %d/%d", p.ReviewNumber, p.ReviewTotal)
+		if x := p.IndexBuild(); x != nil {
+			return label + " · Indexes · " + IndexPhase(x.Phase)
+		}
+		if p.MergeReview() != nil {
+			return label + " · Merge checks"
+		}
+		if len(p.Tasks) == 1 && p.Tasks[0].ID != "" {
+			return label + " · " + clean(p.Tasks[0].ID)
+		}
+		return label
+	}
+	if x := p.IndexBuild(); x != nil {
+		return "Local indexes · " + IndexPhase(x.Phase)
+	}
 	if len(p.Tasks) == 1 && p.Tasks[0].GlobalTypes > 0 {
 		return fmt.Sprintf("Global schema review · %d types", p.Tasks[0].GlobalTypes)
 	}
@@ -138,13 +158,13 @@ func (m *model) progress(width int) []string {
 	}
 	if p != nil {
 		phase, stage = p.Phase, progressStage(p)
-		if phase != "running" && phase != "checking" {
+		if !p.Active() {
 			stage = "Last run · " + stage
 		}
 	}
 	color := mint
 	switch phase {
-	case "failed", "blocked", "stale", "stopped", "partial":
+	case "failed", "blocked", "stale", "stopped", "partial", "paused", "pausing":
 		color = amber
 	}
 	heading := bold.Render(stage)
@@ -159,7 +179,18 @@ func (m *model) progress(width int) []string {
 	summary := fmt.Sprintf("%d documents", len(s.Documents))
 	if p != nil {
 		summary = fmt.Sprintf("%d validated batches", t.Done)
-		if task := p.MergeReview(); task != nil {
+		if x := p.IndexBuild(); x != nil && x.Phase != "embedding" {
+			summary = clean(x.Backend)
+			if x.Backend == "both" {
+				summary = "pgvector + Neo4j"
+			}
+			if x.Phase == "graph" {
+				done, total := x.Nodes+x.Edges, x.TotalNodes+x.TotalEdges
+				if total > 0 {
+					summary = mint.Render(fmt.Sprintf("%.1f%%", 100*float64(done)/float64(total))) + "  graph records"
+				}
+			}
+		} else if task := p.MergeReview(); task != nil {
 			if r := task.Review; r.RecheckWorkers > 0 && r.Candidates > 0 {
 				summary = mint.Render(fmt.Sprintf("%.1f%%", 100*float64(r.Resolved)/float64(r.Candidates))) + fmt.Sprintf("  %d/%d identities resolved · %d rechecked", r.Resolved, r.Candidates, task.Rechecked())
 			} else {
@@ -176,15 +207,21 @@ func (m *model) progress(width int) []string {
 		}
 	}
 	rows = append(rows, pair(summary, blue.Render(m.surface.Highlight()), w))
+	if x := p.IndexBuild(); x != nil {
+		for _, line := range IndexDetails(*x) {
+			rows = append(rows, strings.Split(ansi.Wrap(line, w, ""), "\n")...)
+		}
+	}
 	rows = append(rows, m.timingRows(w)...)
 	updatedRow := len(rows) - 1
-	if p != nil && (t.Total > 0 || p.MergeReview() != nil) {
+	showBatches := p.IndexBuild() == nil || p.IndexBuild().Phase == "embedding" || m.batchView
+	if p != nil && showBatches && (t.Total > 0 || p.MergeReview() != nil) {
 		batches := m.batchMap(p, w)
-		if p.Workers > 0 && len(batches) > 0 {
+		if p.Workers > 0 && p.IndexBuild() == nil && len(batches) > 0 {
 			updatedRow = len(rows)
 		}
 		rows = append(rows, batches...)
-	} else if m.batchView {
+	} else if m.batchView && p.IndexBuild() == nil {
 		rows = append(rows, muted.Render("Waiting for a batch plan…"))
 	}
 	if p != nil && m.surface.Root.Density != "compact" && !m.batchView {
@@ -352,6 +389,39 @@ func (m *model) footer(w int) string {
 			keys = []string{"b back", "pgup/dn", "q quit"}
 		}
 	}
+	if !m.batchView && m.height >= 10 && len(m.surface.Data.State.Documents) > 0 {
+		keys = append([]string{"←→ steps"}, keys...)
+		if m.focus != "" {
+			keys = []string{"←→ steps", "tab docs", "b batches", "a AI layout", "l local", "pgup/dn scroll", "q quit"}
+			if w < 86 {
+				keys = []string{"←→ steps", "tab docs", "b batches", "a AI", "l local", "pgup/dn", "q quit"}
+			}
+			if m.currentStep() && m.surface.Data.State.Next.Action == m.focus {
+				keys = append([]string{"enter run"}, keys...)
+			}
+		}
+	}
+	if m.canRetry() {
+		key := "r retry blocked"
+		if m.focus == m.surface.Data.State.Progress.Stage {
+			key = "enter retry blocked"
+		}
+		keys = append([]string{key}, keys...)
+	}
+	if m.canPause() {
+		key := "p pause"
+		if m.surface.Data.State.Progress.Phase != "running" {
+			key = "r resume"
+		}
+		keys = append([]string{key}, keys...)
+	}
+	if w < 86 || lg.Width(strings.Join(keys, "  ")) > w {
+		keys = append([]string{"q quit"}, slices.DeleteFunc(keys, func(k string) bool { return k == "q quit" })...)
+	}
+	// Keep shortcuts intact when the terminal is too narrow for the full menu.
+	for len(keys) > 1 && lg.Width(strings.Join(keys, "  ")) > w {
+		keys = keys[:len(keys)-1]
+	}
 	for i, k := range keys {
 		key, label, _ := strings.Cut(k, " ")
 		keys[i] = mint.Render(key)
@@ -369,12 +439,12 @@ func (m *model) content(width int) ([]string, int) {
 		panels = []string{"progress"}
 	}
 	for i, id := range panels {
-		if i > 0 && m.height >= 22 && m.surface.Root.Density == "normal" {
+		if i > 0 && m.height >= 26 && m.surface.Root.Density == "normal" {
 			body = append(body, "")
 		}
 		body = append(body, m.panel(id, width)...)
 	}
-	available := m.height - 3
+	available := m.height - 3 - len(m.pipelineRows(width))
 	if m.note != "" {
 		available--
 	}
@@ -427,6 +497,7 @@ func (m *model) screen() string {
 		pos := fmt.Sprintf(" %d–%d / %d ", offset+1, end, len(body))
 		divider = faint.Render(strings.Repeat("─", max(0, width-lg.Width(pos)))) + muted.Render(pos)
 	}
+	rows = append(rows, m.pipelineRows(width)...)
 	rows = append(rows, divider, m.footer(width))
 	margin := strings.Repeat(" ", (m.width-width)/2)
 	for i, line := range rows {

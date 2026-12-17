@@ -1,6 +1,6 @@
 # Genesis · stan realizacji planu
 
-**Przegląd z 16 grudnia 2026 r.** · [Spis funkcji](features.md) · [Zadania do wykonania](TODO.md) · [Historia zmian](../CHANGELOG.md)
+**Przegląd z 16 grudnia 2026 r.** · [Spis funkcji](features.md) · [Komendy CLI](cli.md) · [Zadania do wykonania](TODO.md) · [Historia zmian](../CHANGELOG.md)
 
 Genesis obsługuje już drogę od importu przez analizę i zatwierdzenie wiedzy do odpowiedzi z cytatami. Do zamknięcia pierwszego etapu brakuje udokumentowanych prób na rzeczywistych materiałach. W szerszym MVP najwięcej pracy pozostaje przy rozszerzaniu projekcji, pomiarach i kontroli przyszłych automatycznych zmian wiedzy.
 
@@ -10,6 +10,10 @@ Genesis obsługuje już drogę od importu przez analizę i zatwierdzenie wiedzy 
 | [MVP z RFC](#realizacja-mvp) | 6 z 16 | 6 z 16 | 4 z 16 |
 
 **Jak czytać zestawienie.** Ocena dotyczy konkretnego kryterium z planu. „Potwierdzone” oznacza, że w repozytorium lub w opisanej próbie jest dowód spełnienia kryterium. „Częściowe” wskazuje działający fragment i brakujący warunek. „Do wdrożenia” oznacza brak wymaganego mechanizmu. Liczby opisują kryteria o różnej pracochłonności. Oba plany częściowo się pokrywają.
+
+## Uzupełnienie z 17 grudnia
+
+W terminalu można już [uruchomić jeden krok, zmienić limit workerów i wznowić pracę](process.md#sterowanie-przebiegiem). [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) dodaje opcjonalne wnioski o wątkach i relacjach między zdarzeniami. [Próba z audiobookiem](demo1-scene.md) pokazuje, jak agent może wykorzystać zatwierdzoną wiedzę do przygotowania karty sceny w JSON. Karta jest przykładem danych dla przyszłej aplikacji. Kryteria publicznego Projection SDK i Runtime w tabeli MVP pozostają częściowo spełnione.
 
 ## Odbiór etapu 1
 
@@ -50,7 +54,7 @@ Punktem odniesienia jest [tabela 17.3 RFC v0.3](GENESIS-architecture-v0.3.md#173
 | MVP-06 | Projection SDK | [Kontrakt strony w Go](navigation.md#dodawanie-projekcji-w-go) i [test kompozycji](../projection/build_test.go) ze wspólną zależnością. | Pokazać dwie własne projekcje i trzecią złożoną na publicznym kontrakcie projekcji z wersją, zależnościami i publikacją poza kodem Core. |
 | MVP-07 | Runtime | [Silnik stron](../projection/build.go) sprawdza graf zależności, wykrywa cykle, przelicza zmienione wejścia i oferuje pełną odbudowę. [Indeksy](../projection/indexes/runtime.go) mają własny cykl. | Ujednolicić punkty wznowienia i unieważnianie zależności dla różnych adapterów. Sprawdzić wznowienie po przerwaniu budowy w połowie grafu. |
 | MVP-09 | Publikacja | [Operacje na plikach Git](../internal/workspace/git_test.go) mają mechanizm wycofania. [Indeksy](../analysis/indexes.go) publikują zweryfikowaną generację. | Przerwać publikację zestawu wymaganych projekcji. Wykazać spójny odczyt poprzedniego lub nowego zestawu i wznowienie po awarii. Uwzględnić tryb bez opcjonalnych baz. |
-| MVP-10 | Benchmark | Są [czasy importu](demo2-tex.md), [pomiary audytu](crosscheck-cost.md) oraz [test zgodności budowy przyrostowej z pełną](../projection/build_test.go). | Wykonać powtarzalny pomiar całego cyklu na jednym zestawie danych, wraz z aktualizacją, odtworzeniem z Git i porównaniem plików. [Scenariusz poniżej](#próba-przyrostowa). |
+| MVP-10 | Benchmark | [Walidator i wyniki demo1](validation.md) obejmują wspólną kartę, publikację, odbudowę z Git, indeksy i wyszukiwanie. Potwierdzono [powtarzalność Qwen3](validation.md#wynik-po-zmianie-kodera). Dostępne są też [czasy importu](demo2-tex.md) i [pomiary audytu](crosscheck-cost.md). | Zmierzyć cały cykl od importu po akceptację na tym samym zbiorze. [Scenariusz poniżej](#próba-przyrostowa). |
 | MVP-11 | Token Awareness | [Estymator](../projection/build.go) liczy znaki Unicode, dzieli przez cztery i zaokrągla w górę. Manifest uwzględnia wersję estymatora i wspólne zależności tylko raz w sumie strony. [Kontekst](navigation.md) korzysta z budżetu. | Przypisać tokenizer i wersję do zasobów, sprawdzić liczniki na znanym tekście i przeliczenie po zmianie tokenizera. Dzisiejszy szacunek może różnić się od rozliczenia modelu. |
 | MVP-16 | Dwie domeny | [Zapytania z demo1](demo1-queries.md), [duże dokumenty z demo2](demo2-tex.md) i [testy nawigacji](../analysis/navigation_test.go) dają materiał do regresji. | Wykonać [scenariusze 16.3](GENESIS-architecture-v0.3.md#163-rozszerzenie-obu-scenariuszy-nawigacja-i-ewolucja) dla instrukcji technicznej i wskazanych ksiąg Biblii. Zmierzyć trafność nawigacji, koszty, regresje oraz błędne zgody i odmowy guarda. |
 
@@ -65,7 +69,7 @@ Punktem odniesienia jest [tabela 17.3 RFC v0.3](GENESIS-architecture-v0.3.md#173
 
 ## Próba przyrostowa
 
-Najbliższy proponowany test łączy minimalną demonstrację z RFC z MVP-10. Można go przygotować na obecnym silniku, bez uruchamiania prac nad autonomicznym zapisem.
+Scenariusz łączy minimalną demonstrację z RFC z MVP-10. Część dotyczącą odbudowy i ponowienia można już wykonać przez [`genesis project validate`](validation.md) na zapisanych wynikach analizy.
 
 1. W osobnym projekcie zaimportować i zatwierdzić dokument A. Zapisać commit, czasy, rozmiar wejścia i skróty stron katalogu encji, relacji i kontekstu.
 2. Dodać dokument B pod osobnym ID. Powinien zawierać ten sam obiekt oraz nową relację z jednoznacznym cytatem. Zapisać `genesis plan --json`. Sprawdzić, czy sama propozycja pozostawia zatwierdzoną kartę A bez zmian.

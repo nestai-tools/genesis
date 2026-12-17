@@ -1,6 +1,6 @@
 # Genesis · przewodnik funkcjonalny
 
-[Dokumentacja](README.md) · [Realizacja planu](roadmap.md) · [Zadania](TODO.md)
+[Dokumentacja](README.md) · [Pełna lista komend CLI](cli.md) · [Realizacja planu](roadmap.md) · [Zadania](TODO.md)
 
 Genesis pozwala sprawdzić, co wynika z dokumentów i w którym wydaniu można to znaleźć. W jednym projekcie (*workspace*) trzymasz oryginały, tekst, wyniki analiz, decyzje i czytelne pliki Markdown. Historię przechowuje Git. Z zatwierdzonej wiedzy można korzystać w edytorze, terminalu lub przez [interfejs Go i skille](agents.md).
 
@@ -11,7 +11,7 @@ Genesis pozwala sprawdzić, co wynika z dokumentów i w którym wydaniu można t
 | Przetworzyć książki i śledzić postęp | [Przebieg analizy](#od-źródła-do-wiedzy) |
 | Sprawdzić dowód albo poprawić decyzję AI | [Pliki projektu](#gdzie-są-wyniki) i [procedura korekty](knowledge.md#sprawdzenie-i-zmiana-decyzji) |
 | Odszukać cytat, zadać pytanie lub porównać źródła | [Dobór zapytania](#jak-szukać) |
-| Wywołać funkcję z aplikacji lub z terminala | [Katalog akcji](#katalog-akcji) |
+| Wywołać funkcję z aplikacji lub z terminala | [Katalog akcji Go](#katalog-akcji) · [Składnia i przykłady CLI](cli.md) |
 | Sprawdzić, co dopiero jest planowane | [Stan MVP](roadmap.md) |
 
 ## Dwa wydania bez AI
@@ -73,15 +73,17 @@ Dla Claude Code użyj `--provider claude`. Po przerwaniu powtórz polecenie z ty
 | Krok | Co się zmienia | Co sprawdzić |
 | --- | --- | --- |
 | 1. Struktura | AI dzieli tekst na sekcje. Genesis sprawdza ich pokrycie i odwołania, po czym zapisuje Markdown. | Czy z indeksu można przejść do właściwego bloku tekstu? |
-| 2. Ekstrakcja | Powstaje propozycja artefaktów, wzmianek, twierdzeń, relacji i dowodów. | `EXTRACTED` pokazuje wynik przed uzgodnieniem tożsamości. |
+| 2. Schemat i ekstrakcja | Przy aktywnym [profilu](profiles.md) Genesis odkrywa typy i pola, ocenia partie oraz cały katalog. Ekstrakcja tworzy propozycje artefaktów, wzmianek, twierdzeń, relacji i dowodów. | `schema show` pokazuje stan oceny. `EXTRACTED` pokazuje wynik przed uzgodnieniem tożsamości. |
 | 3. Przegląd | Genesis porównuje kandydatów z istniejącymi kartami, scala lub rozdziela tożsamości i zapisuje decyzje. | `APPROVED` pokazuje zatwierdzoną wiedzę. Kilka nazw może wskazywać jeden UUID. |
 | 4. Powiązania i czas | [Discovery](GenesisSchemas/discovery/README.md) szuka wniosków, gdy różne dokumenty mają odpowiednie wspólne artefakty. [Temporal](GenesisSchemas/temporal/README.md) porządkuje zdarzenia. | Przy `inferred` sprawdź przesłanki z różnych źródeł. Rozróżnij czas zdarzenia i pozycję w tekście. |
 | 5. Zmiany i widoki | Od drugiego zatwierdzonego wydania dokumentu powstaje [raport zmian wiedzy](GenesisSchemas/knowledge-delta/README.md). Genesis aktualizuje zależne projekcje, w tym włączone indeksy. | Porównaj rewizje `SOURCE` i `KNOWLEDGE` w `status`. Sprawdź pominięcia i ostrzeżenia. |
 
-Plan zmienia się wraz z dostępnymi danymi. `--adaptive-batching` steruje podziałem pracy na partie. Dwie dodatkowe kontrole są **domyślnie wyłączone**.
+Plan zmienia się wraz z dostępnymi danymi. `--adaptive-batching` steruje podziałem pracy na partie. [Wybór zakresu](cli.md#plan-i-przetwarzanie) pozwala zatrzymać się po strukturze lub przed zatwierdzeniem wiedzy. Dwie dodatkowe kontrole w `process` są **domyślnie wyłączone**.
 
 - [Cross-check](process.md#opcjonalny-cross-check) przed przeglądem szuka brakujących powiązań kart z tekstem. `--crosscheck strict` sprawdza pełny zakres, `--crosscheck adaptive` wybiera część materiału na podstawie aktualnych indeksów.
 - [Reconcile](process.md#opcjonalny-reconcile) porównuje informacje o tym samym obiekcie w różnych źródłach. Dodaj `--reconcile` do `plan`, aby oszacować zakres, lub do `process`, aby zlecić porównanie.
+
+Po Temporal możesz osobno uruchomić [Temporal Discovery](cli.md#genesis-knowledge-temporal-discovery). Łączy opisy zdarzeń, znajduje wątki i sygnalizuje sprzeczności. Zwykła kolejka może być pusta, nawet jeśli ta opcjonalna analiza czeka na ponowienie.
 
 ## Gdzie są wyniki
 
@@ -90,9 +92,11 @@ Plan zmienia się wraz z dostępnymi danymi. `--adaptive-batching` steruje podzi
 | `sources/<id>/` | Oryginał bieżącego wydania, metadane i ekstrakcja. Starsze wydania otworzysz przez `show`. |
 | `projection-inputs/` → `documents/<id>/index.md` | Zapisana struktura pozwala odtworzyć indeks i sekcje bez AI. Obok są `manifest.json`, `validation.json` i ewentualnie `media/`. |
 | `knowledge/index.md` | Punkt wejścia do propozycji, raportów, decyzji i zatwierdzonych kart. |
+| `schemas/index.md` i `schemas/global-reviews/` | Typy, pola i decyzje z oceny schematu dla projektów z profilem. |
 | `knowledge/changes/<sha>.json` → `knowledge/reviews/<sha>/index.md` | Oryginał propozycji i podgląd do przeglądu. Skrót SHA-256 wskazuje konkretną propozycję. |
 | `knowledge/accepted/<sha>.json` i `knowledge/artifacts/<uuid>.md` | Potwierdzenie akceptacji i karta obiektu z odnośnikami do dowodów. |
 | `projections/index.md` i `projections/manifest.json` | Katalog encji, tematy, połączenia, wystąpienia, kontekst oraz dostępne raporty chronologii i porównania. Manifest opisuje zależności i koszty odczytu. |
+| `projections/chronology/index.md` i `projections/chronology/discovery.md` | Chronologia oraz, po uruchomieniu Temporal Discovery, przyjęte wnioski o zdarzeniach i wątkach. |
 | `genesis.init.json` i `.genesis/instance.json` | [Trwały UUID projektu i tożsamość lokalnej kopii](workspaces.md). Po przeniesieniu lub skopiowaniu folderu ponów w nim `genesis init`. |
 | `.genesis/` | Dane operacyjne, w tym pamięć partii i ustawienia lokalnych indeksów. Sprawdź `.gitignore` przed udostępnieniem projektu. |
 
@@ -106,6 +110,7 @@ Po zatwierdzeniu wiedzy wybierz polecenie zależnie od oczekiwanego wyniku. Przy
 | --- | --- | --- |
 | Znam słowo lub alias | `genesis search "filtr"` | Trafienia tekstowe i identyfikatory do dalszej nawigacji. |
 | Znam temat, szukam miejsca w książce | `genesis retrieve "konserwacja urządzenia"` | Lista kandydatów z adresami w Markdown. |
+| Chcę zobaczyć, z kim jest powiązana postać | `genesis graph "Czerwona Królowa" --depth 2 --quotes` | [Drzewo z Neo4j](graph.md) z kierunkami relacji i cytatami. |
 | Chcę przekazać materiał agentowi | `genesis context "filtr" --budget 1200` | Fragmenty z cytatami w przybliżonym budżecie tokenów. |
 | Chcę odpowiedzi z cytatami | `genesis ask "Jak często kontrolować filtr?"` | AI dobiera źródła i przygotowuje odpowiedź z odwołaniami. |
 | Potrzebuję wieloetapowego porównania | `genesis research "Które instrukcje podają różne terminy kontroli?"` | Agent planuje kolejne odczyty i osobno sprawdza twierdzenia. |
@@ -115,6 +120,8 @@ Pierwsze trzy polecenia działają lokalnie. `ask` i `research` w trybie dostawc
 [Indeksy](indexes.md) są opcjonalne dla tych zapytań. Neo4j odwzorowuje strukturę i powiązania. pgvector z lokalnym Qwen3-Embedding pomaga odszukać podobne opisy kart i sekcji. Po wyborze kandydatów Genesis wraca do plików po cytaty. Przy problemach z odświeżeniem sprawdź `genesis project indexes --status`. Ostrzeżenie `index_warning` po imporcie oznacza, że źródło jest zapisane, a indeks wymaga uwagi.
 
 ## Katalog akcji
+
+Pełną składnię, dostępne flagi i ich wartości domyślne zawiera [dokumentacja CLI](cli.md). Polecenia pomocnicze `help` i `skills` obsługuje sam adapter terminalowy.
 
 Poniżej podano składnię po słowie `genesis` oraz identyfikator przekazywany do `genesis.Invoke`. `genesis help` pokazuje polecenia, a `genesis skills --json` zwraca katalog akcji z parametrami i przypisanymi skillami. [Indeks implementacji](README.md#co-działa) prowadzi do kodu i testów.
 
@@ -153,9 +160,9 @@ Poniżej podano składnię po słowie `genesis` oraz identyfikator przekazywany 
 | `ai models` | `ai.models` | Profile modelu i poziomu rozumowania dla poszczególnych etapów. |
 | `ai status` | `ai.status` | Stan lokalnego logowania dostawców. |
 | `ai test --provider codex` | `ai.test` | Wysyła syntetyczne pytanie do wybranego dostawcy. Może zużyć limit konta. |
-| `status [--watch]` | `status` | Stan, liczniki, kolejka i ostatni przebieg. Terminal oferuje też lokalny strumień `--watch --a2ui` oraz opcjonalny układ AI. |
-| `plan` | `plan` | Lokalna lista kroków i oszacowanie wejścia. Odpowiednik `process --dry-run`. Obie komendy przyjmują `--until structure`. |
-| `process` | `process` | Uruchamia lub wznawia analizę projektu wraz z automatycznym zatwierdzaniem. [`--until structure`](process.md#tylko-struktura-i-markdown) kończy pracę po przygotowaniu struktury i Markdown. |
+| `status [--watch]` | `status` | Stan, liczniki i kolejka. Interaktywny [pasek FLOW](process.md#sterowanie-przebiegiem) pozwala uruchomić następny krok, wstrzymać przebieg lub go wznowić. Dostępny jest też lokalny strumień `--watch --a2ui` oraz opcjonalny układ AI. |
+| `plan` | `plan` | Lokalna lista kroków i oszacowanie wejścia. Odpowiednik `process --dry-run`. Obie komendy przyjmują `--until structure` oraz `--until knowledge`. |
+| `process` | `process` | Uruchamia lub wznawia analizę projektu wraz z automatycznym zatwierdzaniem. `--next` wykonuje jeden krok. [`--next --review-series`](process.md#sterowanie-przebiegiem) obejmuje serię recenzji i odświeżenia indeksów. [`--until structure`](process.md#tylko-struktura-i-markdown) kończy pracę po przygotowaniu struktury i Markdown. [`--until knowledge`](process.md#do-propozycji-artefaktów) zatrzymuje proces na propozycjach przed zatwierdzeniem. |
 
 ### Analiza i decyzje
 
@@ -170,6 +177,7 @@ Poniżej podano składnię po słowie `genesis` oraz identyfikator przekazywany 
 | `knowledge accept <sha>` | `knowledge.accept` | Zatwierdzenie propozycji, w razie potrzeby z `--decisions <file>`. |
 | `knowledge discover` | `knowledge.discover` | Odkrywanie i recenzja relacji między dokumentami. [Podział grup i `--discovery-fallback`](process.md#wznowienie-relation-discovery). |
 | `knowledge temporal` | `knowledge.temporal` | Zdarzenia, przedziały i powiązania czasowe z dowodami. |
+| `knowledge temporal-discovery` | `knowledge.temporal-discovery` | [Opcjonalna analiza zdarzeń](GenesisSchemas/temporal-discovery/README.md) między dokumentami i wątków powiązanych z artefaktami. `--plan` pokazuje zakres lokalnie. |
 | `knowledge reconcile` | `knowledge.reconcile` | Porównanie twierdzeń i dat o wspólnych obiektach na żądanie. |
 | `knowledge delta <id>` | `knowledge.delta` | Raport zmian zatwierdzonej wiedzy. Także `diff <id> --knowledge`. |
 
@@ -181,8 +189,10 @@ Poniżej podano składnię po słowie `genesis` oraz identyfikator przekazywany 
 | `project media <id>` | `project.media` | Ponownie wydobywa obrazy z bieżącego oryginału. |
 | `project knowledge` | `project.knowledge` | Buduje widoki zatwierdzonej wiedzy. `--plan` pokazuje zmiany, `--rebuild` przelicza całość. |
 | `project indexes` | `project.indexes` | Włącza lub odświeża pgvector i Neo4j. Obsługuje `--status`, `--backend` i `--disable`. |
+| `project validate` | `project.validate` | [Porównuje](validation.md) publikację przyrostową i pełną z Git. Opcja `--indexes` obejmuje Neo4j, pgvector i wyszukiwanie hybrydowe. |
 | `search <query>` | `search` | Wyszukiwanie tekstowe kart i sekcji, z opcjonalnym filtrem typu. |
 | `retrieve <query>` | `retrieve` | Wyszukiwanie kandydatów, opcjonalnie z pomocą indeksów. |
+| `graph <query>` | `graph` | Przeglądanie zatwierdzonych relacji w Neo4j z filtrami i odsyłaczami do źródeł. |
 | `artifact <uuid>` | `artifact` | Karta, aliasy, decyzje i udokumentowane twierdzenia. |
 | `relations <uuid>` | `relations` | Relacje przychodzące i wychodzące do podanej głębokości. |
 | `timeline [uuid]` | `timeline` | Bez UUID pokazuje zdarzenia. Z UUID pokazuje wystąpienia w tekście, a z `--chronological` czas zdarzeń. |

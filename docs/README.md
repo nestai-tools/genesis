@@ -2,21 +2,23 @@
 
 Genesis przechowuje dokumenty i ich historię w Git. Z pomocą AI tworzy indeksy Markdown, wyodrębnia wiedzę i wiąże ją z cytatami z konkretnych wydań. Możesz przejść od odpowiedzi do źródła, sprawdzić decyzję o połączeniu kart i porównać zmiany między wydaniami.
 
-**[Pierwszy projekt i spis funkcji](features.md)** · **[Co z planu jest gotowe](roadmap.md)** · **[Co zostało do zrobienia](TODO.md)** · [Historia zmian](../CHANGELOG.md)
+**[Pierwszy projekt i spis funkcji](features.md)** · **[Pełna dokumentacja CLI](cli.md)** · [Realizacja planu](roadmap.md) · [Otwarte zadania](TODO.md) · [Historia zmian](../CHANGELOG.md)
 
 ## Jak korzystać z dokumentacji
 
 | Cel | Gdzie zajrzeć |
 | --- | --- |
+| Znaleźć składnię i przykład polecenia | [Komendy, opcje i wartości domyślne](cli.md), [wyniki i kody zakończenia](cli.md#pomoc-i-oznaczenia), [diagnostyka](cli.md#diagnostyka) |
 | Zacząć bez AI | [Instalacja i dwa wydania](features.md#dwa-wydania-bez-ai), [importowane formaty](features.md#jakie-pliki-można-dodać), [Git i przywracanie](git.md) |
 | Wybrać lub przenieść projekt | [Rejestr, UUID, kopie i sprzątanie](workspaces.md) |
 | Przetworzyć dokumenty | [Plan i automatyczny przebieg](process.md), [wybór modeli](models.md), [terminal, ETA i partie](process.md#podgląd-w-terminalu), [analiza etapami](#przepływ-w-terminalu) |
 | Analizować wymagania naboru | [Profile i uzupełnianie wiedzy](profiles.md), [typy, pola i walidacja](GenesisSchemas/profile/README.md) |
 | Pracować ze skanami i wzorami | [Obrazy w dokumentach](media.md), [PDF i TeX](tex.md) |
-| Sprawdzić wynik analizy | [Artefakty, audyt i decyzje](knowledge.md), [Discovery](GenesisSchemas/discovery/README.md), [Temporal](GenesisSchemas/temporal/README.md), [Reconcile](GenesisSchemas/reconcile/README.md), [delta wydań](GenesisSchemas/knowledge-delta/README.md) |
-| Znaleźć fragment lub uzyskać odpowiedź | [Nawigacja](navigation.md), [opcjonalne indeksy](indexes.md), [odpowiedzi z cytatami](ask.md), [badanie wielu źródeł](research.md) |
+| Sprawdzić wynik analizy | [Artefakty, audyt i decyzje](knowledge.md), [Discovery](GenesisSchemas/discovery/README.md), [Temporal](GenesisSchemas/temporal/README.md), [wątki i zależności czasowe](GenesisSchemas/temporal-discovery/README.md), [Reconcile](GenesisSchemas/reconcile/README.md), [delta wydań](GenesisSchemas/knowledge-delta/README.md) |
+| Wznowić zatrzymaną analizę | [Pauza i limit workerów](process.md#sterowanie-przebiegiem), [odzyskiwanie ekstrakcji](process.md#wznowienie-ekstrakcji-artefaktów), [blokady Temporal Discovery](GenesisSchemas/temporal-discovery/README.md#ponowienie-zablokowanych-partii) |
+| Znaleźć fragment lub uzyskać odpowiedź | [Nawigacja](navigation.md), [drzewo relacji i cytaty](graph.md), [opcjonalne indeksy](indexes.md), [odpowiedzi z cytatami](ask.md), [badanie wielu źródeł](research.md) |
 | Zintegrować aplikację lub agenta | [Katalog CLI i akcji Go](features.md#katalog-akcji), [skille i przyciski](agents.md), [Genesis Knowledge Schema v1](GenesisSchemas/README.md), [dane przykładowe](GenesisSchemas/example/README.md), [mapa kodu](#co-działa) |
-| Ocenić wyniki prób | [Trzy książki w demo1](demo1-queries.md), [koszt Cross-check](crosscheck-cost.md), [dwa tomy w demo2](demo2-tex.md) |
+| Ocenić wyniki prób | [Walidacja odbudowy](validation.md), [trzy książki w demo1](demo1-queries.md), [karta sceny i test w czacie](demo1-scene.md), [koszt Cross-check](crosscheck-cost.md), [dwa tomy w demo2](demo2-tex.md) |
 
 ## Jak powstaje odpowiedź
 
@@ -25,8 +27,14 @@ flowchart TD
     A["Import i wydanie w Git"] --> B["Źródło i adresowalne bloki"]
     B --> C["Struktura i sekcje Markdown"]
     C --> D["Propozycja wiedzy z cytatami"]
+    C -.-> S["Przy aktywnym profilu · odkrywanie i ocena schematu"]
+    S -.-> D
     D --> E["Przegląd tożsamości i akceptacja"]
     E --> F["Karty i widoki Markdown"]
+    E --> K["Relacje i chronologia, gdy są dane"]
+    K --> F
+    K -.-> T["Opcjonalne Temporal Discovery"]
+    T -.-> F
     F --> G["Wyszukanie kandydatów"]
     C -.-> H["Opcjonalne indeksy Neo4j i pgvector"]
     F -.-> H
@@ -43,7 +51,7 @@ Aplikacja udostępnia te same operacje przez [CLI](../internal/adapters/cli/cli.
 
 ## Plany i decyzje
 
-[Plan etapu 1](GENESIS-MVP-etap-1-plan.md) opisuje pierwszy przebieg od importu do porównania wydań. [RFC v0.3](GENESIS-architecture-v0.3.md) przedstawia szerszą koncepcję i przykładowe interfejsy. [Stan realizacji](roadmap.md) zestawia oba dokumenty z kodem, testami i raportami. Aktualną składnię podają [spis funkcji](features.md#katalog-akcji) i `genesis help`.
+[Plan etapu 1](GENESIS-MVP-etap-1-plan.md) opisuje pierwszy przebieg od importu do porównania wydań. [RFC v0.3](GENESIS-architecture-v0.3.md) przedstawia szerszą koncepcję i przykładowe interfejsy. [Stan realizacji](roadmap.md) zestawia oba dokumenty z kodem, testami i raportami. Aktualną składnię podają [dokumentacja CLI](cli.md) i pomoc zainstalowanej wersji, np. `genesis process --help`. [Katalog akcji](features.md#katalog-akcji) mapuje polecenia na interfejs Go.
 
 W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconcile](process.md#opcjonalny-reconcile) są wyłączone. [Sprzężenie zwrotne podczas pracy z dokumentami](TODO.md#sprzężenie-zwrotne-podczas-pracy-z-dokumentami) jest planowane.
 
@@ -57,6 +65,7 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | [Partie i mapa](process.md#równoległe-partie-jednego-dokumentu) | `genesis-process` · `process --adaptive-batching` | [Pula](../analysis/batches.go), [ekstrakcja](../analysis/grouped.go), [mapa](../internal/watchui/batches.go), [testy](../analysis/grouped_test.go) |
 | [Relacje wnioskowane](GenesisSchemas/discovery/README.md) | `genesis-discover` · `knowledge discover` | [Grupy i dowody](../analysis/discovery_graph.go), [recenzja i publikacja](../analysis/discovery.go), [test na dwóch tomach](../analysis/discovery_test.go) |
 | [Chronologia](GenesisSchemas/temporal/README.md) | `genesis-temporal` · `knowledge temporal`, `timeline --chronological` | [Zdarzenia i kolejność](../analysis/temporal.go), [raporty](../analysis/synthesis.go), [walidacja](../analysis/temporal_test.go) |
+| [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) | `genesis-temporal-discovery` · `knowledge temporal-discovery` | [Dobór grup](../analysis/temporal_discovery_groups.go), [walidacja](../analysis/temporal_discovery.go), [testy przebiegu](../analysis/temporal_discovery_workflow_test.go) |
 | [Porównanie źródeł](GenesisSchemas/reconcile/README.md) | `genesis-reconcile` · `knowledge reconcile`, `process --reconcile` | [Pary i oceny](../analysis/reconcile.go), [widoki](../analysis/synthesis_views.go), [test przebiegu](../analysis/synthesis_test.go) |
 | [Zmiany wiedzy](GenesisSchemas/knowledge-delta/README.md) | `genesis-delta` · `knowledge delta <id>`, `diff <id> --knowledge` | [Porównania](../analysis/comparison.go), [publikacja](../analysis/knowledge_delta.go) |
 | [Automatyczny przebieg](process.md) | `genesis-process` · `process` | [Przebieg](../analysis/process.go), [partie zadań](../analysis/workflow_tasks.go), [CLI](../internal/adapters/cli/workflow.go), [testy](../analysis/process_test.go) |
@@ -79,27 +88,51 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | [Równoległa kontrola scaleń](knowledge.md#równoległa-kontrola-scaleń) | `genesis-process` · `process --adaptive-batching --workers 8`, `status --watch` | [Zależności](../analysis/merge_checks.go), [testy](../analysis/merge_checks_test.go), [liczniki](process.md#liczniki-wiedzy) |
 | [Automatyczne decyzje i korekty](GenesisSchemas/review/README.md) | `genesis-review` · `knowledge review --auto`, `knowledge review --override` | [Oceny AI](../analysis/decisions.go), [odtwarzanie rekordów](../analysis/override.go), [testy](../analysis/auto_review_test.go) |
 | [Agent badawczy](research.md) | `genesis-research` · `research` | [Pętla badania](../analysis/research.go), [odczyty](../analysis/research_tools.go), [CLI](../internal/adapters/cli/research.go), [testy](../analysis/research_test.go) |
+| [Drzewo relacji w Neo4j](graph.md) | `genesis-navigate` · `graph` | [Przejście po grafie](../projection/indexes/explore.go), [cytaty](../analysis/graph.go), [CLI](../internal/adapters/cli/graph.go), [testy](../projection/indexes/explore_test.go) |
 | [Indeksy lokalne i wyszukiwanie](indexes.md) | `genesis-project` · `project indexes` oraz `genesis-navigate` · `retrieve` | [Adaptery](../projection/indexes/), [dane](../analysis/index_data.go), [cykl życia](../analysis/indexes.go), [odczyt Markdown i kontekst](../analysis/index_markdown.go), [selekcja sekcji](../analysis/selection.go), [integracja](../analysis/indexes_test.go) |
 | [Kontrola selektywna i weryfikacja](GenesisSchemas/crosscheck-review/README.md) | `genesis-process` · `process --crosscheck adaptive` | [Selekcja](../analysis/selection.go), [weryfikacja](../analysis/check_review.go) |
 | [Kontrola wszystkich dokumentów i korekty](knowledge.md) | `genesis-crosscheck` · `knowledge crosscheck`, `knowledge revise` | [Pełny przegląd](../analysis/crosscheck.go), [korekta](../analysis/revise.go) |
 | [Widoczny indeks dokumentu](GenesisSchemas/projection/README.md) | `genesis-project` · `project markdown <id>` | [Markdown i manifest](../analysis/project.go), [publikacja w Git](../internal/workspace/projection.go) |
 | [Projekcje zatwierdzonej wiedzy](navigation.md#budowa-i-aktualizacja) | `genesis-project` · `project knowledge` | [Silnik](../projection/build.go), [widoki](../analysis/projections.go), [publikacja](../analysis/build_views.go) |
+| [Walidator odbudowy i wynik demo1](validation.md) | `genesis-project` · `project validate` | [Porównanie](../analysis/validate.go), [historia Git](../internal/workspace/replay.go), [tymczasowe indeksy](../projection/indexes/trial.go), [test](../analysis/validate_test.go) |
 | [Nawigacja i dobór kontekstu](navigation.md) | `genesis-navigate` · `search`, `artifact`, `relations`, `timeline`, `context` | [Odczyt](../analysis/view.go), [zapytania](../analysis/navigate.go), [testy](../analysis/navigation_test.go) |
 | [Odpowiedzi z cytatami](ask.md) · [test demo1](demo1-queries.md) | `genesis-ask` · `ask "<question>"` | [Plan i walidacja](../analysis/ask.go), [dobór źródeł](../analysis/ask_context.go), [CLI](../internal/adapters/cli/ask.go), [testy](../analysis/ask_test.go) |
 
-Katalog `genesis skills --json` udostępnia 47 akcji. `init` instaluje 23 skille, w tym `genesis-versions` z samymi instrukcjami pracy w Git. Nazwy i parametry akcji definiuje [skills/catalog.go](../skills/catalog.go). [Interfejs Go](../actions.go) i [CLI](../internal/adapters/cli/cli.go) korzystają ze wspólnych funkcji [workspace](../genesis.go) oraz pakietów [analysis](../analysis/) i [ai](../ai/).
+Katalog `genesis skills --json` udostępnia 50 akcji. `init` instaluje 24 skille, w tym `genesis-versions` z samymi instrukcjami pracy w Git. [Katalog](../skills/catalog.go) definiuje nazwy i parametry akcji. [Interfejs Go](../actions.go) i [CLI](../internal/adapters/cli/cli.go) korzystają ze wspólnych funkcji [workspace](../genesis.go) oraz pakietów [analysis](../analysis/) i [ai](../ai/).
 
 ## Przepływ w terminalu
+
+Zacznij lokalnie. Poniższe polecenia zakładają, że masz plik `book.epub` i wolną nazwę `library` w rejestrze.
 
 ```bash
 genesis init library
 genesis add ./book.epub --workspace library --id book --tag book,epub --json
 genesis list --workspace library --json
 genesis ai status --json
-genesis ai test --provider codex --json
+genesis plan --workspace library
+```
+
+### Wybór zakresu analizy
+
+Wybierz wariant odpowiedni dla projektu. Operacje AI mogą wysłać treść do dostawcy i zużyć limit konta. [Opcje przebiegu](cli.md#plan-i-przetwarzanie) określają również, kiedy Genesis zatwierdza wiedzę.
+
+| Cel | Polecenie |
+| --- | --- |
+| Utworzyć strukturę dokumentów | `genesis process --workspace library --until structure` |
+| Dojść do propozycji przed akceptacją | `genesis process --workspace library --until knowledge --adaptive-batching --workers 8` |
+| Wykonać pierwszy dostępny krok | `genesis process --workspace library --next` |
+| Wznowić pełny przebieg z automatycznym zatwierdzaniem | `genesis process --workspace library --adaptive-batching --workers 8` |
+| Obserwować i sterować w drugim terminalu | `genesis status --workspace library --watch` |
+
+### Ręczne opracowanie jednej książki
+
+Jeśli chcesz samodzielnie wybrać dokument i moment przeglądu, użyj `analyze`. W wyniku ostatniej komendy znajdź w tablicy `steps` wpis z `action` równym `knowledge.review` dla dokumentu `book`. Wartość `change` identyfikuje propozycję do [przeglądu wiedzy](cli.md#decyzje-i-audyt).
+
+```bash
 genesis analyze book --workspace library --stage structure --provider codex --json
-genesis project markdown book --workspace library --json
+genesis analyze book --workspace library --validate-only
 genesis analyze book --workspace library --stage knowledge --provider codex --json
+genesis plan --workspace library --json
 ```
 
 `add` wykonuje lokalny import. W trybie dostawcy polecenia analizy, automatycznego przeglądu, `research` i `ask` wysyłają dane do wybranego modelu. `ai test` wysyła syntetyczne pytanie i może zużyć limit konta. Dla Claude użyj `--provider claude`. Narzędzia korzystają z lokalnego logowania CLI. Genesis nie kopiuje tokenów. `ai status` odczytuje stan lokalny. Dopiero `ai test` sprawdza odpowiedź usługi. Przy odrzuceniu logowania użyj odpowiednio `codex login` lub `claude auth login`.

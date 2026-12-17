@@ -20,19 +20,20 @@ type NavigationOptions struct {
 }
 
 type Navigation struct {
-	Events      []Event           `json:"events,omitempty"`
-	TimeLinks   []TemporalLink    `json:"temporal_links,omitempty"`
-	Labels      map[string]string `json:"labels,omitempty"`
-	EventLabels map[string]string `json:"event_labels,omitempty"`
-	Snapshot    string            `json:"snapshot_sha256"`
-	Entity      *Entity           `json:"artifact,omitempty"`
-	Matches     []Entity          `json:"matches,omitempty"`
-	Sections    []TopicSection    `json:"sections,omitempty"`
-	Items       []Item            `json:"items,omitempty"`
-	Total       int               `json:"total"`
-	Offset      int               `json:"offset"`
-	More        bool              `json:"more"`
-	Context     *Packet           `json:"context,omitempty"`
+	Events           []Event           `json:"events,omitempty"`
+	TimeLinks        []TemporalLink    `json:"temporal_links,omitempty"`
+	TemporalFindings []TemporalFinding `json:"temporal_findings,omitempty"`
+	Labels           map[string]string `json:"labels,omitempty"`
+	EventLabels      map[string]string `json:"event_labels,omitempty"`
+	Snapshot         string            `json:"snapshot_sha256"`
+	Entity           *Entity           `json:"artifact,omitempty"`
+	Matches          []Entity          `json:"matches,omitempty"`
+	Sections         []TopicSection    `json:"sections,omitempty"`
+	Items            []Item            `json:"items,omitempty"`
+	Total            int               `json:"total"`
+	Offset           int               `json:"offset"`
+	More             bool              `json:"more"`
+	Context          *Packet           `json:"context,omitempty"`
 }
 
 type Item struct {
@@ -140,6 +141,16 @@ func Navigate(ctx context.Context, root, action string, opt NavigationOptions) (
 				out.TimeLinks = append(out.TimeLinks, l)
 				for _, id := range []string{l.From, l.To} {
 					out.EventLabels[id] = v.eventText(all[id])
+				}
+			}
+		}
+		if v.TemporalDiscovery != nil {
+			for _, f := range v.TemporalDiscovery.Findings {
+				if accepted(f.History) && slices.ContainsFunc(f.Events, func(id string) bool { return visible[id] }) {
+					out.TemporalFindings = append(out.TemporalFindings, f)
+					for _, id := range f.Events {
+						out.EventLabels[id] = v.eventText(all[id])
+					}
 				}
 			}
 		}

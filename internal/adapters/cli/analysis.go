@@ -29,6 +29,8 @@ Default: structure, using workspace AI settings. Provider mode sends document ba
 const projectUsage = `Usage: genesis project markdown <id> [--workspace <name>] [--json]
        genesis project media <id> [--workspace <name>] [--json]
        genesis project knowledge [--plan] [--rebuild] [--workspace <name>] [--json]
+       genesis project indexes [--status | --disable | --rebuild] [--workspace <name>] [--json]
+       genesis project validate [--commit <sha>]... [--indexes] [--query <query>]... [--limit N] [--workspace <name>] [--json]
 Rebuild Markdown, extract images or project knowledge locally without AI.`
 const aiUsage = `Usage:
   genesis ai models [--workspace <name>] [--provider codex|claude] [--json]

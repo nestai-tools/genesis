@@ -87,8 +87,11 @@ func (v *Semantic) embed(ctx context.Context, texts []string, query bool) ([]str
 	if err = json.NewDecoder(resp.Body).Decode(&reply); err != nil {
 		return nil, err
 	}
-	if reply.Model != Model || len(reply.Vectors) != len(texts) {
-		return nil, errors.New("incompatible embedding model or vector count")
+	if reply.Model != Model {
+		return nil, fmt.Errorf("incompatible local encoder: expected %s, got %q, update the embeddings service with ./deploy/start.sh", Model, reply.Model)
+	}
+	if len(reply.Vectors) != len(texts) {
+		return nil, errors.New("unexpected embedding vector count")
 	}
 	out := make([]string, len(texts))
 	for i, x := range reply.Vectors {
@@ -133,8 +136,10 @@ func (v *Semantic) Build(ctx context.Context, s *State, d *Dataset) error {
 		return err
 	}
 	defer unlock()
-	if _, err := v.db.Exec(ctx, schema); err != nil {
-		return err
+	if !d.validation {
+		if _, err := v.db.Exec(ctx, schema); err != nil {
+			return err
+		}
 	}
 	rows, err := v.db.Query(ctx, "SELECT hash FROM genesis_vectors WHERE space=$1 AND vector_dims(embedding)=$2", s.Space, Dimensions)
 	if err != nil {
@@ -181,6 +186,9 @@ func (v *Semantic) Build(ctx context.Context, s *State, d *Dataset) error {
 		d.Progress(0, len(batches))
 	}
 	for i, batch := range batches {
+		if err := d.checkpoint(ctx); err != nil {
+			return err
+		}
 		texts := make([]string, len(batch))
 		for i, k := range batch {
 			texts[i] = inputs[k]

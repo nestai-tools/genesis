@@ -194,11 +194,16 @@ func makeTask(in any, r run, schema json.RawMessage, instructions, inputSHA stri
 // Analyze runs to completion with a Generate callback. With nil it returns the
 // next task for a host agent, optionally consuming one ticketed reply first.
 func Analyze(ctx context.Context, root string, opt Options, generate Generate) (Result, error) {
-	result, err := analyze(ctx, root, opt, generate, ProcessOptions{})
-	if err == nil && (result.Status == "complete" || result.Status == "proposed") && opt.Stage != "media" {
-		err = RefreshIndexes(ctx, root)
+	if opt.Stage == "" {
+		opt.Stage = "structure"
 	}
-	return result, err
+	return standalone(ctx, root, Step{Action: "analyze." + opt.Stage, ID: opt.ID}, opt.Settings, 1, generate, func(ctx context.Context, generate Generate) (Result, error) {
+		result, err := analyze(ctx, root, opt, generate, ProcessOptions{})
+		if err == nil && (result.Status == "complete" || result.Status == "proposed") && opt.Stage != "media" {
+			err = RefreshIndexes(ctx, root)
+		}
+		return result, err
+	})
 }
 
 func analyze(ctx context.Context, root string, opt Options, generate Generate, process ProcessOptions) (Result, error) {
@@ -257,7 +262,7 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 	defer s.dir.Close()
 	s.index = signals(ctx)
 	result := Result{Stage: opt.Stage, ID: s.id, Revision: s.rev.Number}
-	r := run{"genesis.run/v1", s.id, s.rev.Number, s.rev.SHA256, s.extractionSHA, opt.Stage, opt.Settings, digest([]byte(skill)), digest(schema), nil, ""}
+	r := run{Schema: "genesis.run/v1", DocumentID: s.id, Revision: s.rev.Number, SourceSHA: s.rev.SHA256, ExtractionSHA: s.extractionSHA, Stage: opt.Stage, Settings: opt.Settings, SkillSHA: digest([]byte(skill)), SchemaSHA: digest(schema)}
 	if opt.Stage == "media" {
 		job := session{source: s, run: &r, schema: schema, instructions: instructions}
 		return job.media(ctx, opt, generate, result)
@@ -371,7 +376,7 @@ func (s *session) sequential(ctx context.Context, opt Options, generate Generate
 		reportTotal(ctx, s.sequentialBatches(s.structure.Sections))
 	}
 	for start := 0; start < len(s.blocks); {
-		if err := ctx.Err(); err != nil {
+		if err := checkpoint(ctx); err != nil {
 			return nil, err
 		}
 		in, batch := s.next(start, s.structure, s.delta, known)

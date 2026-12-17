@@ -29,7 +29,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 	}
 	var out strings.Builder
 	out.WriteString(header)
-	for _, folder := range []string{"reviews", "accepted", "crosschecks", "discoveries", "temporal", "reconcile", "deltas"} {
+	for _, folder := range []string{"reviews", "accepted", "crosschecks", "discoveries", "temporal", "temporal-discovery", "reconcile", "deltas"} {
 		pattern := "knowledge/" + folder + "/*/index.md"
 		if folder == "accepted" {
 			pattern = "knowledge/accepted/*.md"
@@ -54,7 +54,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 				continue
 			}
 			title := "Kontrola " + id[:12]
-			if folder == "accepted" || folder == "deltas" || folder == "discoveries" || folder == "temporal" || folder == "reconcile" {
+			if folder == "accepted" || folder == "deltas" || folder == "discoveries" || folder == "temporal" || folder == "temporal-discovery" || folder == "reconcile" {
 				body, ok := files[name]
 				if !ok {
 					body, err = dir.ReadFile(name)
@@ -100,6 +100,9 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 			}
 			if folder == "temporal" {
 				heading = "Analiza czasu · historia"
+			}
+			if folder == "temporal-discovery" {
+				heading = "Temporal Discovery · historia"
 			}
 			if folder == "reconcile" {
 				heading = "Porównania źródeł · historia"

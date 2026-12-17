@@ -9,6 +9,36 @@ import (
 	"github.com/nestai-tools/genesis/analysis"
 )
 
+func TestWorkerChangeRebasesETA(t *testing.T) {
+	start := time.Now().UTC()
+	p := &analysis.Progress{Phase: "running", StageStarted: start, RateBaseline: 12, RateElapsed: time.Hour, LastBatchAt: start.Add(time.Hour + 30*time.Second)}
+	tm := stageTiming(p, Totals{Done: 14, Total: 18}, Data{}, p.LastBatchAt)
+	if !tm.Finish.IsZero() {
+		t.Fatal(tm)
+	}
+	tm = stageTiming(p, Totals{Done: 15, Total: 18}, Data{}, p.LastBatchAt)
+	if !tm.From.Equal(start) || !tm.Finish.Equal(start.Add(time.Hour+time.Minute)) || tm.PerHour != 360 {
+		t.Fatal(tm)
+	}
+}
+
+func TestPausedClock(t *testing.T) {
+	start := time.Now()
+	last := start.Add(3 * time.Minute)
+	p := &analysis.Progress{Phase: "paused", StageStarted: start, LastBatchAt: last, PausedAt: last, Updated: last}
+	totals := Totals{Done: 3, Total: 6}
+	now := last.Add(time.Hour)
+	if tm := stageTiming(p, totals, Data{}, now); !tm.Finish.IsZero() {
+		t.Fatal(tm)
+	}
+	p.Phase = "running"
+	p.PausedFor, p.PausedSinceBatch = time.Hour, time.Hour
+	tm := stageTiming(p, totals, Data{}, now)
+	if !tm.Finish.Equal(now.Add(3*time.Minute)) || tm.PerHour != 60 || !p.LastBatchAt.Equal(last) {
+		t.Fatal(tm)
+	}
+}
+
 func TestStageClock(t *testing.T) {
 	start := time.Date(2026, 12, 15, 23, 55, 0, 0, time.Local)
 	state := fixture(3) // 4 of 10 validated, including one cached batch

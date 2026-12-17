@@ -120,6 +120,8 @@ func newData(s analysis.WorkspaceStatus, prev Data, now time.Time) Data {
 	remaining := "Batch total pending"
 	if workspaceReady(s) {
 		remaining = "0 batches left"
+	} else if x := p.IndexBuild(); x != nil && x.Phase != "embedding" {
+		remaining = IndexPhase(x.Phase)
 	} else if task := p.MergeReview(); task != nil {
 		remaining = "Merge checks"
 		if task.Review.Resolved > 0 {
@@ -140,6 +142,8 @@ func newData(s analysis.WorkspaceStatus, prev Data, now time.Time) Data {
 	switch {
 	case p != nil && (old == nil || p.Stage != old.Stage || p.RunID != old.RunID || p.Phase != old.Phase):
 		text = p.Stage + " · " + p.Phase
+	case p.IndexBuild() != nil && (old.IndexBuild() == nil || old.IndexBuild().Phase != p.IndexBuild().Phase):
+		text = progressStage(p)
 	case p.MergeReview() != nil && (old.MergeReview() == nil || t.Done > prev.Batches.Done):
 		text = fmt.Sprintf("Merge checks · %d rechecked", p.MergeReview().Rechecked())
 	case p != nil && t.Done > prev.Batches.Done:

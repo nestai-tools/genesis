@@ -127,6 +127,12 @@ func runNavigation(action string, args []string, stdout, stderr io.Writer) int {
 	for _, l := range out.TimeLinks {
 		fmt.Fprintf(stdout, "%s → %s → %s\n  %s · block %d · %s\n", printable(out.EventLabels[l.From]), l.Kind, printable(out.EventLabels[l.To]), l.Source.Path, l.Source.Block, printable(l.Source.Quote))
 	}
+	for _, f := range out.TemporalFindings {
+		fmt.Fprintf(stdout, "Temporal discovery · %s · %s\n  %s\n", printable(f.String()), f.ID, printable(f.Reason))
+		for _, id := range f.Events {
+			fmt.Fprintf(stdout, "  %s · %s\n", printable(out.EventLabels[id]), id)
+		}
+	}
 	for _, f := range out.Items {
 		if f.Kind == "inferred" {
 			fmt.Fprintf(stdout, "[%d] %s\n", f.Depth, printable(f.Text))

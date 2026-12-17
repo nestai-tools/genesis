@@ -73,7 +73,9 @@ func (s SchemaState) novel(d delta, known []artifact) map[string][]string {
 	return hints
 }
 
-func (s SchemaState) next(inv *inventory) Step {
+// A partially extracted document must keep the same vocabulary on resume.
+// Discoveries from other drafts can be processed after extraction.
+func (s SchemaState) prerequisites(inv *inventory) Step {
 	if s.Version == 0 {
 		return Step{}
 	}
@@ -84,6 +86,13 @@ func (s SchemaState) next(inv *inventory) Step {
 		if s.needsScan(d) {
 			return Step{Action: "schema.discover", Change: s.Hash}
 		}
+	}
+	return Step{}
+}
+
+func (s SchemaState) next(inv *inventory) Step {
+	if step := s.prerequisites(inv); s.Version == 0 || step.Action != "" {
+		return step
 	}
 	for _, id := range slices.Sorted(maps.Keys(inv.pending)) {
 		if !s.Observed[id] && len(s.novel(inv.pending[id], inv.graph.Artifacts)) > 0 {
@@ -354,7 +363,10 @@ func RunSchema(ctx context.Context, root, action string, opt WorkflowOptions, ge
 	}
 	phase := "failed"
 	if _, nested := ctx.Value(taskKey{}).(taskReporter); !nested && generate != nil {
-		tracker := startProgress(ctx, root, true)
+		tracker, err := beginProgress(ctx, root, "step")
+		if err != nil {
+			return out, err
+		}
 		defer func() { tracker.close(phase) }()
 		tracker.snapshot.Workers = opt.Workers
 		tracker.model(opt.Settings)

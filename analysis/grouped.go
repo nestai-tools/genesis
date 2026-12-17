@@ -20,7 +20,7 @@ The sections array describes consecutive sections. Analyze every supplied block,
 func expandEvidence(raw []byte) ([]byte, error) {
 	var data map[string][]map[string]json.RawMessage
 	if err := validate("knowledge-batch.response", raw, &data); err != nil {
-		return nil, err
+		return nil, knowledgeSchemaIssue(raw, err)
 	}
 	citations := data["evidence"]
 	delete(data, "evidence")
@@ -28,7 +28,7 @@ func expandEvidence(raw []byte) ([]byte, error) {
 		for i, row := range data[kind] {
 			var index int
 			if err := json.Unmarshal(row["evidence"], &index); err != nil || index < 0 || index >= len(citations) {
-				return nil, fmt.Errorf("%s[%d]: invalid zero-based evidence index, dictionary length %d", kind, i, len(citations))
+				return nil, knowledgeIssue(kind, i, "invalid zero-based evidence index, dictionary length %d", len(citations))
 			}
 			delete(row, "evidence")
 			row["block"], row["quote"] = citations[index]["block"], citations[index]["quote"]
@@ -38,7 +38,10 @@ func expandEvidence(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return expanded, schemas.Validate("knowledge.response", expanded)
+	if err := schemas.Validate("knowledge.response", expanded); err != nil {
+		return nil, knowledgeSchemaIssue(expanded, err)
+	}
+	return expanded, nil
 }
 
 // Half-open block offsets. The source and published section boundaries stay
@@ -150,7 +153,8 @@ func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptio
 	// A slot per leaf preserves source order even when that leaf is retried
 	// after all its siblings. Results become visible only after validation.
 	results := make([][]*delta, len(groups))
-	ex := extractor{s, previous, batchRunner{s.dir, generate}, known, process.AdaptiveBatching}
+	ex := extractor{session: s, previous: previous, runner: batchRunner{s.dir, generate}, known: known,
+		adaptive: process.AdaptiveBatching, fallback: process.knowledgeFallback}
 	err = runBatches(ctx, len(groups), process.Workers, legacy, func(ctx context.Context, i int) (bool, error) {
 		cached, err := ex.extract(ctx, groups[i], nil, &results[i])
 		if err != nil {
@@ -165,6 +169,12 @@ func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptio
 		for _, part := range parts {
 			s.delta.appendPart(*part)
 			s.run.Batches = append(s.run.Batches, part.Run.Batches...)
+			if part.Run.Model != "" {
+				if s.run.Fallback == nil {
+					s.run.Fallback = &extractionFallback{Settings: part.Run.Settings}
+				}
+				s.run.Fallback.Batches = append(s.run.Fallback.Batches, len(s.run.Batches))
+			}
 		}
 	}
 	return nil
@@ -184,6 +194,7 @@ type extractor struct {
 	runner   batchRunner
 	known    []artifact
 	adaptive bool
+	fallback *StageProvider
 }
 
 func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst *[]*delta) (bool, error) {
@@ -267,21 +278,34 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 			return false, err
 		}
 	}
+	recovery := &batchRecovery{stage: "analyze.knowledge", document: s.id, model: s.run.Model}
+	if !canSplit && s.fallback != nil {
+		recovery.fallback = s.fallback
+		alt := *s.run
+		alt.Settings = s.fallback.Settings
+		recovery.alternate, err = makeTask(in, alt, s.schema, s.instructions+"\n"+knowledgeRepairInstructions, s.delta.StructureSHA)
+		if err != nil {
+			return false, err
+		}
+	}
 	draft := new(delta)
-	cached, err := s.runner.run(ctx, task, canSplit, func(raw []byte) error {
+	cached, err := s.runner.runRecoverable(ctx, task, nil, canSplit, func(ticket string, raw []byte) error {
 		data, err := expandEvidence(raw)
 		if err != nil {
 			return err
 		}
 		var result delta
-		if err := result.extend(s.source, blocks, in.Known, task.Ticket, data, nil); err != nil {
+		if err := result.extend(s.source, blocks, in.Known, ticket, data, nil); err != nil {
 			return err
 		}
-		result.Run.Batches = []string{digest(append([]byte(task.Ticket), raw...))}
+		result.Run.Batches = []string{digest(append([]byte(ticket), raw...))}
+		if ticket != task.Ticket {
+			result.Run.Settings = s.fallback.Settings
+		}
 		*draft = result
 		reportExtracted(ctx, draft, Counts{})
 		return nil
-	})
+	}, recovery)
 	if errors.Is(err, errSplit) {
 		return s.split(ctx, group, sections, rows, dst)
 	}

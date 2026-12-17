@@ -1,5 +1,7 @@
 # Trzy książki o Alicji w Genesis
 
+[Przetestuj interaktywną scenę z pierwszej książki](demo1-scene.md) w czacie. Przykład zawiera prompt, kartę sceny, trzy ścieżki dialogu i odnośniki do tekstu.
+
 Test z 15 grudnia 2026 r. obejmuje dwie powieści i śpiewnik w lokalnym [katalogu demo1](../demo1/knowledge/index.md). Odnośniki do książek i kart działają w tym katalogu. Repozytorium kodu i repozytorium `demo1` mają osobne historie Git.
 
 ```bash

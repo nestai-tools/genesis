@@ -11,11 +11,12 @@ genesis ai models --workspace demo1 --provider claude --json
 | Etap | Codex CLI | Claude Code |
 | --- | --- | --- |
 | Struktura, artefakty i opisy obrazów (`analyze.structure`, `analyze.knowledge`, `analyze.media`) | gpt-6.2-sol · medium | sonnet · medium |
+| Naprawa partii artefaktów (`analyze.knowledge.fallback`) | gpt-6.3-astra · medium | opus · medium |
 | Wykrywanie i uzupełnianie pól (`schema.discover`, `schema.enrich`) | gpt-6.2-sol · medium | sonnet · medium |
 | Ocena zmian schematu (`schema.review`) | gpt-6.3-astra · medium | opus · medium |
 | Kontrola między dokumentami (`knowledge.crosscheck`) | gpt-6.2-sol · medium | haiku · default |
 | Weryfikacja uzupełnień i decyzje o tożsamości (`knowledge.verify`, `knowledge.review`) | gpt-6.3-astra · medium | opus · medium |
-| Zmiany między wydaniami, odkrywanie relacji, chronologia (`knowledge.delta`, `knowledge.discover`, `knowledge.temporal`) | gpt-6.2-sol · medium | sonnet · medium |
+| Zmiany między wydaniami, odkrywanie relacji, chronologia (`knowledge.delta`, `knowledge.discover`, `knowledge.temporal`, `knowledge.temporal-discovery`) | gpt-6.2-sol · medium | sonnet · medium |
 | Uzgadnianie twierdzeń (`knowledge.reconcile`) | gpt-6.3-astra · medium | opus · medium |
 | Odpowiedź (`ask`) | gpt-6.2-sol · medium | sonnet · medium |
 | Badanie źródeł (`research`) | gpt-6.3-astra · medium | opus · medium |
@@ -45,6 +46,10 @@ Od najwyższego priorytetu obowiązują kolejno
 Dostawcę wybiera `--provider` lub `ai.provider`. Pole `ai.language` ustala język. W pliku etapów dozwolone wartości `effort` to `default`, `low`, `medium`, `high` i `xhigh`. Genesis wczytuje listę przy starcie komendy. Zmiana pliku w trakcie pracy dotyczy kolejnego uruchomienia. Model określony dla etapu obejmuje też jego wewnętrzne rundy i recenzje. `knowledge.verify` jest osobnym etapem.
 
 `process` i samodzielne polecenia używają tych samych profili. `status --watch` pokazuje ustawienia aktywnego etapu, jeśli zapisał je uruchomiony proces i pozwala na to szerokość terminala. `ai.models` udostępnia zestawienie hostowi przez `genesis.Invoke`. Własny host może przekazać pary ustawień i funkcji generowania przez `Input.Providers` razem z główną funkcją generowania.
+
+## Model zapasowy dla ekstrakcji
+
+Przy [grupowej ekstrakcji](process.md#wznowienie-ekstrakcji-artefaktów) `process` może raz użyć modelu `analyze.knowledge.fallback` dla części, której nie udało się podzielić ani poprawić. Oba modele korzystają z tego samego dostawcy, języka i wspólnego limitu `--workers`. Każda próba zużywa limit konta. Model zapasowy można zmienić w `genesis.models.json`. Podanie `--model` dla całego przebiegu lub ustawienie tej samej nazwy modelu dla obu etapów wyłącza trzecią próbę.
 
 ## Wznowienie Cross-check po zmianie modelu
 

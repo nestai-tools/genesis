@@ -8,7 +8,7 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-model = "qwen3-embedding-0.6b-c25a394-u8-last-v1"
+model = "qwen3-embedding-0.6b-c25a394-u8-single-v2"
 instruction = "Instruct: Given a search query, retrieve relevant passages or entities from a multilingual document collection.\nQuery:"
 tokenizer = Tokenizer.from_file("tokenizer.json")
 tokenizer.no_truncation()
@@ -18,14 +18,13 @@ settings = ort.SessionOptions()
 settings.intra_op_num_threads = int(os.environ.get("GENESIS_EMBED_THREADS", "8"))
 session = ort.InferenceSession("model_uint8.onnx", settings, providers=["CPUExecutionProvider"])
 cache_keys = [x.name for x in session.get_inputs() if x.name.startswith("past_key_values.")]
-# Each request yields after one model batch. Interactive queries have
-# priority over the next batch of a long workspace rebuild.
+# Yield between chunks so interactive queries can preempt an index build.
 condition = threading.Condition()
 waiting_queries = 0
 busy = False
 
 
-def run_batch(batch, query):
+def run_chunk(ids, query):
     global busy, waiting_queries
     with condition:
         if query:
@@ -35,29 +34,23 @@ def run_batch(batch, query):
             waiting_queries -= 1
         busy = True
     try:
-        return encode_batch(batch)
+        return encode_chunk(ids)
     finally:
         with condition:
             busy = False
             condition.notify_all()
 
 
-def encode_batch(batch):
-    # Right padding keeps positions and the causal prefix intact. Select
-    # the final real token (EOS), even though pad and EOS share their ID.
-    n = len(batch)
-    lengths = np.array([len(row) for row in batch], dtype=np.int64)
-    width = int(lengths.max())
-    ids = np.full((n, width), eos, dtype=np.int64)
-    for i, row in enumerate(batch):
-        ids[i, :len(row)] = row
-    positions = np.arange(width, dtype=np.int64)
-    empty = np.empty((n, 8, 0, 128), dtype=np.float32)
+def encode_chunk(ids):
+    # Quantized ONNX output varies with the other rows in a tensor. The
+    # vector cache is keyed by text, so each inference has one unpadded row.
+    row = np.asarray([ids], dtype=np.int64)
+    empty = np.empty((1, 8, 0, 128), dtype=np.float32)
     inputs = {key: empty for key in cache_keys}
-    inputs.update(input_ids=ids, attention_mask=(positions < lengths[:, None]).astype(np.int64),
-                  position_ids=np.tile(positions, (n, 1)))
+    inputs.update(input_ids=row, attention_mask=np.ones_like(row),
+                  position_ids=np.arange(len(ids), dtype=np.int64)[None, :])
     states, = session.run(["last_hidden_state"], inputs)
-    return states[np.arange(n), lengths - 1]
+    return states[0, -1]
 
 
 def embed(texts, query):
@@ -65,23 +58,11 @@ def embed(texts, query):
     # appends EOS itself, so split without specials and append it exactly once.
     prefix = tokenizer.encode(instruction, add_special_tokens=False).ids if query else []
     size = 511 - len(prefix)
-    chunks = []
+    result = np.zeros((len(texts), 1024), dtype=np.float32)
     for i, t in enumerate(tokenizer.encode_batch(texts, add_special_tokens=False)):
         ids = t.ids
         for offset in range(0, max(1, len(ids)), size):
-            chunks.append((i, prefix + ids[offset:offset+size] + [eos]))
-    chunks.sort(key=lambda c: len(c[1]))
-    result = np.zeros((len(texts), 1024), dtype=np.float32)
-    start = 0
-    while start < len(chunks):
-        end = start + 1
-        while end < len(chunks) and end - start < 16 and (end-start+1) * len(chunks[end][1]) <= 1024:
-            end += 1
-        batch = chunks[start:end]
-        vectors = run_batch([ids for _, ids in batch], query)
-        for (i, _), v in zip(batch, vectors):
-            result[i] += v
-        start = end
+            result[i] += run_chunk(prefix + ids[offset:offset+size] + [eos], query)
     norms = np.linalg.norm(result, axis=1, keepdims=True)
     if not np.all(np.isfinite(norms) & (norms > 0)):
         raise ValueError("invalid encoder output")

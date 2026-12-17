@@ -358,3 +358,28 @@ func TestProcessUntilStructure(t *testing.T) {
 		t.Fatal(full.Next, err)
 	}
 }
+
+func TestProcessUntilKnowledge(t *testing.T) {
+	ctx := t.Context()
+	root := sample(t, example)
+	addText(t, root, "second", example)
+	opt := analysis.ProcessOptions{Until: "knowledge", WorkflowOptions: analysis.WorkflowOptions{Workers: 2}, Crosscheck: "strict", Reconcile: true}
+	for _, steps := range []int{4, 0} {
+		result, err := analysis.Process(ctx, root, opt, workflowModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Status != "complete" || len(result.Completed) != steps || result.State.Pending != 0 {
+			t.Fatal(result)
+		}
+		for _, doc := range result.State.Documents {
+			if len(doc.Changes) != 1 || doc.KnowledgeRevision != 0 || !doc.Markdown {
+				t.Fatal(doc)
+			}
+		}
+	}
+	plan, err := analysis.Plan(ctx, root, analysis.PlanOptions{})
+	if err != nil || plan.Next == nil || plan.Next.Action != "knowledge.review" {
+		t.Fatal(plan.Next, err)
+	}
+}

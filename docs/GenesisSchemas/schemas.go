@@ -15,7 +15,9 @@ var files embed.FS
 
 func Response(stage string) (json.RawMessage, error) {
 	switch stage {
-	case "schema-global-review", "schema-discovery", "schema-review", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "reconcile":
+	case "temporal-discovery-review":
+		return files.ReadFile("temporal-review/response.schema.json")
+	case "schema-global-review", "schema-discovery", "schema-review", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "reconcile":
 		return files.ReadFile(stage + "/response.schema.json")
 	case "structure":
 		return files.ReadFile("structure/response.schema.json")
@@ -32,7 +34,7 @@ func Response(stage string) (json.RawMessage, error) {
 
 var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 	loader := gojsonschema.NewSchemaLoader()
-	names := []string{"profile", "artifact", "mention", "assertion", "relation", "evidence", "run", "structure", "delta", "review", "media", "media-context", "knowledge-delta", "discovery", "event", "temporal", "reconcile"}
+	names := []string{"profile", "artifact", "mention", "assertion", "relation", "evidence", "run", "structure", "delta", "review", "media", "media-context", "knowledge-delta", "discovery", "event", "temporal", "temporal-discovery", "reconcile"}
 	for _, name := range names {
 		data, err := files.ReadFile(name + "/schema.json")
 		if err != nil {
@@ -50,7 +52,7 @@ var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 		}
 		out[name] = schema
 	}
-	for _, stage := range []string{"schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "reconcile"} {
+	for _, stage := range []string{"schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
 		data, err := Response(stage)
 		if err != nil {
 			return nil, err

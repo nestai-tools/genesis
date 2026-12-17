@@ -18,7 +18,7 @@ import (
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
-const Model = "qwen3-embedding-0.6b-c25a394-u8-last-v1"
+const Model = "qwen3-embedding-0.6b-c25a394-u8-single-v2"
 const Dimensions = 1024
 const Receipt = ".genesis/indexes.json"
 
@@ -35,10 +35,23 @@ func (n Node) Entry() bool { return n.Kind == "section" || n.Kind == "artifact" 
 
 type Edge struct{ From, To, Kind, Predicate, Evidence string }
 type Dataset struct {
+	// Validation builds require an existing installation and must not run DDL.
+	validation bool
+	Checkpoint func(context.Context) error
 	// Progress reports finished and total batches of uncached embeddings.
 	Progress func(done, total int)
-	Nodes    []Node
-	Edges    []Edge
+	// GraphProgress counts only nodes and edges committed by Neo4j.
+	GraphProgress func(nodes, edges int)
+	Validating    func()
+	Nodes         []Node
+	Edges         []Edge
+}
+
+func (d *Dataset) checkpoint(ctx context.Context) error {
+	if d.Checkpoint != nil {
+		return d.Checkpoint(ctx)
+	}
+	return ctx.Err()
 }
 
 const Format = "genesis-navigation-v3"
@@ -149,6 +162,9 @@ func (r *Runtime) Build(ctx context.Context, s *State, data *Dataset) error {
 		if err := a.Build(ctx, s, data); err != nil {
 			return err
 		}
+	}
+	if data.Validating != nil {
+		data.Validating()
 	}
 	if err := r.Validate(ctx, *s); err != nil {
 		return err

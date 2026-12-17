@@ -208,8 +208,11 @@ func (m *model) batchMap(p *analysis.Progress, w int) []string {
 		primary = review.Total - review.Review.Rechecks
 	}
 	var out []string
-	if p.Workers > 0 {
+	if p.Workers > 0 && p.IndexBuild() == nil {
 		values := []string{fmt.Sprintf("%d/%d busy", len(workers), p.Workers), fmt.Sprintf("%d queued", strings.Count(cells, "q"))}
+		if len(workers) > p.Workers {
+			values[0] = fmt.Sprintf("%d busy · reducing to %d", len(workers), p.Workers)
+		}
 		if review != nil && review.Review.RecheckWorkers > 0 {
 			values = append(values, fmt.Sprintf("%d waiting on dependencies", review.Review.Waiting))
 		} else if review != nil {
@@ -234,8 +237,23 @@ func (m *model) batchMap(p *analysis.Progress, w int) []string {
 			values = append(values, fmt.Sprintf("%d splits", splits))
 		}
 		out = append(out, metricsLine("WORKERS", w, values...)...)
+		if e := p.ExtractionTotals(); e.FallbackModel != "" {
+			items := []string{clean(e.FallbackModel)}
+			if e.FallbackCalls > 0 {
+				items = append(items, fmt.Sprintf("%d/%d validated", e.FallbackValidated, e.FallbackCalls))
+			}
+			if e.FallbackReused > 0 {
+				items = append(items, fmt.Sprintf("%d reused", e.FallbackReused))
+			}
+			out = append(out, metricsLine("FALLBACK", w, items...)...)
+		}
 		if review != nil && review.Review.RecheckWorkers > 0 {
-			slots := make([]string, min(32, p.Workers))
+			// Active calls keep their original numbers while the limit shrinks.
+			slotCount := p.Workers
+			for _, worker := range workers {
+				slotCount = max(slotCount, worker.ID)
+			}
+			slots := make([]string, min(32, slotCount))
 			for i := range slots {
 				slots[i] = muted.Render(fmt.Sprintf("%02d", i+1)) + " " + tiles['q']
 			}

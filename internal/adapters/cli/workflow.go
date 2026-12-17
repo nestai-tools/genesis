@@ -30,14 +30,19 @@ func progressContext(ctx context.Context, stderr io.Writer) context.Context {
 
 func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	var in genesis.Input
-	var prepare, dry, watch bool
+	var prepare, dry, watch, retryBlocked bool
 	var view watchOptions
 	var submit string
 	command := strings.ReplaceAll(action, ".", " ")
 	flags := flag.NewFlagSet("genesis "+command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	delta := action == "knowledge.delta"
-	reviewable := action == "knowledge.discover" || action == "knowledge.temporal" || action == "knowledge.reconcile"
+	reviewable := action == "knowledge.discover" || action == "knowledge.temporal" || action == "knowledge.temporal-discovery" || action == "knowledge.reconcile"
+	if action == "knowledge.temporal-discovery" {
+		flags.BoolVar(&in.Plan, "plan", false, "Preview candidate groups locally without calling AI.")
+		flags.BoolVar(&retryBlocked, "retry-blocked", false, "Retry the last blocked Temporal Discovery with its original model and validated cache. Add --plan to check locally.")
+		flags.StringVar(&in.RetryRun, "expect-run", "", "With --retry-blocked, require this specific blocked run ID.")
+	}
 	execute := delta || reviewable || action == "process" || strings.HasPrefix(action, "schema.")
 	if reviewable {
 		flags.StringVar(&in.Reason, "reason", "", "Reason for correcting the verdict.")
@@ -58,7 +63,8 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	selected := flags.String("workspace", "", "Registered workspace.")
 	asJSON := flags.Bool("json", false, "Write JSON.")
 	if action == "status" {
-		flags.BoolVar(&watch, "watch", false, "Open the terminal dashboard (q to quit). With --json, stream workspace snapshots as JSON Lines.")
+		flags.IntVar(&view.workers, "workers", 1, "Initial AI worker limit for a step started in watch (1..32). Use -/+ to change a live run.")
+		flags.BoolVar(&watch, "watch", false, "Open the terminal dashboard (arrows and Enter for next step, p pause, r resume, q quit). With --json, stream workspace snapshots as JSON Lines.")
 		flags.BoolVar(&view.ai, "ai", false, "With --watch, ask AI once to compose the dashboard from aggregate metrics.")
 		flags.StringVar(&view.provider, "provider", "", "Layout provider for --watch --ai (codex or claude).")
 		flags.BoolVar(&view.a2ui, "a2ui", false, "With --watch, stream A2UI 1.0 messages as JSON Lines.")
@@ -68,9 +74,9 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		flags.IntVar(&in.To, "to", 0, "Later accepted revision (default current).")
 	}
 	if action == "plan" || action == "process" {
-		flags.Func("until", "Stop after the specified stage (structure).", func(value string) error {
-			if value != "structure" {
-				return fmt.Errorf("expected structure")
+		flags.Func("until", "Stop after the specified stage (structure or knowledge).", func(value string) error {
+			if value != "structure" && value != "knowledge" {
+				return fmt.Errorf("expected structure or knowledge")
 			}
 			in.Until = value
 			return nil
@@ -80,9 +86,12 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		flags.IntVar(&in.GroupSize, "group-size", 0, "Artifacts per cross-check group (1..100, strict 12, adaptive 80).")
 	}
 	if action == "process" {
+		flags.BoolVar(&in.NextOnly, "next", false, "Run only the next planned step, grouping independent documents for structure and extraction.")
+		flags.BoolVar(&in.ReviewSeries, "review-series", false, "With --next, auto-review and approve the current series in order, refreshing enabled indexes after each document. Stop before the next stage.")
+		flags.StringVar(&in.ExpectedStep, "expect-step", "", "With --next, require this plan token from the dashboard.")
 		flags.IntVar(&in.BatchSections, "batch-sections", 0, "Group up to 1..16 neighboring sections per provider call (default 4 when batching).")
 		flags.IntVar(&in.BatchBytes, "batch-bytes", 0, "Target source bytes per extraction batch (1..64000, default 16000, never cuts a block).")
-		flags.BoolVar(&in.AdaptiveBatching, "adaptive-batching", false, "Run independent batches, split repeated validation failures and widen cross-check windows.")
+		flags.BoolVar(&in.AdaptiveBatching, "adaptive-batching", false, "Split difficult batches, retry exhausted knowledge blocks once with the configured fallback model and widen cross-check windows.")
 		flags.BoolVar(&dry, "dry-run", false, "Preview the plan offline.")
 		flags.BoolVar(&in.Parallel, "parallel", false, "Prepare independent analysis assignments for an agent.")
 	}
@@ -105,8 +114,13 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 			id = " <id>"
 		}
 		fmt.Fprintf(stderr, "Usage: genesis %s%s [options]\n", command, id)
+		if action == "status" {
+			fmt.Fprintln(stderr, "Press - or + to adjust WORKERS. LIVE changes this run. NEXT sets the limit for the next launch from watch.")
+			fmt.Fprintln(stderr, "In watch, select a step with left/right. Enter may send inputs to the workspace provider. Review approves the displayed series and refreshes indexes between documents.")
+			fmt.Fprintln(stderr, "For blocked Temporal Discovery press r, then Enter to retry. During a pause, r resumes the current run.")
+		}
 		if action == "process" {
-			fmt.Fprintln(stderr, "By default, processes all pending documents and automatically approves proposals. Use --until structure for structure and Markdown only, --dry-run to preview.")
+			fmt.Fprintln(stderr, "By default, processes all pending documents and automatically approves proposals. Use --until structure for structure and Markdown only, --until knowledge for proposals before review, --dry-run to preview.")
 		}
 		if execute {
 			fmt.Fprintln(stderr, "Default mode sends inputs to the configured AI provider. Agent mode uses --prepare or --submit FILE --ticket TOKEN.")
@@ -127,8 +141,23 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	agent := prepare || submit != ""
-	invalidSize := false
+	if retryBlocked && (agent || len(in.Override) > 0 || in.Settings != (analysis.Settings{})) || in.RetryRun != "" && !retryBlocked {
+		fmt.Fprintln(stderr, "Use --retry-blocked with the original settings, without provider, model, agent or override options.")
+		return 2
+	}
+	if in.NextOnly && (agent || dry || in.Until != "") || (in.ExpectedStep != "" || in.ReviewSeries) && !in.NextOnly {
+		flags.Usage()
+		return 2
+	}
+	if in.Plan && (agent || in.Provider != "" || len(in.Override) > 0) {
+		fmt.Fprintln(stderr, "Use --plan without a provider, agent ticket or override.")
+		return 2
+	}
+	invalidSize, watchWorkers := false, false
 	flags.Visit(func(f *flag.Flag) {
+		if action == "status" && f.Name == "workers" {
+			watchWorkers = true
+		}
 		if f.Name == "group-size" && in.GroupSize == 0 {
 			in.GroupSize = -1
 		}
@@ -136,6 +165,10 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 			invalidSize = true
 		}
 	})
+	if watchWorkers && (!watch || view.workers < 1 || view.workers > 32 || view.a2ui || *asJSON) {
+		fmt.Fprintln(stderr, "Use --workers 1..32 with interactive status --watch.")
+		return 2
+	}
 	if in.DiscoveryFallback && (agent || dry || len(in.Override) > 0) {
 		flags.Usage()
 		return 2
@@ -166,6 +199,21 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, command, err)
 	}
 	in.Root = root
+	if retryBlocked {
+		p, err := analysis.ReadProgress(root)
+		if err != nil {
+			return fail(stderr, command, err)
+		}
+		if !p.CanRetryTimeDiscovery() || in.RetryRun != "" && p.RunID != in.RetryRun {
+			fmt.Fprintln(stderr, "No matching blocked Temporal Discovery run. Refresh status.")
+			return 1
+		}
+		in.RetryRun = p.RunID
+		in.Settings = *p.Model
+		if in.Effort == "" {
+			in.Effort = "default"
+		}
+	}
 	if watch {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -178,7 +226,7 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	var generate analysis.Generate
 	if dry {
 		action = "plan"
-	} else if execute && !agent && !override {
+	} else if execute && !agent && !override && !in.Plan {
 		defaults, err := analysis.Defaults(root)
 		if err != nil {
 			return fail(stderr, command, err)
@@ -214,6 +262,12 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	ctx := context.Background()
+	if generate != nil {
+		var stop context.CancelFunc
+		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		ctx = analysis.WithWorkerControl(ctx)
+	}
 	if (action == "process" || reviewable || strings.HasPrefix(action, "schema.")) && generate != nil && !*asJSON {
 		ctx = progressContext(ctx, stderr)
 	}
@@ -270,11 +324,25 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		}
 		showStatus(stdout, r.State)
 	case analysis.SynthesisResult:
+		if r.Status == "planned" {
+			if r.Counts["blocked"] > 0 {
+				fmt.Fprintf(stdout, "Temporal discovery · %d/%d validated · %d blocked · %d findings to review (%d below high confidence)\n", r.Counts["validated"], r.Counts["batches"], r.Counts["blocked"], r.Counts["findings"], r.Counts["restricted"])
+				break
+			}
+			if r.Index != "" {
+				fmt.Fprintf(stdout, "Temporal discovery · current report · 0 new groups\n%s\n", r.Index)
+				break
+			}
+			fmt.Fprintf(stdout, "Temporal discovery · %s · %d/%d events · %d groups (%d across documents) · at most %d review groups\n", strings.Join(r.Profiles, ", "), r.Counts["covered"], r.Counts["events"], r.Counts["groups"], r.Counts["cross_document_groups"], r.Counts["groups"])
+			break
+		}
 		if r.Status == "no_candidates" {
 			fmt.Fprintln(stdout, "No eligible source data for this stage.")
 			break
 		}
-		if r.Temporal != nil {
+		if r.TemporalDiscovery != nil {
+			fmt.Fprintf(stdout, "Temporal discovery · %d accepted · %d threads · %d conflicts · %d ambiguous · %d rejected\n", r.Counts["accept"], r.Counts["thread"], r.Counts["conflict"], r.Counts["ambiguous"], r.Counts["reject"])
+		} else if r.Temporal != nil {
 			fmt.Fprintf(stdout, "Temporal · %d events · %d links · %d ambiguous · %d rejected\n", r.Counts["events"], r.Counts["links"], r.Counts["ambiguous"], r.Counts["reject"])
 		} else {
 			fmt.Fprintf(stdout, "Reconcile · %d comparisons · %d conflicts · %d changes · %d ambiguous\n", len(r.Reconcile.Cases), r.Counts["conflict"], r.Counts["changed"], r.Counts["ambiguous"])
@@ -356,6 +424,9 @@ func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
 	}
 	if r.Temporal != "" {
 		fmt.Fprintf(out, "Temporal · %s\n", r.Temporal)
+	}
+	if r.TemporalDiscovery != "" {
+		fmt.Fprintf(out, "Temporal discovery · %s\n", r.TemporalDiscovery)
 	}
 	if r.Reconcile != "" {
 		fmt.Fprintf(out, "Saved reconcile · %s\n", r.Reconcile)

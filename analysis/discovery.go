@@ -161,7 +161,10 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 	var tracker *progressTracker
 	phase := "failed"
 	if _, nested := ctx.Value(taskKey{}).(taskReporter); !nested && generate != nil {
-		tracker = startProgress(ctx, root, true)
+		tracker, err = beginProgress(ctx, root, "step")
+		if err != nil {
+			return out, err
+		}
 		defer func() { tracker.close(phase) }()
 		tracker.snapshot.Workers = opt.Workers
 		tracker.model(opt.Settings)

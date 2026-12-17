@@ -83,7 +83,12 @@ func (r DeltaReport) markdown() []byte {
 
 // KnowledgeDelta compares approved claims, leaving their immutable sources intact.
 func KnowledgeDelta(ctx context.Context, root string, opt DeltaOptions, generate Generate) (DeltaResult, error) {
-	return knowledgeDelta(ctx, root, opt, generate, false)
+	if err := opt.defaults(root, generate); err != nil {
+		return DeltaResult{}, err
+	}
+	return standalone(ctx, root, Step{Action: "knowledge.delta", ID: opt.ID}, opt.Settings, opt.Workers, generate, func(ctx context.Context, generate Generate) (DeltaResult, error) {
+		return knowledgeDelta(ctx, root, opt, generate, false)
+	})
 }
 
 func knowledgeDelta(ctx context.Context, root string, opt DeltaOptions, generate Generate, adaptive bool) (DeltaResult, error) {

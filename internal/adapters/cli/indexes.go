@@ -5,9 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 func runIndexes(action string, args []string, out, stderr io.Writer) int {
@@ -21,6 +25,8 @@ func runIndexes(action string, args []string, out, stderr io.Writer) int {
 		f.BoolVar(&in.Rebuild, "rebuild", false, "Replace generation, reusing cached embeddings.")
 		f.BoolVar(&in.IndexStatus, "status", false, "Check published generation and adapters.")
 		f.BoolVar(&in.Disable, "disable", false, "Detach indexes from this workspace, retaining database contents.")
+	} else if action == "graph" {
+		graphFlags(f, &in)
 	} else {
 		f.IntVar(&in.Limit, "limit", 12, "Results (1..200).")
 		f.BoolVar(&in.Draft, "draft", false, "Include unapproved source blocks and proposed knowledge.")
@@ -28,16 +34,21 @@ func runIndexes(action string, args []string, out, stderr io.Writer) int {
 	if err := f.Parse(args); err != nil {
 		return flagExitCode(err)
 	}
-	if action == "retrieve" {
+	if action == "retrieve" || action == "graph" {
 		if f.NArg() == 0 {
-			fmt.Fprintln(stderr, "Usage: genesis retrieve <query> [options]")
+			fmt.Fprintf(stderr, "Usage: genesis %s <query> [options]\n", action)
 			return 2
 		}
 		in.Query = f.Arg(0)
 		if err := f.Parse(f.Args()[1:]); err != nil {
 			return flagExitCode(err)
 		}
-		if in.Limit < 1 || in.Limit > 200 {
+		if action == "graph" {
+			if err := in.GraphOptions().Validate(); err != nil {
+				fmt.Fprintln(stderr, err)
+				return 2
+			}
+		} else if in.Limit < 1 || in.Limit > 200 {
 			return 2
 		}
 	}
@@ -50,7 +61,16 @@ func runIndexes(action string, args []string, out, stderr io.Writer) int {
 		return fail(stderr, action, err)
 	}
 	in.Root = root
-	value, err := genesis.Invoke(context.Background(), action, in, nil)
+	ctx := context.Background()
+	if action == "project.indexes" && !in.IndexStatus && !in.Disable {
+		var stop context.CancelFunc
+		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if !*asJSON {
+			ctx = progressContext(ctx, stderr)
+		}
+	}
+	value, err := genesis.Invoke(ctx, action, in, nil)
 	if err != nil {
 		return fail(stderr, action, err)
 	}
@@ -58,6 +78,8 @@ func runIndexes(action string, args []string, out, stderr io.Writer) int {
 		return writeResultJSON(out, stderr, action, value)
 	}
 	switch r := value.(type) {
+	case indexes.GraphResult:
+		printGraph(out, r)
 	case analysis.IndexResult:
 		fmt.Fprint(out, r.Status)
 		if s := r.Index; s != nil {
