@@ -21,6 +21,17 @@ type Action struct {
 
 func Actions() []Action {
 	return []Action{
+		{"instance.list", "List projection instances", "genesis-instance", "instance.Engine.Run", []string{"root"}, []string{}},
+		{"instance.create", "Pin an instance to a published projection", "genesis-instance", "instance.Engine.Run", []string{"root", "id", "name"}, []string{"definition", "actor"}},
+		{"instance.read", "Read current answers and derived state", "genesis-instance", "instance.Engine.Run", []string{"root", "id"}, []string{"path"}},
+		{"instance.update", "Save answers atomically", "genesis-instance", "instance.Engine.Run", []string{"root", "id", "revision"}, []string{"values", "complete", "actor"}},
+		{"instance.history", "Read instance events", "genesis-instance", "instance.Engine.Run", []string{"root", "id"}, []string{"limit", "offset"}},
+		{"instance.record", "Record an interaction", "genesis-instance", "instance.Engine.Run", []string{"root", "id", "revision", "event"}, []string{"actor", "note"}},
+		{"instance.impact", "Trace affected answers", "genesis-instance", "instance.Engine.Run", []string{"root", "id", "path"}, []string{}},
+		{"instance.migrate", "Preview or apply an instance migration", "genesis-instance", "instance.Engine.Run", []string{"root", "id"}, []string{"definition", "revision", "migration", "apply", "actor"}},
+		{"instance.context", "Collect context for a field", "genesis-instance", "instance.Engine.Run", []string{"root", "id", "path"}, []string{"mode", "budget", "intent", "exclude", "include_history", "revision", "provider", "model", "effort", "language", "ticket", "answer"}},
+		{"instance.extract", "Extract declarations from changed answers", "genesis-instance", "instance.Engine.Run", []string{"root", "id"}, []string{"path", "budget", "limit", "pending_only", "exclude", "actor", "revision", "provider", "model", "effort", "language", "ticket", "answer"}},
+		{"instance.validate", "Check instance consistency", "genesis-instance", "instance.Engine.Run", []string{"root", "id"}, []string{"path", "budget", "mode", "intent", "exclude", "include_history", "semantic", "actor", "revision", "provider", "model", "effort", "language", "ticket", "answer"}},
 		{"project.list", "List available projection definitions", "genesis-project", "analysis.ListProjections", []string{}, []string{"root"}},
 		{"project.registry", "Inspect libraries, pins and AI requirements", "genesis-projection-designer", "analysis.ProjectionRegistry", []string{"root"}, []string{}},
 		{"project.use", "Pin a projection and all dependencies", "genesis-projection-designer", "analysis.UseProjection", []string{"root", "name"}, []string{"plan", "migrate", "allow_ai", "disable_ai"}},

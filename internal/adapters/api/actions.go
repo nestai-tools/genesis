@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/instance"
 )
 
 type call struct {
@@ -22,6 +24,8 @@ type call struct {
 // Opt in by action ID. Adding a local CLI command never expands the HTTP API.
 func readable(id string) bool {
 	switch id {
+	case "instance.list", "instance.read", "instance.history", "instance.impact", "instance.context":
+		return true
 	case "status", "plan", "list.documents", "history", "show", "diff", "search", "artifact", "relations", "timeline", "context", "retrieve", "graph", "ai.models", "schema.show", "schema.export", "project.list", "project.registry", "project.status", "project.read", "project.export":
 		return true
 	}
@@ -29,6 +33,8 @@ func readable(id string) bool {
 }
 func writable(id string) bool {
 	switch id {
+	case "instance.create", "instance.update", "instance.record", "instance.migrate", "instance.extract", "instance.validate":
+		return true
 	case "process", "analyze.structure", "analyze.knowledge", "analyze.media", "ask", "research",
 		"knowledge.review", "knowledge.accept", "knowledge.revise", "knowledge.crosscheck", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile",
 		"schema.use", "schema.import", "schema.override", "schema.discover", "schema.review", "schema.enrich",
@@ -37,6 +43,13 @@ func writable(id string) bool {
 	}
 	return false
 }
+
+// Instance snapshots have their own optimistic concurrency guard. A slow
+// provider call must not lock every other application in the workspace.
+func exclusive(id string) bool {
+	return writable(id) && !strings.HasPrefix(id, "instance.")
+}
+
 func withoutRoot(names []string) []string {
 	out := []string{}
 	for _, name := range names {
@@ -103,6 +116,10 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 	}
 	var generate analysis.Generate
 	if c.AI {
+		if c.Action == "instance.context" && in.Mode != "agentic" {
+			problem(w, 400, "AI context requires agentic mode")
+			return
+		}
 		if !slices.Contains(a.Optional, "provider") || in.Plan || in.ValidateOnly || in.Parallel || in.Ticket != "" || len(in.Override) > 0 {
 			problem(w, 400, "AI requires a provider action without agent, preview or override options")
 			return
@@ -134,7 +151,7 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 		s.start(w, r, c, root, run)
 		return
 	}
-	if writable(c.Action) {
+	if exclusive(c.Action) {
 		if !s.claim(root) {
 			problem(w, 409, "workspace busy")
 			return
@@ -143,7 +160,13 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 	}
 	result, err := run(r.Context())
 	if err != nil {
-		problem(w, 422, err.Error())
+		status := 422
+		if errors.Is(err, instance.ErrConflict) {
+			status = 409
+		} else if errors.Is(err, instance.ErrNotFound) {
+			status = 404
+		}
+		problem(w, status, err.Error())
 		return
 	}
 	respond(w, 200, result)

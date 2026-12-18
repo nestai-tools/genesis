@@ -1,5 +1,7 @@
 # Grantoza i Genesis · od naboru do formularza
 
+[Instancje projekcji](instances.md) obsługują już osobne wnioski, powtarzalne zadania, analizę wpływu zmiany pola i ocenę spójności. [Przykład lokalny](examples/grants/instance.json) pokazuje mechanizm na uproszczonym formularzu.
+
 W Grantozie 2 można uruchomić [lokalny serwer](serve.md) przez `genesis serve --root ./calls --write --allow-ai` i dołączyć [przypięte wydanie binarki](releases.md#jak-pobierać-z-grantozy-2). Backend może tworzyć osobne workspace naborów, przesyłać dokumenty, obserwować postęp przez SSE i pobierać opublikowane wyniki.
 
 Działa już [wspólna biblioteka projekcji dla naborów](projection-designer.md). [Przykładowy indeks kandydatów](GenesisSchemas/projection-definition/projection.json) wybrał 227 kart. Test obejmował instalację w kolejnym naborze, osiem partii recenzji, rozszerzenie o opisy i migrację tylko pierwszego naboru. Zaprojektowane poniżej docelowe pliki formularza nadal wymagają osobnej projekcji domenowej.

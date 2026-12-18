@@ -292,6 +292,12 @@ Once the workspace has accepted artifacts, use `genesis project validate --works
 
 `genesis init` installs workspace skills in `.agents/skills/` and `.claude/skills/`. Run `genesis skills --json` to see actions and parameters. In a session opened in the workspace, ask the agent to use `genesis-structure`, `genesis-knowledge` or `genesis-projection-designer`. Go applications can invoke actions through [`genesis.Invoke`](actions.go).
 
+### Projection instances
+
+Use an instance for a grant application, a reader's choices or a student's answers. Each instance keeps its own state and history and stays on the published version it started with. Editing a field runs local checks and reports which other fields the change affects. An optional AI review can check the answers against each other and the published sources.
+
+Run `genesis instance --help` for all 11 commands. [Try the two-task example](docs/instances.md) with the [sample schema](docs/examples/grants/instance.json) and [answers](docs/examples/grants/values.json). The default store is `.genesis/instances/`. Back it up separately from Git. A local API token can read the entire instance history, including private fields.
+
 ## Local API
 
 Start a read-only server for one workspace. It listens on `127.0.0.1` and prints the URL and the path to a temporary token file. Every request needs a Bearer token.

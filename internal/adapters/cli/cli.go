@@ -53,6 +53,7 @@ Commands:
   project status     Compare a published set with HEAD.
   project read       Read a file or search a published set.
   project validate   Replay Git snapshots and compare with a clean rebuild.
+  instance           Manage projection instances, context and consistency checks.
   search <query>     Find accepted artifacts and relevant sections.
   artifact <uuid>    Read an artifact, review decisions and assertions.
   relations <uuid>   Explore links with --depth <n>.
@@ -113,6 +114,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runIndexes("retrieve", args[1:], stdout, stderr)
 	case "graph":
 		return runIndexes("graph", args[1:], stdout, stderr)
+	case "instance":
+		return runInstance(args[1:], stdout, stderr)
 	case "analyze", "project":
 		if args[0] == "project" && len(args) > 1 {
 			switch args[1] {

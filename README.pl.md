@@ -292,6 +292,12 @@ Po zatwierdzeniu artefaktów użyj `genesis project validate --workspace library
 
 `genesis init` instaluje skille projektu w `.agents/skills/` i `.claude/skills/`. Polecenie `genesis skills --json` pokazuje akcje i parametry. W sesji otwartej w katalogu projektu poproś agenta o użycie `genesis-structure`, `genesis-knowledge` lub `genesis-projection-designer`. Aplikacje w Go mogą wywoływać akcje przez [`genesis.Invoke`](actions.go).
 
+### Instancje projekcji
+
+Instancja może przechowywać wniosek grantowy, wybory czytelnika albo odpowiedzi ucznia. Każda ma własny stan, historię i przypiętą wersję publikacji. Po edycji pola Genesis sprawdza reguły lokalne i wskazuje inne pola, na które wpływa zmiana. Opcjonalna recenzja AI porównuje odpowiedzi ze sobą i z opublikowanymi źródłami.
+
+`genesis instance --help` pokazuje 11 poleceń. [Wypróbuj przykład z dwoma zadaniami](docs/instances.md), [definicją](docs/examples/grants/instance.json) i [odpowiedziami](docs/examples/grants/values.json). Zrób oddzielną kopię zapasową `.genesis/instances/` poza Git. Token lokalnego API pozwala odczytać całą historię instancji, w tym prywatne pola.
+
 ## Lokalne API
 
 Uruchom serwer z dostępem do odczytu jednego projektu. Nasłuchuje na `127.0.0.1` i wypisuje adres oraz ścieżkę do tymczasowego pliku z tokenem. Każde żądanie wymaga tokenu Bearer.

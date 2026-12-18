@@ -17,6 +17,7 @@
 | Rozstrzygnąć tożsamość lub przeprowadzić audyt | [knowledge review · accept · crosscheck · revise](#decyzje-i-audyt) |
 | Powiązać dokumenty, zdarzenia i wydania | [knowledge discover · temporal · temporal-discovery · reconcile · delta](#relacje-czas-i-zmiany) |
 | Odświeżyć Markdown, graf lub RAG | [project](#projekcje-i-indeksy) |
+| Pracować na instancji formularza lub sesji użytkownika | [instance](#instancje-projekcji) |
 | Zaprojektować projekcję i przenieść ją do nowego naboru | [design · registry · use · import · export · review · enhance](#definicje-i-biblioteki) |
 | Sprawdzić wynik aktualizacji po kolejnych dokumentach | [project validate](#genesis-project-validate) |
 | Znaleźć kartę, cytat lub kontekst | [search · retrieve · graph · artifact · relations · timeline · context](#wyszukiwanie-i-nawigacja) |
@@ -631,6 +632,28 @@ genesis project validate [--workspace <alias>] [--commit <SHA|HEAD>]... [--index
 | `--json` | Zwraca pomiary, skróty i różnice na standardowym wyjściu. Postęp trafia do stderr. |
 
 Kod wyjścia `0` oznacza zgodność. Przy różnicach polecenie zwraca raport `failed` i kod `1`. Błąd wykonania również kończy się kodem `1`, z komunikatem na stderr.
+
+## Instancje projekcji
+
+[Przykład od początku do końca, typy pól, statusy i migracje](instances.md). Wszystkie poniższe polecenia przyjmują `--workspace nazwa` i zwracają JSON. `genesis instance <polecenie> --help` wyświetla dostępne opcje.
+
+```text
+genesis instance list
+genesis instance create ID --projection NAME [--schema FILE] [--actor NAME]
+genesis instance read ID [--path FIELD]
+genesis instance update ID --revision N [--values FILE | --set JSON] [--complete] [--actor NAME]
+genesis instance record ID --revision N --event TYPE [--note TEXT] [--actor NAME]
+genesis instance history ID [--limit N] [--offset N]
+genesis instance impact ID --path FIELD
+genesis instance context ID --path FIELD [--mode static|hybrid|agentic] [--intent TEXT] [--include-history]
+genesis instance extract ID [--path FIELD] [--pending-only] [--limit N] [--watch --ai] [--actor NAME]
+genesis instance validate ID [--path FIELD] [--semantic] [--mode static|hybrid] [--intent TEXT] [--include-history] [--actor NAME]
+genesis instance migrate ID [--schema FILE] [--apply --revision N --migration TOKEN] [--actor NAME]
+```
+
+`context`, `extract` i `validate` przyjmują również `--budget N`, wielokrotne `--exclude FIELD`, `--revision N` i opcje agenta. Wybierz `--prepare`, `--submit FILE --ticket TOKEN` albo `--ai` z opcjonalnymi `--provider`, `--model`, `--effort` i `--language`. `context` używa AI wyłącznie w trybie `agentic`. Przy `validate` wybór agenta lub dostawcy włącza analizę semantyczną. Samo `validate` wykonuje lokalne kontrole. Wynik `issues` to poprawnie wykonana kontrola z uwagami.
+
+`--limit` wynosi domyślnie 100 zdarzeń lub 32 pola, maksymalnie 1000. `--watch` przetwarza tylko kolejkę w bieżącym procesie, do przerwania przez Ctrl+C. Wymaga `--ai` i każdorazowo pobiera aktualną rewizję.
 
 ## Wyszukiwanie i nawigacja
 

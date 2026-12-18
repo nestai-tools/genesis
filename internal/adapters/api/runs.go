@@ -82,7 +82,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root stri
 		problem(w, 503, "job limit reached or server stopping")
 		return
 	}
-	if writable(c.Action) && s.busy[root] {
+	if exclusive(c.Action) && s.busy[root] {
 		s.mu.Unlock()
 		problem(w, 409, "workspace busy")
 		return
@@ -91,7 +91,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root stri
 		delete(s.jobs, s.order[oldest])
 		s.order = slices.Delete(s.order, oldest, oldest+1)
 	}
-	if writable(c.Action) {
+	if exclusive(c.Action) {
 		s.busy[root] = true
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
@@ -112,7 +112,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root stri
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if writable(c.Action) {
+			if exclusive(c.Action) {
 				delete(s.busy, root)
 			}
 			j.mu.Lock()

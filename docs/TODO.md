@@ -63,6 +63,8 @@ Ekstrakcja → uzgodnienie tożsamości → **Relation Discovery** → Auto Revi
 
 ## Wdrożone projekcje i audyt
 
+- [x] [Instancje projekcji A–G](instances.md) z historią, kontekstem, zależnościami, walidacją lokalną, przyrostową ekstrakcją deklaracji i oceną semantyczną.
+
 - [x] [Lekkie projekcje Markdown](indexes.md) z automatycznym odświeżaniem po imporcie, odczytem cytatów z plików i selekcją sekcji w Cross-check. Porównano lokalnie E5 i BGE-M3.
 - [x] [Pierwsza wersja runtime projekcji](indexes.md) z adapterami pgvector i Neo4j, lokalnym modelem, walidacją i selektywnym Cross-check.
 - [x] Pozostawić [Cross-check jako opcjonalny audyt](crosscheck-cost.md) i sprawdzić, czy Discovery działa niezależnie od niego.

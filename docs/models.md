@@ -16,6 +16,8 @@ genesis ai models --workspace demo1 --provider claude --json
 | Ocena zmian schematu (`schema.review`) | gpt-6.3-astra · medium | opus · medium |
 | Projektowanie, recenzja i ulepszanie projekcji (`project.design`, `project.review`, `project.enhance`) | gpt-6.3-astra · medium | opus · medium |
 | Adnotacje semantyczne w projekcjach (`project.build`) | gpt-6.2-sol · medium | sonnet · medium |
+| Planowanie wyszukiwania i deklaracje instancji (`instance.context`, `instance.extract`) | gpt-6.2-sol · medium | sonnet · medium |
+| Spójność semantyczna odpowiedzi (`instance.validate`) | gpt-6.3-astra · medium | opus · medium |
 | Kontrola między dokumentami (`knowledge.crosscheck`) | gpt-6.2-sol · medium | haiku · default |
 | Weryfikacja uzupełnień i decyzje o tożsamości (`knowledge.verify`, `knowledge.review`) | gpt-6.3-astra · medium | opus · medium |
 | Zmiany między wydaniami, odkrywanie relacji, chronologia (`knowledge.delta`, `knowledge.discover`, `knowledge.temporal`, `knowledge.temporal-discovery`) | gpt-6.2-sol · medium | sonnet · medium |

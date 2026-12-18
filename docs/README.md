@@ -6,6 +6,8 @@ Genesis przechowuje dokumenty i ich historię w Git. Z pomocą AI tworzy indeksy
 
 ## Jak korzystać z dokumentacji
 
+[Instancje projekcji](instances.md) · [Schemat definicji](GenesisSchemas/instance/README.md) · [SDK instancji](../instance/types.go) · [Silnik i migracje](../instance/engine.go) · [Przykładowy formularz](examples/grants/instance.json)
+
 [Lokalny serwer HTTP i SSE](serve.md) · [Wydania na GitHubie](releases.md)
 
 Integrację aplikacji obsługują [polecenie serve](../internal/adapters/cli/serve.go), [router](../internal/adapters/api/server.go), [akcje](../internal/adapters/api/actions.go) i [zadania w tle](../internal/adapters/api/runs.go). [Workflow wydawniczy](../.github/workflows/release.yml) testuje spakowane pliki na Linuxie i Windowsie.

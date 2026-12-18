@@ -1,0 +1,60 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/nestai-tools/genesis"
+	"github.com/nestai-tools/genesis/analysis"
+)
+
+func TestInstanceActions(t *testing.T) {
+	root := t.TempDir()
+	s := fixture(t, Options{Root: root, Write: true})
+	setupBook(t, s)
+	call := func(s *Server, code int, body string) string {
+		t.Helper()
+		return hit(t, s, code, "POST", "workspaces/books/actions", body)
+	}
+	call(s, 200, `{"action":"project.build","input":{"name":"knowledge"}}`)
+	create := `{"action":"instance.create","input":{"id":"a","name":"knowledge","definition":{"schema":"genesis.instance/v1","fields":{"answer":{"label":"Answer","type":"string"}}}}}`
+	call(s, 200, create)
+	call(s, 409, create)
+	call(s, 404, `{"action":"instance.read","input":{"id":"none"}}`)
+	call(s, 400, `{"action":"instance.update","input":{"id":"a","values":{"answer":"test"}}}`)
+	update := `{"action":"instance.update","input":{"id":"a","revision":1,"values":{"answer":"test"}}}`
+	call(s, 200, update)
+	call(s, 409, update)
+	call(s, 403, `{"action":"instance.validate","ai":true,"input":{"id":"a"}}`)
+	if got := call(s, 200, `{"action":"instance.validate","input":{"id":"a","semantic":true}}`); !strings.Contains(got, "ticket") {
+		t.Fatal(got)
+	}
+	sameRegistry := func(o Options) *Server {
+		t.Helper()
+		o.Token = token
+		server, err := New(t.Context(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
+		return server
+	}
+	readonly := sameRegistry(Options{Root: root})
+	call(readonly, 403, update)
+	if got := call(readonly, 200, `{"action":"instance.context","input":{"id":"a","path":"answer"}}`); !strings.Contains(got, "test") {
+		t.Fatal(got)
+	}
+	provider := sameRegistry(Options{Root: root, Write: true, AllowAI: true, Prepare: func(stage string, _ *genesis.Input) (analysis.Generate, error) {
+		if stage != "instance.validate" {
+			t.Fatal(stage)
+		}
+		return func(_ context.Context, task analysis.Task) (json.RawMessage, error) {
+			return json.RawMessage(`{"findings":[{"paths":["answer"],"status":"unverified","reason":"No other evidence."}]}`), nil
+		}, nil
+	}})
+	if got := call(provider, 200, `{"action":"instance.validate","ai":true,"input":{"id":"a","path":"answer"}}`); !strings.Contains(got, "unverified") {
+		t.Fatal(got)
+	}
+}

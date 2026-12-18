@@ -8,6 +8,7 @@ import (
 
 	"github.com/nestai-tools/genesis/ai"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/instance"
 	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
@@ -62,6 +63,7 @@ type Input struct {
 	From               int                               `json:"from,omitempty"`
 	To                 int                               `json:"to,omitempty"`
 	analysis.Settings
+	instance.Options
 	Ticket           string            `json:"ticket,omitempty"`
 	Answer           json.RawMessage   `json:"answer,omitempty"`
 	Parallel         bool              `json:"parallel,omitempty"`
@@ -137,6 +139,14 @@ func Invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 func invoke(ctx context.Context, action string, in Input, generate analysis.Generate) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if sub, ok := strings.CutPrefix(action, "instance."); ok {
+		engine := instance.Engine{Root: in.Root, Generate: generate}
+		return engine.Run(ctx, sub, instance.Request{
+			Options: in.Options, ID: in.ID, Name: in.Name, Path: in.Path,
+			Revision: in.Revision, Budget: in.Budget, Limit: in.Limit, Offset: in.Offset,
+			Ticket: in.Ticket, Answer: in.Answer, Apply: in.Apply, Language: in.Language,
+		})
 	}
 	switch action {
 	case "project.list":

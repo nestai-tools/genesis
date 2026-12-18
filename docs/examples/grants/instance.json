@@ -1,0 +1,19 @@
+{
+  "schema": "genesis.instance/v1",
+  "extraction": "on-complete",
+  "fields": {
+    "title": { "label": "Tytuł projektu", "type": "string", "required": true, "max_length": 250 },
+    "task": { "label": "Opis zadania", "type": "string", "group": "tasks", "max_length": 6000, "required": true, "depends_on": ["title"] },
+    "result": { "label": "Rezultat zadania", "type": "string", "group": "tasks", "depends_on": ["task"], "required": true },
+    "summary": { "label": "Streszczenie projektu", "type": "string", "depends_on": ["result"], "required": true },
+    "cost": { "label": "Koszt zadania", "type": "number", "group": "tasks", "min": 0 },
+    "total": { "label": "Suma kosztów", "type": "number", "min": 0 },
+    "start": { "label": "Początek", "type": "date", "group": "tasks" },
+    "end": { "label": "Koniec", "type": "date", "group": "tasks" },
+    "contact": { "label": "Kontakt", "type": "string", "private": true }
+  },
+  "rules": [
+    { "kind": "sum", "target": "total", "inputs": ["cost"] },
+    { "kind": "after", "target": "end", "inputs": ["start"] }
+  ]
+}

@@ -1,5 +1,7 @@
 # Genesis Knowledge Schema v1
 
+[Definicja instancji](instance/README.md) opisuje stan użytkownika oparty na konkretnej publikacji, jego reguły i kontekst.
+
 Wyniki zatwierdzonej wiedzy można wykorzystać przez [definicje projekcji](projection-definition/README.md) i [samodzielne pakiety](projection-bundle/README.md). [Przykład JSON](projection-definition/projection.json) daje indeks kandydatów na pola formularza.
 
 Standard opisuje, jak Genesis zapisuje wynik analizy i jak wrócić z pojedynczego twierdzenia do właściwego fragmentu źródła. Wersja v1 obejmuje strukturę dokumentu i propozycję wiedzy. Każdy zapisany obiekt ma pole `schema` o wartości `genesis.<typ>/v1`.

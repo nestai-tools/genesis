@@ -1,0 +1,15 @@
+{
+  "title": "Czujnik jakości powietrza",
+  "task/t1": "Zbudujemy prototyp czujnika.",
+  "result/t1": "Jeden działający prototyp.",
+  "start/t1": "2027-01-01",
+  "end/t1": "2027-02-28",
+  "cost/t1": 1250.10,
+  "task/t2": "Przetestujemy czujnik w dwóch budynkach.",
+  "result/t2": "Raport z testów w dwóch budynkach.",
+  "start/t2": "2027-03-01",
+  "end/t2": "2027-04-30",
+  "cost/t2": 249.90,
+  "total": 1500,
+  "summary": "Opracujemy jeden prototyp i sprawdzimy go w dwóch budynkach."
+}

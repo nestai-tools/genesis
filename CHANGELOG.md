@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 2026-12-18 · Instancje projekcji
+
+- [`genesis instance`](docs/instances.md) udostępnia niezależny stan i historię dla wielu użytkowników wspólnej publikacji. Obsługuje przypinanie generacji i migrację po sprawdzeniu planu.
+- Wprowadzono analizę wpływu edycji, budowanie kontekstu, walidację reguł, kolejkę ekstrakcji deklaracji i kontrolę spójności z agentem. Te same operacje są dostępne w Go, lokalnym HTTP i skillu `genesis-instance`.
+
 ## 2026-12-18 · Lokalne API i wydania
 
 - [`genesis serve`](docs/serve.md) udostępnia HTTP i SSE dla aplikacji takich jak Grantoza 2. Obsługuje filtrowanie workspace, tworzenie naborów, import, akcje, zadania w tle i sterowanie przebiegiem. Token jest wymagany, zapis i wywołania AI są opcjonalne.

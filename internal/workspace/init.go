@@ -152,6 +152,14 @@ func Check(root string) error {
 	return readConfig(filepath.Join(root, configFile))
 }
 
+// ProjectID reads the persistent workspace identity without registering a copy.
+func ProjectID(root string) (string, error) {
+	if root == "" {
+		return "", errors.New("workspace root is required")
+	}
+	return projectID(filepath.Join(root, configFile))
+}
+
 func readConfig(path string) error {
 	_, err := projectID(path)
 	return err

@@ -67,7 +67,25 @@ func openRelease(dir *os.Root, target string, load bool) (Published, error) {
 		return empty, err
 	}
 	var s Release
-	if json.Unmarshal(raw, &s) != nil || s.Schema != releaseSchema || s.Target != target || s.Steps[target].Definition.ID != target || uuid.Validate(s.Generation) != nil || s.Commit == "" || s.Snapshot == "" {
+	if json.Unmarshal(raw, &s) != nil || s.Target != target {
+		return empty, errors.New("invalid projection release")
+	}
+	return openManifest(dir, s, load)
+}
+
+// OpenPinned reads the files of an earlier publication without consulting current.json.
+func OpenPinned(root string, s Release) (Published, error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return Published{}, err
+	}
+	defer dir.Close()
+	return openManifest(dir, s, true)
+}
+
+func openManifest(dir *os.Root, s Release, load bool) (Published, error) {
+	var empty Published
+	if !validID.MatchString(s.Target) || s.Schema != releaseSchema || s.Steps[s.Target].Definition.ID != s.Target || uuid.Validate(s.Generation) != nil || s.Commit == "" || s.Snapshot == "" {
 		return empty, errors.New("invalid projection release")
 	}
 	sum := s.Checksum
