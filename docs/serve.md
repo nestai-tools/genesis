@@ -6,6 +6,8 @@
 
 ## Uruchomienie
 
+[Etap H i akcje refine](refinement.md#pliki-i-integracja) obsługują kolejkę cytowanych fragmentów oraz niezależną recenzję. Token serwera nie pozwala zastąpić lokalnej decyzji człowieka o publikacji ani konfigurować ocen modeli.
+
 ```bash
 genesis serve --port 7890
 genesis serve --workspace innostart-2 --workspace demo1

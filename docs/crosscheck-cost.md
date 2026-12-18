@@ -1,6 +1,6 @@
 # Kiedy warto uruchomić Cross-check
 
-**Decyzja z 16 grudnia 2026 r.** Genesis domyślnie pomija Cross-check i weryfikację jego uwag. [Audyt można zlecić osobno lub dodać do procesu](process.md#opcjonalny-cross-check). Ma sens, gdy potrzebne jest systematyczne sprawdzenie kompletności, np. powiązań śpiewnika z powieściami. [Relation Discovery](GenesisSchemas/discovery/README.md) nadal łączy przesłanki z różnych dokumentów. W przyszłości odkrycia w trakcie czytania mają trafiać do [kolejki propozycji](TODO.md#sprzężenie-zwrotne-podczas-pracy-z-dokumentami).
+**Decyzja z 16 grudnia 2026 r.** Genesis domyślnie pomija Cross-check i weryfikację jego uwag. [Audyt można zlecić osobno lub dodać do procesu](process.md#opcjonalny-cross-check). Ma sens, gdy potrzebne jest systematyczne sprawdzenie kompletności, np. powiązań śpiewnika z powieściami. [Relation Discovery](GenesisSchemas/discovery/README.md) nadal łączy przesłanki z różnych dokumentów. Adresy wykorzystanych fragmentów można już kierować do [kolejki odkryć](refinement.md) przez `--refine`.
 
 ## Co wniosły dwie kontrole w demo1
 

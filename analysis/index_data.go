@@ -19,6 +19,7 @@ func indexBlock(doc string, b int) string { return fmt.Sprintf("block:%s:%d", do
 // Draft objects use extraction IDs until identity resolution publishes the
 // canonical graph. Always attach facts to original blocks, never to an LLM summary.
 func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*indexes.Dataset, error) {
+	v = v.refined()
 	out := &indexes.Dataset{}
 	labels := map[string]bool{}
 	add := func(n indexes.Node) { out.Nodes = append(out.Nodes, n) }

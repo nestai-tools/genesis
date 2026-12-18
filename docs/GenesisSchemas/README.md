@@ -1,5 +1,7 @@
 # Genesis Knowledge Schema v1
 
+[Etap H](../refinement.md) korzysta z osobnych kontraktów [wykrywania](refine-discover/response.schema.json) i [recenzji](refine-review/response.schema.json).
+
 [Definicja instancji](instance/README.md) opisuje stan użytkownika oparty na konkretnej publikacji, jego reguły i kontekst.
 
 Wyniki zatwierdzonej wiedzy można wykorzystać przez [definicje projekcji](projection-definition/README.md) i [samodzielne pakiety](projection-bundle/README.md). [Przykład JSON](projection-definition/projection.json) daje indeks kandydatów na pola formularza.

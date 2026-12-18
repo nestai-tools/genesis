@@ -1,0 +1,81 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "proposals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "navigation",
+              "summary",
+              "assertion",
+              "relation",
+              "contradiction",
+              "identity",
+              "temporal",
+              "artifact",
+              "schema",
+              "projection",
+              "validation"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "predicate": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "document": {
+                  "type": "string"
+                },
+                "block": {
+                  "type": "integer"
+                },
+                "quote": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "document",
+                "block",
+                "quote"
+              ]
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "subject",
+          "predicate",
+          "value",
+          "target",
+          "reason",
+          "sources"
+        ]
+      }
+    }
+  },
+  "required": [
+    "proposals"
+  ]
+}

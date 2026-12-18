@@ -84,6 +84,7 @@ func BuiltinProjections() []projection.Definition {
 // ProjectionValues returns immutable JSON inputs. Separate selectors keep
 // unrelated edits from invalidating projections with narrower dependencies.
 func (v *View) ProjectionValues(selectors []string) (map[string]string, error) {
+	v = v.refined()
 	out := map[string]string{}
 	for _, name := range selectors {
 		var value any

@@ -19,6 +19,7 @@ type ResearchTurn struct {
 }
 
 type ResearchOptions struct {
+	Refine bool
 	Settings
 	Query          string
 	Budget, Rounds int
@@ -316,6 +317,9 @@ func Research(ctx context.Context, root string, opt ResearchOptions, generate Ge
 	}
 	r.out.History = nil
 	r.out.Stage = "research"
+	if opt.Refine {
+		captureRefinements(ctx, root, &r.out.AskResult)
+	}
 	return r.out, nil
 }
 

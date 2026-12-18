@@ -3,6 +3,7 @@ package genesis
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -16,6 +17,11 @@ import (
 // Input describes the arguments of a UI action listed in skills.Actions.
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
+	Refine     bool                 `json:"refine,omitempty"`
+	Block      int                  `json:"block,omitempty"`
+	Focus      string               `json:"focus,omitempty"`
+	InstanceID string               `json:"instance_id,omitempty"`
+	Proposal   *analysis.Refinement `json:"proposal,omitempty"`
 	// A read-only host may query available indexes but must not start Docker.
 	SkipAutoStart      bool                              `json:"-"`
 	Version            string                            `json:"version,omitempty"`
@@ -112,6 +118,13 @@ func Invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		}
 	}
 	result, err := invoke(ctx, action, in, generate)
+	if r, ok := result.(analysis.RefineResult); ok && r.Published > 0 {
+		// Earlier batches may have committed even if a later call failed.
+		if refreshErr := analysis.RefreshIndexes(ctx, in.Root); refreshErr != nil {
+			return result, errors.Join(err, refreshErr)
+		}
+		return result, errors.Join(err, analysis.RefreshRecipes(ctx, in.Root))
+	}
 	if err != nil {
 		return result, err
 	}
@@ -139,6 +152,20 @@ func Invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 func invoke(ctx context.Context, action string, in Input, generate analysis.Generate) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if sub, ok := strings.CutPrefix(action, "refine."); ok {
+		opt := analysis.RefineOptions{Settings: in.Settings, ID: in.ID, Document: in.Document, Block: in.Block, Focus: in.Focus, Reason: in.Reason, Mode: in.Mode, Proposal: in.Proposal, Budget: in.Budget, Limit: in.Limit, Ticket: in.Ticket, Answer: in.Answer, Reviewer: in.Providers["refine.review"]}
+		if in.InstanceID != "" || in.Path != "" {
+			if sub != "discover" || in.Focus != "" || in.Document != "" || in.Block != 0 {
+				return nil, fmt.Errorf("instance discovery requires only instance_id and path")
+			}
+			var err error
+			opt.Focus, opt.ExpectedSnapshot, err = instance.RefinementFocus(ctx, in.Root, in.InstanceID, in.Path)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return analysis.Refine(ctx, in.Root, sub, opt, generate)
 	}
 	if sub, ok := strings.CutPrefix(action, "instance."); ok {
 		engine := instance.Engine{Root: in.Root, Generate: generate}
@@ -337,9 +364,9 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	case "project.knowledge":
 		return analysis.ProjectKnowledge(ctx, in.Root, in.Plan, in.Rebuild)
 	case "research":
-		return analysis.Research(ctx, in.Root, analysis.ResearchOptions{Settings: in.Settings, Query: in.Query, Budget: in.Budget, Rounds: in.Rounds, Ticket: in.Ticket, Answer: in.Answer, History: in.History}, generate)
+		return analysis.Research(ctx, in.Root, analysis.ResearchOptions{Refine: in.Refine, Settings: in.Settings, Query: in.Query, Budget: in.Budget, Rounds: in.Rounds, Ticket: in.Ticket, Answer: in.Answer, History: in.History}, generate)
 	case "ask":
-		return analysis.Ask(ctx, in.Root, analysis.AskOptions{Settings: in.Settings, Query: in.Query, Budget: in.Budget, Queries: in.Queries, Ticket: in.Ticket, Answer: in.Answer}, generate)
+		return analysis.Ask(ctx, in.Root, analysis.AskOptions{Refine: in.Refine, Settings: in.Settings, Query: in.Query, Budget: in.Budget, Queries: in.Queries, Ticket: in.Ticket, Answer: in.Answer}, generate)
 	case "search", "artifact", "relations", "timeline", "context":
 		return analysis.Navigate(ctx, in.Root, action, analysis.NavigationOptions{Chronological: in.Chronological, From: in.From, To: in.To, Query: in.Query, ID: in.ID, Type: in.Type, Depth: in.Depth, Limit: in.Limit, Offset: in.Offset, Budget: in.Budget})
 	default:

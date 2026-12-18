@@ -52,6 +52,7 @@ func groupPaths(folder string, keys []string) map[string]string {
 // Pages exposes the built-in definitions so hosts can compose additional
 // projections with them before calling projection.Build.
 func (v *View) Pages() []projection.Page {
+	v = v.refined()
 	var pages []projection.Page
 	page := func(name string, input any, needs []string, render func(map[string]projection.Output) string) {
 		pages = append(pages, projection.Page{Path: name, Version: "1.1", Input: input, Depends: needs, Render: func(deps map[string]projection.Output) (string, error) { return render(deps), nil }})

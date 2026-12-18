@@ -65,7 +65,7 @@ Aplikacja udostępnia te same operacje przez [CLI](../internal/adapters/cli/cli.
 
 [Plan etapu 1](GENESIS-MVP-etap-1-plan.md) opisuje pierwszy przebieg od importu do porównania wydań. [RFC v0.3](GENESIS-architecture-v0.3.md) przedstawia szerszą koncepcję i przykładowe interfejsy. [Stan realizacji](roadmap.md) zestawia oba dokumenty z kodem, testami i raportami. Aktualną składnię podają [dokumentacja CLI](cli.md) i pomoc zainstalowanej wersji, np. `genesis process --help`. [Katalog akcji](features.md#katalog-akcji) mapuje polecenia na interfejs Go.
 
-W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconcile](process.md#opcjonalny-reconcile) są wyłączone. [Sprzężenie zwrotne podczas pracy z dokumentami](TODO.md#sprzężenie-zwrotne-podczas-pracy-z-dokumentami) jest planowane.
+W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconcile](process.md#opcjonalny-reconcile) są wyłączone. [Etap H](refinement.md) pozwala kolejkować wykorzystane źródła, sprawdzać odkrycia i publikować ulepszenia. [Kontrola jakości](../evolution/guard.go) i [proces](../analysis/refine.go) mają niezależne testy.
 
 ## Co działa
 

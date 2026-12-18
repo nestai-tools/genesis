@@ -1,4 +1,6 @@
 {
+  "refine.discover": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "refine.review": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
   "instance.context": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "instance.extract": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "instance.validate": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},

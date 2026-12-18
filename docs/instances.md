@@ -41,7 +41,7 @@ Walidator zwróci `issues`, przyczynę `sum rule failed for total` i ścieżki `
 | F · wiedza pochodna | `extract` przetwarza tylko odpowiedzi bez aktualnej ekstrakcji. Zachowuje deklarację, cytat, ścieżkę, rewizję pola, SHA-256 i powiązania. |
 | G · spójność semantyczna | `validate --semantic` sprawdza wybrane pole z kontekstem lub całą widoczną instancję. Wynik wskazuje pola i uzasadnienie. Zmiana danych unieważnia powiązane oceny. |
 
-Zatwierdzona wiedza bazowa pozostaje wspólna dla instancji. Sugestie i deklaracje użytkownika nie zmieniają jej automatycznie. Osobny etap H, autonomiczne doskonalenie, pozostaje poza tym przebiegiem.
+Zatwierdzona wiedza bazowa pozostaje wspólna dla instancji. Sugestie i deklaracje użytkownika nie zmieniają jej automatycznie. Osobny [etap H](refinement.md) może wrócić do publicznego źródła pola przez `refine discover --instance ID --path FIELD`.
 
 ## Definicja i wersje
 

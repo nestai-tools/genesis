@@ -24,6 +24,8 @@ type call struct {
 // Opt in by action ID. Adding a local CLI command never expands the HTTP API.
 func readable(id string) bool {
 	switch id {
+	case "refine.list":
+		return true
 	case "instance.list", "instance.read", "instance.history", "instance.impact", "instance.context":
 		return true
 	case "status", "plan", "list.documents", "history", "show", "diff", "search", "artifact", "relations", "timeline", "context", "retrieve", "graph", "ai.models", "schema.show", "schema.export", "project.list", "project.registry", "project.status", "project.read", "project.export":
@@ -33,6 +35,8 @@ func readable(id string) bool {
 }
 func writable(id string) bool {
 	switch id {
+	case "refine.propose", "refine.review", "refine.discover", "refine.run", "refine.reject", "refine.reopen":
+		return true
 	case "instance.create", "instance.update", "instance.record", "instance.migrate", "instance.extract", "instance.validate":
 		return true
 	case "process", "analyze.structure", "analyze.knowledge", "analyze.media", "ask", "research",

@@ -1,5 +1,7 @@
 # Badanie źródeł z Genesis
 
+Opcjonalne `--refine` dodaje do [kolejki etapu H](refinement.md) adresy bloków z potwierdzonych cytatów. Pytanie i odpowiedź pozostają poza kolejką.
+
 [Flagi i limity CLI](cli.md#pytania-do-ai) · [Praca z agentem](#obsługa-bez-osobnego-dostawcy) · [Od cytatów do interaktywnej sceny](demo1-scene.md)
 
 `research` służy do porównań, sprawdzania hipotez oraz pytań, w których kolejny krok zależy od przeczytanych fragmentów. Dla prostego pytania z cytatami wystarczy [ask](ask.md). Do samego odszukania źródła służą [retrieve i context](indexes.md).

@@ -29,6 +29,11 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 	}
 	var out strings.Builder
 	out.WriteString(header)
+	if _, ok := files[refinementIndex]; ok {
+		out.WriteString("[Historia udoskonaleń](refinements/index.md)\n\n")
+	} else if _, err := dir.Stat(refinementIndex); err == nil {
+		out.WriteString("[Historia udoskonaleń](refinements/index.md)\n\n")
+	}
 	for _, folder := range []string{"reviews", "accepted", "crosschecks", "discoveries", "temporal", "temporal-discovery", "reconcile", "deltas"} {
 		pattern := "knowledge/" + folder + "/*/index.md"
 		if folder == "accepted" {

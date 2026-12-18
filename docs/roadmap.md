@@ -7,7 +7,7 @@ Genesis obsługuje już drogę od importu przez analizę i zatwierdzenie wiedzy 
 | Zakres | Potwierdzone | Częściowe | Do wdrożenia |
 | --- | --- | --- | --- |
 | [Odbiór etapu 1](#odbiór-etapu-1) | 3 z 6 | 3 z 6 do sprawdzenia na wskazanych danych | — |
-| [MVP z RFC](#realizacja-mvp) | 9 z 16 | 3 z 16 | 4 z 16 |
+| [MVP z RFC](#realizacja-mvp) | 13 z 16 | 3 z 16 | — |
 
 **Jak czytać zestawienie.** Ocena dotyczy konkretnego kryterium z planu. „Potwierdzone” oznacza, że w repozytorium lub w opisanej próbie jest dowód spełnienia kryterium. „Częściowe” wskazuje działający fragment i brakujący warunek. „Do wdrożenia” oznacza brak wymaganego mechanizmu. Liczby opisują kryteria o różnej pracochłonności. Oba plany częściowo się pokrywają.
 
@@ -53,6 +53,10 @@ Punktem odniesienia jest [tabela 17.3 RFC v0.3](GENESIS-architecture-v0.3.md#173
 | MVP-07 | Runtime | [Wykonanie grafu zależności](../projection/runtime.go), punkty wznowienia, zmiana wersji i tryb przyrostowy. [Test restartu procesu](../projection/runtime_test.go) wznawia pracę z dysku. |
 | MVP-08 | Projekcje wbudowane | [EDP](GenesisSchemas/projection/README.md) daje lokalny indeks dokumentu. [Katalog encji i widok kontekstu](../analysis/projections.go) łączą się z relacjami, wystąpieniami i [chronologią](../analysis/synthesis_views.go). Odczyt działa bez serwera baz danych. |
 | MVP-09 | Publikacja | [Jeden manifest i oddzielne generacje](../projection/store.go). [Testy z bazami i bez nich](../analysis/sdk_test.go) sprawdzają zachowanie poprzedniej publikacji, wznowienie, odczyt i zmianę HEAD. |
+| MVP-12 | Model Registry | [Rejestr jakości](refinement.md#rejestr-jakości-modeli) kontroluje wersję, archiwalną sumę SHA-256, próg i niepewność. Oceny rzeczywistych modeli zatwierdza administrator. |
+| MVP-13 | Evolution Guard | [Kontrole zapisu](../evolution/guard.go) i [testy cykli, słabszego, równego i nieznanego modelu](../evolution/guard_test.go). |
+| MVP-14 | Decision Model SDK | [Kontrakt i adapter](../evolution/guard.go) sprawdzają kompletność dowodów, werdykt i identyfikator zadania. |
+| MVP-15 | Autonomous Refinement | [Przebieg i próba na kopii demo1](refinement.md), [testy publikacji i ograniczeń](../analysis/refine_test.go). Automatyczna publikacja ogranicza się do nawigacji. |
 
 ### Częściowe
 
@@ -61,15 +65,6 @@ Punktem odniesienia jest [tabela 17.3 RFC v0.3](GENESIS-architecture-v0.3.md#173
 | MVP-10 | Benchmark | [Walidator i wyniki demo1](validation.md) obejmują wspólną kartę, publikację, odbudowę z Git, indeksy i wyszukiwanie. Potwierdzono [powtarzalność Qwen3](validation.md#wynik-po-zmianie-kodera). Dostępne są też [czasy importu](demo2-tex.md) i [pomiary audytu](crosscheck-cost.md). | Zmierzyć cały cykl od importu po akceptację na tym samym zbiorze. [Scenariusz poniżej](#próba-przyrostowa). |
 | MVP-11 | Token Awareness | [Estymator](../projection/build.go) liczy znaki Unicode, dzieli przez cztery i zaokrągla w górę. Manifest uwzględnia wersję estymatora i wspólne zależności tylko raz w sumie strony. [Kontekst](navigation.md) korzysta z budżetu. | Przypisać tokenizer i wersję do zasobów, sprawdzić liczniki na znanym tekście i przeliczenie po zmianie tokenizera. Dzisiejszy szacunek może różnić się od rozliczenia modelu. |
 | MVP-16 | Dwie domeny | [Zapytania z demo1](demo1-queries.md), [duże dokumenty z demo2](demo2-tex.md) i [testy nawigacji](../analysis/navigation_test.go) dają materiał do regresji. | Wykonać [scenariusze 16.3](GENESIS-architecture-v0.3.md#163-rozszerzenie-obu-scenariuszy-nawigacja-i-ewolucja) dla instrukcji technicznej i wskazanych ksiąg Biblii. Zmierzyć trafność nawigacji, koszty, regresje oraz błędne zgody i odmowy guarda. |
-
-### Do wdrożenia
-
-| ID | Zakres | Czego brakuje do odbioru |
-| --- | --- | --- |
-| MVP-12 | Model Registry | [Profile etapów](models.md) wybierają model. Potrzebne są przypięte wersje, utrwalone wyniki porównywalnych benchmarków i blokada automatycznego zapisu dla modelu słabszego, równego lub nieznanego. |
-| MVP-13 | Evolution Guard | Przed zapisem sprawdzić zgodność wersji bazowej z bieżącą, zachować skróty i odrzucenia. W testach zatrzymać cykle A→B→A oraz A→B→C→A. |
-| MVP-14 | Decision Model SDK | Zdefiniować wymienny kontrakt niezależnej oceny i dostarczyć adapter lub implementację testową. Przy błędzie albo wstrzymaniu się od decyzji zapis musi pozostać zablokowany. |
-| MVP-15 | Autonomous Refinement | [Plan `enhance`](TODO.md#sprzężenie-zwrotne-podczas-pracy-z-dokumentami) obejmuje propozycje powstające podczas czytania, kontrolę przez MVP-12–14, przyrostową aktualizację EDP i zatrzymanie bezproduktywnych prób. Dziś `ask` i `research` pozostawiają wiedzę bez zmian. |
 
 ## Próba przyrostowa
 

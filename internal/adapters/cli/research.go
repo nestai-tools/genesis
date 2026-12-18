@@ -16,7 +16,7 @@ import (
 const researchUsage = `Usage: genesis research "<question>" [--workspace <name>] [--rounds 1..6]
   [--budget <source tokens>] [--timeout 5m] [--trace] [--json]
   [--provider codex|claude] [--model <id>] [--effort low|medium|high|xhigh]
-  [--language <language>]
+  [--language <language>] [--refine]        Queue cited blocks for later discovery.
   --prepare                                Get a planning task as JSON.
   --state pending.json --submit reply.json  Replay and validate the next step.
   [--ticket <hash>]                        Optionally pin the pending task.
@@ -29,6 +29,7 @@ func runResearch(args []string, stdout, stderr io.Writer) int {
 	var opt analysis.ResearchOptions
 	f := flag.NewFlagSet("genesis research", flag.ContinueOnError)
 	f.SetOutput(stderr)
+	f.BoolVar(&opt.Refine, "refine", false, "Queue cited blocks for discovery.")
 	f.Usage = func() { fmt.Fprintln(stderr, researchUsage) }
 	workspace := f.String("workspace", "", "Registered workspace.")
 	outputJSON := f.Bool("json", false, "Write JSON.")
@@ -108,6 +109,9 @@ func runResearch(args []string, stdout, stderr io.Writer) int {
 	}
 	if agent || *outputJSON {
 		return writeResultJSON(stdout, stderr, "research", result)
+	}
+	if opt.Refine {
+		printRefinementLeads(stderr, result.AskResult)
 	}
 	if result.Status == "insufficient" {
 		reason := map[string]string{"no_current_knowledge": "No accepted knowledge for current revisions.", "no_matching_blocks": "No matching source passages.", "budget_too_small": "No complete passage fits. Increase --budget.", "unsupported": "No claims supported by the selected passages."}

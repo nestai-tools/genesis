@@ -240,7 +240,7 @@ func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
 		}
 		v.Snapshot = digest(append([]byte(v.Snapshot), raw...))
 	}
-	return nil
+	return v.loadRefinements(dir)
 }
 
 func (v *View) correct(stage string, opt SynthesisOptions) error {

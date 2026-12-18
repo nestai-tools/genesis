@@ -298,6 +298,12 @@ Use an instance for a grant application, a reader's choices or a student's answe
 
 Run `genesis instance --help` for all 11 commands. [Try the two-task example](docs/instances.md) with the [sample schema](docs/examples/grants/instance.json) and [answers](docs/examples/grants/values.json). The default store is `.genesis/instances/`. Back it up separately from Git. A local API token can read the entire instance history, including private fields.
 
+### Learning from cited passages
+
+Use `ask --refine` or `research --refine` to queue the addresses of cited blocks. The queue excludes the question and the answer. Inspect it with `genesis refine list`. Run `genesis refine run --mode auto-review --limit 4 --ai` to discover and review improvements using the configured provider. Publication is a separate step. Automatic publication requires a trusted local model rating and is limited to verified navigation links.
+
+[Workflow, permissions and a worked example](docs/refinement.md) · [Decision Model SDK](evolution/guard.go)
+
 ## Local API
 
 Start a read-only server for one workspace. It listens on `127.0.0.1` and prints the URL and the path to a temporary token file. Every request needs a Bearer token.

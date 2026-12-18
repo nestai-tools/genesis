@@ -21,6 +21,16 @@ type Action struct {
 
 func Actions() []Action {
 	return []Action{
+		{"refine.list", "List discoveries and review history", "genesis-refine", "analysis.Refine", []string{"root"}, []string{"id"}},
+		{"refine.registry", "Inspect the trusted model registry", "genesis-refine", "analysis.Refine", []string{"root"}, []string{}},
+		{"refine.propose", "Propose an improvement with literal evidence", "genesis-refine", "analysis.Refine", []string{"root", "proposal"}, []string{}},
+		{"refine.discover", "Find missing links in a cited block", "genesis-refine", "analysis.Refine", []string{"root"}, []string{"document", "block", "focus", "instance_id", "path", "budget", "provider", "model", "effort", "language", "ticket", "answer"}},
+		{"refine.review", "Independently verify one proposal", "genesis-refine", "analysis.Refine", []string{"root", "id"}, []string{"budget", "provider", "model", "effort", "language", "ticket", "answer"}},
+		{"refine.run", "Process a bounded discovery and review queue", "genesis-refine", "analysis.Refine", []string{"root"}, []string{"mode", "limit", "budget", "provider", "model", "effort", "language"}},
+		{"refine.accept", "Accept a refinement", "genesis-refine", "analysis.Refine", []string{"root", "id", "reason"}, []string{}},
+		{"refine.reject", "Reject a refinement", "genesis-refine", "analysis.Refine", []string{"root", "id", "reason"}, []string{}},
+		{"refine.reopen", "Reopen a refinement", "genesis-refine", "analysis.Refine", []string{"root", "id", "reason"}, []string{}},
+		{"refine.withdraw", "Withdraw a refinement", "genesis-refine", "analysis.Refine", []string{"root", "id", "reason"}, []string{}},
 		{"instance.list", "List projection instances", "genesis-instance", "instance.Engine.Run", []string{"root"}, []string{}},
 		{"instance.create", "Pin an instance to a published projection", "genesis-instance", "instance.Engine.Run", []string{"root", "id", "name"}, []string{"definition", "actor"}},
 		{"instance.read", "Read current answers and derived state", "genesis-instance", "instance.Engine.Run", []string{"root", "id"}, []string{"path"}},
@@ -88,8 +98,8 @@ func Actions() []Action {
 		{"relations", "Explore linked artifacts", "genesis-navigate", "analysis.Navigate", []string{"root", "id"}, []string{"depth", "limit", "offset"}},
 		{"timeline", "Read occurrences or reviewed event chronology", "genesis-navigate", "analysis.Navigate", []string{"root"}, []string{"id", "chronological", "from", "to", "limit", "offset"}},
 		{"context", "Collect evidence within a token budget", "genesis-navigate", "analysis.Navigate", []string{"root", "query"}, []string{"type", "budget"}},
-		{"research", "Investigate a question with iterative evidence review", "genesis-research", "analysis.Research", []string{"root", "query"}, []string{"budget", "rounds", "provider", "model", "effort", "language", "ticket", "answer", "history"}},
-		{"ask", "Answer a question with source citations", "genesis-ask", "analysis.Ask", []string{"root", "query"}, []string{"budget", "provider", "model", "effort", "language", "ticket", "answer", "queries"}},
+		{"research", "Investigate a question with iterative evidence review", "genesis-research", "analysis.Research", []string{"root", "query"}, []string{"refine", "budget", "rounds", "provider", "model", "effort", "language", "ticket", "answer", "history"}},
+		{"ask", "Answer a question with source citations", "genesis-ask", "analysis.Ask", []string{"root", "query"}, []string{"refine", "budget", "provider", "model", "effort", "language", "ticket", "answer", "queries"}},
 		{"history", "View document history", "genesis-history", "genesis.History", []string{"root", "id"}, []string{}},
 		{"show", "Show document revision", "genesis-history", "genesis.Show", []string{"root", "id", "revision"}, []string{"sha256", "part"}},
 		{"diff", "Compare revisions", "genesis-history", "genesis.Diff", []string{"root", "id", "from", "to"}, []string{}},

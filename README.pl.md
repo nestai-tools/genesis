@@ -298,6 +298,12 @@ Instancja może przechowywać wniosek grantowy, wybory czytelnika albo odpowiedz
 
 `genesis instance --help` pokazuje 11 poleceń. [Wypróbuj przykład z dwoma zadaniami](docs/instances.md), [definicją](docs/examples/grants/instance.json) i [odpowiedziami](docs/examples/grants/values.json). Zrób oddzielną kopię zapasową `.genesis/instances/` poza Git. Token lokalnego API pozwala odczytać całą historię instancji, w tym prywatne pola.
 
+### Doskonalenie wiedzy podczas pracy
+
+Opcja `--refine` przy `ask` lub `research` zapisuje adresy cytowanych bloków w kolejce. Treść pytania i odpowiedzi pozostaje poza kolejką. Sprawdź ją przez `genesis refine list`. Polecenie `genesis refine run --mode auto-review --limit 4 --ai` uruchamia wykrywanie i recenzję odkryć u skonfigurowanego dostawcy. Publikacja jest osobnym krokiem. Automatyczna publikacja wymaga lokalnej oceny jakości modelu i obejmuje wyłącznie zweryfikowane odsyłacze nawigacyjne.
+
+[Przebieg, uprawnienia i przykład z demo1](docs/refinement.md) · [Decision Model SDK](evolution/guard.go)
+
 ## Lokalne API
 
 Uruchom serwer z dostępem do odczytu jednego projektu. Nasłuchuje na `127.0.0.1` i wypisuje adres oraz ścieżkę do tymczasowego pliku z tokenem. Każde żądanie wymaga tokenu Bearer.

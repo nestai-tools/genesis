@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 2026-12-18 · Doskonalenie wiedzy
+
+- [Etap H](docs/refinement.md) łączy opcjonalną kolejkę adresów źródeł z wykrywaniem nowych odsyłaczy, niezależną recenzją, rejestrem jakości i kontrolą publikacji.
+- Dodano polecenia `refine`, akcje HTTP, skill `genesis-refine` i [Decision Model SDK](evolution/guard.go). Na kopii `demo1` sprawdzono odrzucenie duplikatu, publikację i wycofanie odsyłacza do bloku 138.
+
 ## 2026-12-18 · Instancje projekcji
 
 - [`genesis instance`](docs/instances.md) udostępnia niezależny stan i historię dla wielu użytkowników wspólnej publikacji. Obsługuje przypinanie generacji i migrację po sprawdzeniu planu.

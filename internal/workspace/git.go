@@ -70,6 +70,8 @@ func (r repository) text(args ...string) (string, error) {
 // Head pins the commit while a workspace operation holds the publication lock.
 func (lock *RevisionLock) Head() (string, error) { return lock.repo.head() }
 
+func (lock *RevisionLock) AutoCommit() bool { return lock.repo.auto }
+
 func (r repository) head() (string, error) {
 	h, err := r.text("rev-parse", "--verify", "--quiet", "HEAD")
 	var exit *exec.ExitError
@@ -448,7 +450,7 @@ func ProjectionHead(root string) string {
 	}
 	// Use only the Git trees that back the graph. Generated delta reports,
 	// agent instructions and UI projections change independently of this index.
-	paths := []string{"sources", "documents", "projection-inputs", "knowledge/artifacts", "knowledge/changes", "knowledge/reviews", "knowledge/accepted", "knowledge/superseded", "knowledge/relations", "knowledge/assertions", "knowledge/mentions", "knowledge/evidence", "knowledge/discoveries", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "schemas/state.json"}
+	paths := []string{"sources", "documents", "projection-inputs", "knowledge/artifacts", "knowledge/changes", "knowledge/reviews", "knowledge/accepted", "knowledge/superseded", "knowledge/relations", "knowledge/assertions", "knowledge/mentions", "knowledge/evidence", "knowledge/discoveries", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.json", "schemas/state.json"}
 	tree, err := r.git(append([]string{"ls-tree", "-z", "HEAD", "--"}, paths...)...)
 	if err != nil || len(tree) == 0 {
 		return ""

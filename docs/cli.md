@@ -22,6 +22,7 @@
 | Sprawdzić wynik aktualizacji po kolejnych dokumentach | [project validate](#genesis-project-validate) |
 | Znaleźć kartę, cytat lub kontekst | [search · retrieve · graph · artifact · relations · timeline · context](#wyszukiwanie-i-nawigacja) |
 | Uzyskać odpowiedź z dowodami | [ask · research](#pytania-do-ai) |
+| Wrócić do cytowanych bloków i poprawić nawigację | [refine](#doskonalenie-wiedzy) |
 | Wykorzystać bieżącą sesję agenta | [prepare · submit · ticket · state](#tryb-agentowy) |
 | Wyjaśnić problem z wynikiem | [Diagnostyka](#diagnostyka) |
 
@@ -754,6 +755,27 @@ genesis research "Porównaj zegarki Królika i Kapelusznika." --workspace demo1 
 ```
 
 W JSON sprawdź `status` (`answered`, `partial` lub `insufficient`), `sources` i `omitted_blocks`. W `research` dodatkowo `verified` i `rejected_claims`. Przy zadaniu twórczym najpierw ustal przebieg wydarzeń ze źródeł, potem oddziel dopisane dialogi od cytatów. [Próba z kartą interaktywnej sceny w demo1](demo1-scene.md).
+
+## Doskonalenie wiedzy
+
+[Pełny przebieg, model uprawnień i próba na demo1](refinement.md). Każde polecenie `refine` przyjmuje `--workspace nazwa` i zwraca JSON. `ask` i `research` przyjmują opcję `--refine`, która kolejkuje adresy cytowanych bloków. W trybie agentowym podaj ją przy ostatnim wywołaniu.
+
+```text
+genesis refine list [ID]
+genesis refine registry
+genesis refine propose --file change.json
+genesis refine discover [--document DOC --block N] [--focus UUID]
+genesis refine discover --instance INSTANCE --path FIELD
+genesis refine review ID
+genesis refine run --mode off
+genesis refine run [--mode propose-only|auto-review|auto-apply|autonomous] --ai [--limit N] [--budget N]
+genesis refine accept ID --reason TEXT
+genesis refine reject ID --reason TEXT
+genesis refine reopen ID --reason TEXT
+genesis refine withdraw ID --reason TEXT
+```
+
+`discover` i `review` bez dostawcy zwracają zadanie (`--prepare`). Odpowiedź przekaż przez `--ticket TOKEN --submit FILE`. Opcja `--ai` wybiera dostawcę. Te dwa polecenia i `run` przyjmują `--budget`, `--provider`, `--model`, `--effort` i `--language`. W `run` nadpisanie modelu i wysiłku dotyczy wykrywania. Recenzent ma oddzielną konfigurację `refine.review`. Domyślne limity wynoszą 8000 szacowanych tokenów wejścia i 4 wywołania. Uruchomienie `run` bez trybu wybiera `propose-only`. `registry` działa też poza workspace.
 
 ## Tryb agentowy
 

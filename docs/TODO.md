@@ -21,8 +21,9 @@ Proponowana kolejność na podstawie [planu etapu 1](roadmap.md#odbiór-etapu-1)
 - [x] **MVP-06, MVP-07 i MVP-09** — [Projection SDK, Runtime i publikacja generacji](projection-sdk.md). Sprawdzono kompozycję, przerwanie procesu, wznowienie, spójność plików i indeksów oraz ochronę aktywnych generacji w GC.
 - [ ] **Grantoza** — przygotować niezależną [projekcję formularza INNOSTART](grantoza.md), mapę kryteriów i profil ocen. Porównać 200 pól, warunki, adresy i źródła z przejrzanym wzorem.
 - [ ] **MVP-11** — wdrożyć liczniki zależne od tokenizera. [Warunki odbioru](roadmap.md#częściowe).
-- [ ] **MVP-12–14** — wdrożyć Model Registry, Evolution Guard i Decision Model SDK. Sprawdzić odrzucanie nieuprawnionych zmian, cykli i decyzji bez jednoznacznego wyniku.
-- [ ] **MVP-15** — po wdrożeniu kontroli zapisu uruchomić [Autonomous Refinement](#sprzężenie-zwrotne-podczas-pracy-z-dokumentami). Zacząć od samych propozycji.
+- [x] **MVP-12–14** — [rejestr jakości, kontrola zapisu i Decision Model SDK](refinement.md#kontrola-publikacji).
+- [x] **MVP-15** — [wykrywanie, recenzja i przyrostowa publikacja odsyłaczy](refinement.md).
+- [ ] Zmierzyć precyzję i koszt automatycznych decyzji na dwóch domenach przed rozszerzeniem zakresu automatycznej publikacji.
 - [ ] **MVP-16** — wykonać [oba scenariusze domenowe](GENESIS-architecture-v0.3.md#163-rozszerzenie-obu-scenariuszy-nawigacja-i-ewolucja), wraz z pomiarem skuteczności nawigacji, kosztów i błędów decyzji.
 
 ## Wyszukiwanie w wielu projektach
@@ -31,7 +32,7 @@ Proponowana kolejność na podstawie [planu etapu 1](roadmap.md#odbiór-etapu-1)
 
 ---
 
-Poniżej zachowano szczegółowe kryteria ukończonych prac i [scenariusz przyszłego `enhance`](#sprzężenie-zwrotne-podczas-pracy-z-dokumentami). Pełny wykaz działających funkcji znajduje się w [katalogu akcji](features.md#katalog-akcji).
+Poniżej zachowano szczegółowe kryteria ukończonych prac i [scenariusz `refine`](#sprzężenie-zwrotne-podczas-pracy-z-dokumentami). Pełny wykaz działających funkcji znajduje się w [katalogu akcji](features.md#katalog-akcji).
 
 ## IMPORTANT · Relation Discovery
 
@@ -71,18 +72,13 @@ Ekstrakcja → uzgodnienie tożsamości → **Relation Discovery** → Auto Revi
 
 ## Sprzężenie zwrotne podczas pracy z dokumentami
 
-**Planowane jako część MVP-15.** Robocze `enhance` odpowiada [Continuous Knowledge Refinement, `14.4`](GENESIS-architecture-v0.3.md#144-continuous-knowledge-refinement), szczególnie trybowi [`on-discovery`, `14.4.2`](GENESIS-architecture-v0.3.md#1442-selektywna-ponowna-analiza). To przyszła funkcja. `ask` i `research` pozostają operacjami odczytu. Włączenie zapisu wymaga wcześniejszego wdrożenia mechanizmów kontroli zmian z MVP-12–14.
+Działa [etap H](refinement.md) z kolejką bloków, osobnym wykrywaniem i weryfikacją. Domyślne pytania pozostają operacjami odczytu. Po dodaniu `--refine` do `ask` lub `research` trafiają do kolejki tylko adresy cytowanych bloków. [Próba na kopii demo1](refinement.md#wynik-próby-na-kopii-demo1) potwierdziła odrzucenie duplikatu, publikację i wycofanie nowego powiązania zdarzenia z blokiem 138.
 
-- [ ] Gdy agent podczas pracy z dokumentami zauważy brakujący dowód, błędną tożsamość, relację lub lukę w nawigacji, pozwolić mu zgłosić propozycję `propose-only`. Odpowiedź użytkownikowi może korzystać ze znalezionych cytatów od razu.
-- [ ] Zapisać wersję bazową, cel, rodzaj odkrycia, uzasadnienie, model oraz adresy cytatów z wydaniami dokumentów. Odróżniać poprawkę indeksu od zmiany treści karty.
-- [ ] Odsiać duplikaty, sprawdzić aktualność i dosłowność dowodów, a niezależnej recenzji poddać wyłącznie powiązane karty i fragmenty. Zachować odrzucenia i niejednoznaczności do późniejszej korekty.
-- [ ] Dopiero po akceptacji przez Evolution Guard opublikować zmianę w osobnym commicie i odświeżyć dotknięte widoki Markdown, graf oraz indeks wektorowy. Brak nowej informacji kończy pracę. Nie uruchamiać w tle pełnego Cross-check ani Reconcile.
+Dalszy rozwój obejmuje wykrywanie semantycznych parafraz, ponowną selekcję po zmianie modelu i osobne operacje dziedzinowe dla sugestii o tożsamości, chronologii lub schemacie.
 
-**Przykład testu.** Agent szukający informacji o bieganiu znajduje wypowiedź Czerwonej Królowej w `through-the-looking-glass`, blok 138. Jeśli karta nie zawiera powiązania z tym fragmentem, powstaje jedna propozycja z cytatem. Kolejne pytanie o ten sam fragment nie tworzy duplikatu. Odrzucenie pozostawia kartę bez zmian.
+### Porównanie pojedynczych twierdzeń
 
-### Porównanie pojedynczych twierdzeń w `enhance`
-
-Od 16 grudnia 2026 r. [Delta](process.md#c--zmiana-wiedzy) obejmuje wyłącznie rewizje jednego dokumentu. Pełne porównanie dokumentów obsługuje opcjonalny Reconcile. Poniższe zadania dotyczą przyszłego trybu pracy na wybranych parach.
+Od 16 grudnia 2026 r. [Delta](process.md#c--zmiana-wiedzy) obejmuje wyłącznie rewizje jednego dokumentu. Pełne porównanie dokumentów obsługuje opcjonalny Reconcile. Dziś `refine propose` przyjmuje ręcznie wskazaną parę cytatów jako `contradiction`. Pozostaje automatyczny dobór par i testy jakości interpretacji.
 
 - [ ] Gdy agent w trybie `on-discovery` zauważy możliwą sprzeczność lub użytkownik wskaże konkretną parę, odczytać z Markdown oba cytaty i ich bezpośredni kontekst. Wspólny UUID sam w sobie nie uruchamia analizy.
 - [ ] Ustalić, czy oba źródła przypisują temu samemu obiektowi wzajemnie wykluczające się wartości tej samej cechy w tym samym czasie i znaczeniu. Zachować informację, kto wypowiada każdą opinię. Rozróżnić zmianę w czasie, odmienną ocenę i niepewność.

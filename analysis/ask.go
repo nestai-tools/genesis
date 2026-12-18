@@ -12,6 +12,7 @@ import (
 )
 
 type AskOptions struct {
+	Refine bool
 	Settings
 	Query   string
 	Budget  int
@@ -21,21 +22,23 @@ type AskOptions struct {
 }
 
 type AskResult struct {
-	Retrieval string         `json:"retrieval,omitempty"`
-	Status    string         `json:"status"`
-	Stage     string         `json:"stage"`
-	Snapshot  string         `json:"snapshot_sha256"`
-	Query     string         `json:"query"`
-	Queries   []string       `json:"queries,omitempty"`
-	Budget    int            `json:"budget"`
-	Tokens    int            `json:"estimated_tokens"`
-	Included  int            `json:"included_blocks"`
-	Omitted   int            `json:"omitted_blocks"`
-	Task      *Task          `json:"task,omitempty"`
-	Answer    string         `json:"answer,omitempty"`
-	Claims    []Claim        `json:"claims,omitempty"`
-	Sources   []AnswerSource `json:"sources,omitempty"`
-	Reason    string         `json:"reason,omitempty"`
+	RefinementLeads   int            `json:"refinement_leads,omitempty"`
+	RefinementWarning string         `json:"refinement_warning,omitempty"`
+	Retrieval         string         `json:"retrieval,omitempty"`
+	Status            string         `json:"status"`
+	Stage             string         `json:"stage"`
+	Snapshot          string         `json:"snapshot_sha256"`
+	Query             string         `json:"query"`
+	Queries           []string       `json:"queries,omitempty"`
+	Budget            int            `json:"budget"`
+	Tokens            int            `json:"estimated_tokens"`
+	Included          int            `json:"included_blocks"`
+	Omitted           int            `json:"omitted_blocks"`
+	Task              *Task          `json:"task,omitempty"`
+	Answer            string         `json:"answer,omitempty"`
+	Claims            []Claim        `json:"claims,omitempty"`
+	Sources           []AnswerSource `json:"sources,omitempty"`
+	Reason            string         `json:"reason,omitempty"`
 }
 
 type Claim struct {
@@ -225,7 +228,11 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 			return AskResult{}, fmt.Errorf("knowledge changed during generation, ask again")
 		}
 	}
-	return out.verify(raw, blocks, hints)
+	result, err := out.verify(raw, blocks, hints)
+	if err == nil && opt.Refine {
+		captureRefinements(ctx, root, &result)
+	}
+	return result, err
 }
 
 func (out AskResult) insufficient(reason string) AskResult {

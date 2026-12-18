@@ -18,6 +18,8 @@ genesis ai models --workspace demo1 --provider claude --json
 | Adnotacje semantyczne w projekcjach (`project.build`) | gpt-6.2-sol · medium | sonnet · medium |
 | Planowanie wyszukiwania i deklaracje instancji (`instance.context`, `instance.extract`) | gpt-6.2-sol · medium | sonnet · medium |
 | Spójność semantyczna odpowiedzi (`instance.validate`) | gpt-6.3-astra · medium | opus · medium |
+| Wykrywanie ulepszeń (`refine.discover`) | gpt-6.2-sol · medium | sonnet · medium |
+| Niezależna weryfikacja (`refine.review`) | gpt-6.3-astra · medium | opus · medium |
 | Kontrola między dokumentami (`knowledge.crosscheck`) | gpt-6.2-sol · medium | haiku · default |
 | Weryfikacja uzupełnień i decyzje o tożsamości (`knowledge.verify`, `knowledge.review`) | gpt-6.3-astra · medium | opus · medium |
 | Zmiany między wydaniami, odkrywanie relacji, chronologia (`knowledge.delta`, `knowledge.discover`, `knowledge.temporal`, `knowledge.temporal-discovery`) | gpt-6.2-sol · medium | sonnet · medium |
@@ -29,6 +31,8 @@ genesis ai models --workspace demo1 --provider claude --json
 Są to ustawienia startowe. Warianty Claude używają [aliasów Claude Code](https://code.claude.com/docs/en/model-config). Dokładna wersja zależy od dostawcy i instalacji. `default` w kolumnie poziomu rozumowania oznacza, że Genesis pomija flagę `--effort`. Konfiguracja nie przełącza dostawcy bez polecenia. [Qwen3-Embedding](indexes.md) nadal działa lokalnie przy indeksowaniu i wyszukiwaniu. Polecenia `--prepare` i `--submit` pozostawiają generowanie agentowi.
 
 ## Jak zmienić ustawienia
+
+Do automatycznej publikacji odsyłaczy potrzebny jest również [lokalny rejestr jakości](refinement.md#rejestr-jakości-modeli). Sama konfiguracja etapu pozwala wybrać model do analizy.
 
 Źródłem konfiguracji wbudowanej jest [ai/models.json](../ai/models.json). Można dodać w katalogu workspace plik `genesis.models.json` z wybranymi etapami. Każdy zmieniany wpis zawiera oba pola `model` i `effort`. Przykład zmienia wyłącznie kontrolę między dokumentami dla Claude.
 

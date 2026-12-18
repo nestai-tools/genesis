@@ -13,7 +13,7 @@ import (
 
 const askUsage = `Usage: genesis ask "<question>" [--workspace <name>] [--budget <tokens>] [--json]
   [--provider codex|claude] [--model <model>] [--effort low|medium|high|xhigh]
-  [--language <language>]
+  [--language <language>] [--refine]        Queue cited blocks for later discovery.
   --prepare                                Get a query planning task as JSON.
   --submit plan.json --ticket <hash>        Get an answer task with source text.
   --queries plan.json --submit answer.json --ticket <new-hash>
@@ -25,6 +25,7 @@ func runAsk(args []string, stdout, stderr io.Writer) int {
 	var opt analysis.AskOptions
 	flags := flag.NewFlagSet("genesis ask", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	flags.BoolVar(&opt.Refine, "refine", false, "Queue cited blocks for discovery.")
 	flags.Usage = func() { fmt.Fprintln(stderr, askUsage) }
 	selected := flags.String("workspace", "", "Registered workspace.")
 	asJSON := flags.Bool("json", false, "Write JSON output.")
@@ -94,6 +95,9 @@ func runAsk(args []string, stdout, stderr io.Writer) int {
 	}
 	if agent || *asJSON {
 		return writeResultJSON(stdout, stderr, "ask", result)
+	}
+	if opt.Refine {
+		printRefinementLeads(stderr, result)
 	}
 	switch result.Status {
 	case "insufficient":

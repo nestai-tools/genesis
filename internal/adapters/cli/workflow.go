@@ -451,6 +451,14 @@ func prepareProvider(action string, in *genesis.Input) (analysis.Generate, error
 		// Process uses a non-nil callback to distinguish provider and agent mode.
 		primary := in.Providers["analyze.structure"]
 		in.Settings, generate = primary.Settings, primary.Generate
+	} else if action == "refine.run" {
+		generate, err = localModel(root, "refine.discover", &in.Settings, defaults)
+		if err == nil && in.Mode != "" && in.Mode != "propose-only" && in.Mode != "off" {
+			reviewer := analysis.Settings{Provider: selection.Provider, Language: in.Language}
+			var review analysis.Generate
+			review, err = localModel(root, "refine.review", &reviewer, defaults)
+			in.Providers = map[string]analysis.StageProvider{"refine.review": {Settings: reviewer, Generate: review}}
+		}
 	} else {
 		generate, err = localModel(root, action, &in.Settings, defaults)
 	}

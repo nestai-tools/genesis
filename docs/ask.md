@@ -1,5 +1,7 @@
 # Pytania z cytatami
 
+Opcjonalne `--refine` dodaje do [kolejki etapu H](refinement.md) adresy bloków z potwierdzonych cytatów. Pytanie i odpowiedź pozostają poza kolejką.
+
 Po analizie i [zatwierdzeniu wiedzy](knowledge.md) zadaj pytanie z dowolnego katalogu. Zobacz [porównanie trzech książek w demo1](demo1-queries.md).
 
 ```bash

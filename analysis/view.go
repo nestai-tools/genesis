@@ -18,6 +18,8 @@ import (
 // View is a read-only snapshot for navigation and custom projections.
 // The ordering of Rows is textual within each document, not historical time.
 type View struct {
+	coreSnapshot      string
+	annotations       []RefinementProposal
 	Snapshot          string
 	base              string
 	relationSnapshot  string
@@ -77,6 +79,7 @@ type Citation struct {
 	Archived bool   `json:"archived"`
 }
 type Fact struct {
+	Refinement string      `json:"refinement,omitempty"`
 	ID         string      `json:"id"`
 	Kind       string      `json:"kind"`
 	Subject    string      `json:"subject"`
@@ -108,7 +111,11 @@ func readView(ctx context.Context, root string, passages map[string][]passage) (
 	if err != nil {
 		return nil, err
 	}
-	return makeView(ctx, dir, g, nil, edition{}, passages)
+	v, err := makeView(ctx, dir, g, nil, edition{}, passages)
+	if err != nil {
+		return nil, err
+	}
+	return v.refined(), nil
 }
 
 type edition struct {
@@ -339,6 +346,8 @@ func (v *View) reviews(dir *os.Root, pending *DecisionLog) error {
 func (v *View) statement(f Fact) string {
 	name := v.ByID[f.Subject].Label
 	switch f.Kind {
+	case "navigation", "summary":
+		return name + " · " + f.Value
 	case "inferred":
 		return "[inferred] " + name + " → " + f.Predicate + " → " + v.ByID[f.Target].Label + " · " + f.Reason
 	case "mention":
