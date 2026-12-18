@@ -31,6 +31,8 @@ W trybie równoległym dostawca może przekazać [odpowiedź ze słownikiem cyta
 | [Crosscheck](crosscheck/README.md) | Które dokumenty i grupy sprawdzono? | Uwaga z dosłownym cytatem |
 | [Relation Discovery](discovery/README.md) | Jaka relacja wynika z kilku dokumentów? | Kolejność publikacji ustalona z dat w dwóch tomach |
 | [Event](event/README.md) | Kiedy zaszło zdarzenie lub obowiązywał dany stan? | Publikacja w latach 1761–1780 |
+| [Globalna recenzja hierarchii](structural-global-review/README.md) | Które przypisania wymagają korekty po połączeniu partii? | Ta sama sekcja rozpoznana pod dwiema nazwami typów |
+| [Structural Discovery](structural-discovery/README.md) | Do jakiej grupy należy obiekt? | Pole w sekcji formularza lub załącznika |
 | [Temporal](temporal/README.md) | Jaka kolejność wynika ze źródeł? | Zdarzenia, relacje czasowe i decyzje recenzenta |
 | [Temporal Discovery](temporal-discovery/README.md) | Co łączy zdarzenia w różnych źródłach? | Zależności, powtórne opisy zdarzeń, ograniczenia dat, sprzeczności i wątki |
 | [Reconcile](reconcile/README.md) | Czy dwa źródła się wykluczają? | Zmiana w czasie, zgodność lub konflikt z dowodami |

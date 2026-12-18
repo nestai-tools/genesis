@@ -60,6 +60,8 @@ func stageName(action string) string {
 		return "Cross-check"
 	case "project.indexes":
 		return "Local graph and semantic indexes"
+	case "knowledge.structural-discovery":
+		return "Structural discovery + review"
 	case "knowledge.temporal-discovery":
 		return "Temporal discovery + review"
 	case "knowledge.temporal":
@@ -107,6 +109,15 @@ func progressStage(p *analysis.Progress) string {
 	}
 	if x := p.IndexBuild(); x != nil {
 		return "Local indexes · " + IndexPhase(x.Phase)
+	}
+	if p.Stage == "knowledge.structural-discovery" && len(p.Tasks) == 1 {
+		d := p.Tasks[0].Synthesis
+		if d.GlobalChanges > 0 {
+			return fmt.Sprintf("Hierarchy verification · %d changes", d.GlobalChanges)
+		}
+		if d.GlobalItems > 0 {
+			return fmt.Sprintf("Global hierarchy review · %d items", d.GlobalItems)
+		}
 	}
 	if len(p.Tasks) == 1 && p.Tasks[0].GlobalTypes > 0 {
 		return fmt.Sprintf("Global schema review · %d types", p.Tasks[0].GlobalTypes)

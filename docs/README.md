@@ -26,7 +26,7 @@ Obsługę instalacji znajdziesz w [CLI](../internal/adapters/cli/system.go) i [w
 | Przetworzyć dokumenty | [Plan i automatyczny przebieg](process.md), [wybór modeli](models.md), [terminal, ETA i partie](process.md#podgląd-w-terminalu), [analiza etapami](#przepływ-w-terminalu) |
 | Analizować wymagania naboru | [Profile i uzupełnianie wiedzy](profiles.md), [typy, pola i walidacja](GenesisSchemas/profile/README.md) |
 | Pracować ze skanami i wzorami | [Obrazy w dokumentach](media.md), [PDF i TeX](tex.md) |
-| Sprawdzić wynik analizy | [Artefakty, audyt i decyzje](knowledge.md), [Discovery](GenesisSchemas/discovery/README.md), [Temporal](GenesisSchemas/temporal/README.md), [wątki i zależności czasowe](GenesisSchemas/temporal-discovery/README.md), [Reconcile](GenesisSchemas/reconcile/README.md), [delta wydań](GenesisSchemas/knowledge-delta/README.md) |
+| Sprawdzić wynik analizy | [Artefakty, audyt i decyzje](knowledge.md), [Discovery](GenesisSchemas/discovery/README.md), [hierarchię](GenesisSchemas/structural-discovery/README.md), [globalną recenzję i strony PDF](GenesisSchemas/structural-global-review/README.md), [Temporal](GenesisSchemas/temporal/README.md), [wątki i zależności czasowe](GenesisSchemas/temporal-discovery/README.md), [Reconcile](GenesisSchemas/reconcile/README.md), [delta wydań](GenesisSchemas/knowledge-delta/README.md) |
 | Wznowić zatrzymaną analizę | [Pauza i limit workerów](process.md#sterowanie-przebiegiem), [odzyskiwanie ekstrakcji](process.md#wznowienie-ekstrakcji-artefaktów), [blokady Temporal Discovery](GenesisSchemas/temporal-discovery/README.md#ponowienie-zablokowanych-partii) |
 | Znaleźć fragment lub uzyskać odpowiedź | [Nawigacja](navigation.md), [drzewo relacji i cytaty](graph.md), [opcjonalne indeksy](indexes.md), [odpowiedzi z cytatami](ask.md), [badanie wielu źródeł](research.md) |
 | Zintegrować aplikację lub agenta | [Katalog CLI i akcji Go](features.md#katalog-akcji), [skille i przyciski](agents.md), [Genesis Knowledge Schema v1](GenesisSchemas/README.md), [dane przykładowe](GenesisSchemas/example/README.md), [mapa kodu](#co-działa) |
@@ -43,7 +43,7 @@ flowchart TD
     S -.-> D
     D --> E["Przegląd tożsamości i akceptacja"]
     E --> F["Karty i widoki Markdown"]
-    E --> K["Relacje i chronologia, gdy są dane"]
+    E --> K["Relacje, hierarchia i chronologia, gdy są dane"]
     K --> F
     K -.-> T["Opcjonalne Temporal Discovery"]
     T -.-> F
@@ -77,6 +77,7 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | [Partie i mapa](process.md#równoległe-partie-jednego-dokumentu) | `genesis-process` · `process --adaptive-batching` | [Pula](../analysis/batches.go), [ekstrakcja](../analysis/grouped.go), [mapa](../internal/watchui/batches.go), [testy](../analysis/grouped_test.go) |
 | [Relacje wnioskowane](GenesisSchemas/discovery/README.md) | `genesis-discover` · `knowledge discover` | [Grupy i dowody](../analysis/discovery_graph.go), [recenzja i publikacja](../analysis/discovery.go), [test na dwóch tomach](../analysis/discovery_test.go) |
 | [Chronologia](GenesisSchemas/temporal/README.md) | `genesis-temporal` · `knowledge temporal`, `timeline --chronological` | [Zdarzenia i kolejność](../analysis/temporal.go), [raporty](../analysis/synthesis.go), [walidacja](../analysis/temporal_test.go) |
+| [Hierarchia](GenesisSchemas/structural-discovery/README.md) | `genesis-structural-discovery` · `knowledge structural-discovery` | [Kontekst i recenzja](../analysis/structural.go), [publikacja](../analysis/structural_view.go), [testy](../analysis/structural_workflow_test.go) |
 | [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) | `genesis-temporal-discovery` · `knowledge temporal-discovery` | [Dobór grup](../analysis/temporal_discovery_groups.go), [walidacja](../analysis/temporal_discovery.go), [testy przebiegu](../analysis/temporal_discovery_workflow_test.go) |
 | [Porównanie źródeł](GenesisSchemas/reconcile/README.md) | `genesis-reconcile` · `knowledge reconcile`, `process --reconcile` | [Pary i oceny](../analysis/reconcile.go), [widoki](../analysis/synthesis_views.go), [test przebiegu](../analysis/synthesis_test.go) |
 | [Zmiany wiedzy](GenesisSchemas/knowledge-delta/README.md) | `genesis-delta` · `knowledge delta <id>`, `diff <id> --knowledge` | [Porównania](../analysis/comparison.go), [publikacja](../analysis/knowledge_delta.go) |

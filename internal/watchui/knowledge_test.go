@@ -50,6 +50,14 @@ func TestLiveKnowledgeRows(t *testing.T) {
 	}
 }
 
+func TestHierarchyKnowledgeRows(t *testing.T) {
+	s := analysis.WorkspaceStatus{Hierarchy: &analysis.HierarchyAudit{Checked: 227, Direct: 113, Inferred: 3, Missing: 111, Groups: 0}}
+	lines := strings.Join(KnowledgeRows(s, 100, false), "\n")
+	if !strings.Contains(lines, "116/227 linked") || !strings.Contains(lines, "111 missing") || !strings.Contains(lines, "0 pending groups") {
+		t.Fatal(lines)
+	}
+}
+
 func TestKnowledgeStageDetails(t *testing.T) {
 	s := fixture(1)
 	task := &s.Progress.Tasks[0]
@@ -73,5 +81,23 @@ func TestKnowledgeStageDetails(t *testing.T) {
 	s.Counts.Artifacts = 321
 	if !strings.Contains(text(), "321 unique artifacts") {
 		t.Fatal(text())
+	}
+}
+
+func TestGlobalHierarchyProgress(t *testing.T) {
+	s := fixture(1)
+	p := s.Progress
+	p.Stage = "knowledge.structural-discovery"
+	p.Tasks = []analysis.TaskProgress{{Synthesis: analysis.SynthesisProgress{GlobalItems: 273, PageImages: 3}}}
+	if !strings.Contains(progressStage(p), "273 items") {
+		t.Fatal(progressStage(p))
+	}
+	p.Tasks[0].Synthesis.GlobalChanges = 4
+	if !strings.Contains(progressStage(p), "verification · 4 changes") {
+		t.Fatal(progressStage(p))
+	}
+	lines := strings.Join(KnowledgeRows(s, 120, false), "\n")
+	if !strings.Contains(lines, "4 proposed changes") || !strings.Contains(lines, "3 page images") {
+		t.Fatal(lines)
 	}
 }

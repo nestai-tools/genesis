@@ -46,6 +46,32 @@ Obie próby dały 17 rozdziałów, 200 specyfikacji, 6 grup i 4 kontrole. Wszyst
 
 Q-096 ma klucz `summary`, typ `opis`, powiązanie z Q-090 i wymagania 3, 9, 12, 15. Wchodzi w zakres K-P01 „Istota projektu”. Takie powiązania wymagają osobnego sprawdzenia przy niezależnym generowaniu. Próba potwierdza zgodność generatora dla podstawionych danych. Pełne wygenerowanie 200 pól z samej wiedzy Genesis pozostaje do przetestowania.
 
+## Kontrola przynależności pól
+
+Lokalny podgląd `genesis knowledge discover --workspace innostart-2 --plan --json` sprawdza [reguły hierarchii](GenesisSchemas/profile/README.md#hierarchia). W przebiegu kontrolnym z 18 grudnia spośród 227 kart `ApplicationField` bezpośredni rodzic był zapisany dla 113 kart. 64 wskazywały wniosek, 49 oświadczenia lub ich części. Pozostałe 114 kart utworzyło 18 grup. W badanej migawce 1160 wcześniej przetworzonych grup międzydokumentowych nie wymagało ponowienia.
+
+Test publikacji na osobnej kopii wykorzystał odpowiedzi testowe dla trzech kart z oświadczenia MŚP. Bloki 80, 89 i 116 wskazano jako dzieci załącznika 2 z nagłówkiem w bloku 61. Liczba przyjętych wniosków wzrosła z 668 do 671, liczba zdarzeń pozostała równa 1105. Kolejny plan pokazał 111 braków i zero oczekujących grup. Próba potwierdza działanie zapisu i ponowienia. Trafność propozycji rzeczywistego modelu wymaga oddzielnej oceny.
+
+Po właściwym przebiegu Relation Discovery 113 kart miało rodzica bezpośredniego, jedna otrzymała powiązanie wnioskowane, a 113 pozostało bez rodzica. Plan [Structural Discovery](GenesisSchemas/structural-discovery/README.md) objął 37 partii z 7 dokumentów. We wzorze wniosku znalazły się 72 takie karty, w instrukcji 27.
+
+Osobna próba na kopii z kontrolowanymi odpowiedziami sprawdziła dwa pola „Tytuł zadania”. Pole w bloku 175 trafiło do sekcji 4 z nagłówkiem w bloku 173. Pole w bloku 289 trafiło do sekcji 10 dotyczącej harmonogramu. Obie sekcje prowadziły do tego samego wzoru wniosku. Test utworzył dwie karty sekcji i cztery powiązania, pozostawił 111 spraw nierozstrzygniętych i zachował 1105 zdarzeń. Wynik pokazuje działanie mechanizmu publikacji. Trafność przypisania wszystkich pól wymaga właściwego przebiegu AI.
+
+Właściwe Structural Discovery przyjęło 107 przypisań i pozostawiło 6 niejednoznacznych. [Recenzja globalna](GenesisSchemas/structural-global-review/README.md) porównała 273 elementy bez ponawiania 37 lokalnych partii. Model `gpt-6.2-sol` z ustawieniem `medium` zaproponował cztery korekty. Recenzent zaakceptował wszystkie cztery.
+
+- We wzorze i instrukcji zniknęły dwa duplikaty sekcji 2.1. Zachowano nadrzędną sekcję 2 i podgrupy.
+- Na stronie 19 wzoru „Numer zadania” i „Kategoria badań” są nagłówkami kolumn w dolnej tabeli. Oba przypisano do sekcji 10. Ich obecność w tabeli nie przesądza o tym, czy użytkownik wpisuje je ręcznie.
+- Relacja `corresponds_to` powiązała dwa opisy tego samego formularza we wzorze i instrukcji.
+
+Wynik obejmuje 109 przyjętych lokalnych przypisań po korekcie, 31 kontenerów i 141 powiązań w warstwie Structural Discovery. Spośród 227 kart `ApplicationField` rodzica ma 223. Pozostałe cztery dotyczą odwołań z instrukcji i warsztatów oraz zakładki do obsługi korekt w regulaminie. Po doliczeniu kontenerów audyt hierarchii pokazuje 254 z 258. Liczba kart z rodzicem nie określa liczby edytowalnych pól formularza.
+
+```sh
+genesis source page wzor-wniosku --workspace innostart-2 --page 19
+genesis graph 5799ca65-4036-525f-b979-deaef2f28476 --workspace innostart-2 --direction out --relation part_of_form --depth 2
+genesis graph d65ac873-c8df-54b9-b2c6-fc1a03663b7f --workspace innostart-2 --relation corresponds_to
+```
+
+Przy tworzeniu projekcji rozróżniaj miejsce na dokument od pól wewnątrz tego dokumentu. 10 pozycji Q-176–185 w sekcji 11 wzoru odpowiada 8 kartom `RequiredDocument` i 2 kartom `PublicAidDeclaration`. Osobne 52 karty `ApplicationField` opisują wnętrze oświadczeń. Zawsze sprawdzaj UUID, sekcję i źródło, zwłaszcza gdy pole ma tę samą nazwę w kilku grupach.
+
 ## Projekt pakietu domenowego
 
 1. `grants.requirements` konsoliduje wymagania, wyjątki i dowody. `grants.criteria` zbiera kryteria, progi i skale.

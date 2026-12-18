@@ -38,6 +38,7 @@ type SynthesisResult struct {
 	Status            string                   `json:"status"`
 	Task              *Task                    `json:"task,omitempty"`
 	Index             string                   `json:"index,omitempty"`
+	Structural        *StructuralReport        `json:"structural_discovery,omitempty"`
 	Temporal          *TemporalReport          `json:"temporal,omitempty"`
 	TemporalDiscovery *TemporalDiscoveryReport `json:"temporal_discovery,omitempty"`
 	Profiles          []string                 `json:"profiles,omitempty"`
@@ -66,7 +67,19 @@ func synthesisID(parts ...any) string {
 	data, _ := json.Marshal(parts)
 	return uuid.NewSHA1(uuid.NameSpaceURL, append([]byte("urn:genesis:"), data...)).String()
 }
+func (v *View) setStructuralSchema(b SchemaBundle) {
+	v.structuralSchema = b
+	v.structuralFingerprint = b.fingerprint()
+}
+
 func (v *View) synthesisKey(stage string) string {
+	if stage == structuralStage {
+		fingerprint := v.structuralFingerprint
+		if fingerprint == "" {
+			fingerprint = v.structuralSchema.fingerprint()
+		}
+		return digest([]byte(v.base + v.relationSnapshot + fingerprint))
+	}
 	if stage == "temporal-discovery" {
 		return v.timeDiscoveryKey()
 	}
@@ -86,6 +99,9 @@ func (v *View) reportPath(stage string) string {
 	return "knowledge/" + stage + "/" + v.synthesisKey(stage) + "/"
 }
 func (v *View) report(stage string) any {
+	if stage == structuralStage && v.Structural != nil {
+		return v.Structural
+	}
 	if stage == "temporal-discovery" && v.TemporalDiscovery != nil {
 		return v.TemporalDiscovery
 	}
@@ -99,6 +115,24 @@ func (v *View) report(stage string) any {
 }
 func (v *View) synthesisResult(stage string) SynthesisResult {
 	r := SynthesisResult{Status: "complete", Index: v.reportPath(stage) + "index.md", Counts: map[string]int{}}
+	if stage == structuralStage {
+		r.Structural = v.Structural
+		if g := v.Structural.Global; g != nil {
+			r.Counts["global_reviewed"] = 1
+			for _, e := range g.Changes {
+				r.Counts["global_"+current(e.History).Decision]++
+			}
+		} else {
+			r.Counts["global_pending"] = 1
+		}
+		for _, f := range v.structural.effective {
+			r.Counts[current(f.History).Decision]++
+		}
+		r.Counts["containers"] = len(v.structural.nodes)
+		r.Counts["links"] = len(v.structural.edges)
+		r.Counts["subjects"] = len(v.Structural.Findings)
+		return r
+	}
 	if stage == "temporal-discovery" {
 		r.TemporalDiscovery, r.Profiles = v.TemporalDiscovery, v.timeProfiles
 		for _, f := range v.TemporalDiscovery.Findings {
@@ -175,7 +209,20 @@ func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
 	if v.relationSnapshot != "" {
 		v.Snapshot = v.relationSnapshot
 	}
-	for _, stage := range []string{"temporal", "temporal-discovery", "reconcile"} {
+	v.Structural, v.structural = nil, nil
+	for _, stage := range []string{structuralStage, "temporal", "temporal-discovery", "reconcile"} {
+		if stage == structuralStage {
+			if pending != stage {
+				if _, err := dir.Stat("knowledge/" + stage); os.IsNotExist(err) {
+					continue
+				}
+			}
+			s, err := readSchema(dir)
+			if err != nil {
+				return err
+			}
+			v.setStructuralSchema(s.Active)
+		}
 		if stage == "temporal-discovery" {
 			if v.Temporal == nil {
 				continue
@@ -201,7 +248,20 @@ func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
 			}
 		}
 		key := v.synthesisKey(stage)
-		if stage == "temporal" {
+		if stage == structuralStage {
+			var r StructuralReport
+			if err := validate(stage, raw, &r); err != nil {
+				return err
+			}
+			if r.Snapshot != key {
+				return errors.New("invalid structural snapshot")
+			}
+			layer, err := v.compileStructure(v.structuralSchema, &r, false)
+			if err != nil {
+				return err
+			}
+			v.Structural, v.structural = &r, layer
+		} else if stage == "temporal" {
 			var r TemporalReport
 			if err := validate(stage, raw, &r); err != nil {
 				return err
@@ -261,7 +321,20 @@ func (v *View) correct(stage string, opt SynthesisOptions) error {
 		*h = append(*h, judgment("manual", d, opt.Reason))
 		return nil
 	}
-	if stage == "temporal" {
+	if stage == structuralStage {
+		if g := v.Structural.Global; g != nil {
+			for i, e := range g.Changes {
+				if err := apply(e.ID, &g.Changes[i].History); err != nil {
+					return err
+				}
+			}
+		}
+		for i, f := range v.Structural.Findings {
+			if err := apply(f.ID, &v.Structural.Findings[i].History); err != nil {
+				return err
+			}
+		}
+	} else if stage == "temporal" {
 		active := map[string]bool{}
 		for i, e := range v.Temporal.Events {
 			if err := apply(e.ID, &v.Temporal.Events[i].History); err != nil {
@@ -311,10 +384,20 @@ func publishSynthesis(ctx context.Context, dir *os.Root, lock *workspace.Revisio
 			}
 		}
 	}
+	if stage == structuralStage && v.structural != nil {
+		for _, n := range v.structural.nodes {
+			prev[n.Card] = n.markdown()
+		}
+	}
 	if err := v.loadSynthesis(dir, stage, data); err != nil {
 		return err
 	}
 	files := map[string][]byte{base + "report.json": data, base + "index.md": []byte(v.synthesisMarkdown(stage))}
+	if stage == structuralStage {
+		if err := v.structuralFiles(dir, files, prev); err != nil {
+			return err
+		}
+	}
 	if err := navigation(dir, files); err != nil {
 		return err
 	}
@@ -357,6 +440,7 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 	if override && (blank(opt.Reason) || opt.Ticket != "") || !override && opt.Reason != "" {
 		return out, errors.New("use override with a reason and without a ticket")
 	}
+	var structural structuralInput
 	var temporal []temporalGroup
 	var discovery timeDiscoveryInput
 	var compare []reconcileGroup
@@ -367,7 +451,15 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 				return nil, fmt.Errorf("finish extraction and identity review for %s first", d.ID)
 			}
 		}
-		return makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+		v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+		if err == nil && stage == structuralStage {
+			state, err := readSchema(dir)
+			if err != nil {
+				return nil, err
+			}
+			v.setStructuralSchema(state.Active)
+		}
+		return v, err
 	}
 	err := inspect(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock, inv *inventory) error {
 		v, err := view(dir, inv)
@@ -377,7 +469,20 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 		if stage == "temporal-discovery" && v.Temporal == nil {
 			return errors.New("run genesis knowledge temporal first")
 		}
+		if stage == structuralStage && v.Structural != nil && v.Structural.Global == nil && !override {
+			if opt.Plan {
+				out = SynthesisResult{Status: "planned", Counts: v.globalPlan(), Index: v.reportPath(stage) + "index.md"}
+				return nil
+			}
+			structural = structuralInput{view: v, schema: v.structuralSchema, prior: refinementHash(v.Structural)}
+			header = v.Structural.SynthesisHeader
+			return nil
+		}
 		if v.report(stage) != nil {
+			if stage == structuralStage && opt.Plan {
+				out = SynthesisResult{Status: "planned", Index: v.reportPath(stage) + "index.md", Counts: map[string]int{"groups": 0, "subjects": 0}}
+				return nil
+			}
 			if stage == "temporal-discovery" && opt.Plan {
 				out = SynthesisResult{Status: "planned", Profiles: v.timeProfiles, Index: v.reportPath(stage) + "index.md", Counts: map[string]int{"groups": 0, "events": len(v.Events)}}
 				return nil
@@ -399,7 +504,14 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 		if override {
 			return fmt.Errorf("no current %s report", stage)
 		}
-		if stage == "temporal" {
+		if stage == structuralStage {
+			structural = v.structuralInput(v.structuralSchema)
+			if opt.Plan {
+				out.Status = "planned"
+				out.Counts = structural.plan()
+				return nil
+			}
+		} else if stage == "temporal" {
 			temporal = v.temporalGroups()
 		} else if stage == "temporal-discovery" {
 			discovery = timeDiscoveryInput{v.timeProfiles, v.eventMap(), v.TimeLinks, v.timeGroups()}
@@ -412,7 +524,7 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 		} else {
 			v.eachReconcileGroup(func(g reconcileGroup) { compare = append(compare, g) })
 		}
-		header = SynthesisHeader{Schema: "genesis." + stage + "/v1", Model: opt.Settings, Snapshot: v.synthesisKey(stage), Groups: len(temporal) + len(compare) + len(discovery.groups)}
+		header = SynthesisHeader{Schema: "genesis." + stage + "/v1", Model: opt.Settings, Snapshot: v.synthesisKey(stage), Groups: len(structural.groups) + len(temporal) + len(compare) + len(discovery.groups)}
 		if header.Groups == 0 {
 			if opt.Ticket != "" {
 				return errors.New("stale ticket, no candidates")
@@ -452,7 +564,9 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 	}
 	var report any
 	var task *Task
-	if stage == "temporal-discovery" {
+	if stage == structuralStage {
+		report, task, err = structural.run(ctx, root, header, opt.WorkflowOptions, generate)
+	} else if stage == "temporal-discovery" {
 		report, task, err = discovery.run(ctx, root, header, opt.WorkflowOptions, generate)
 	} else {
 		report, task, err = runSynthesis(ctx, root, stage, header, temporal, compare, opt.WorkflowOptions, generate)
@@ -474,7 +588,10 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 		if v.synthesisKey(stage) != header.Snapshot {
 			return errors.New("knowledge changed during analysis, prepare again")
 		}
-		if v.report(stage) == nil {
+		if structural.prior != "" && structural.prior != refinementHash(v.Structural) {
+			return errors.New("structural decisions changed during global review, prepare again")
+		}
+		if v.report(stage) == nil || structural.prior != "" {
 			if err := publishSynthesis(ctx, dir, lock, v, stage, report); err != nil {
 				return err
 			}
@@ -489,13 +606,17 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 	return out, err
 }
 
+// SynthesisProgress also separates a whole-hierarchy pass from local batches.
 type SynthesisProgress struct {
-	Events    int `json:"events"`
-	Links     int `json:"links"`
-	Reviewed  int `json:"reviewed"`
-	Cases     int `json:"cases"`
-	Conflicts int `json:"conflicts"`
-	Ambiguous int `json:"ambiguous"`
+	GlobalItems   int `json:"global_items,omitempty"`
+	GlobalChanges int `json:"global_changes,omitempty"`
+	PageImages    int `json:"page_images,omitempty"`
+	Events        int `json:"events"`
+	Links         int `json:"links"`
+	Reviewed      int `json:"reviewed"`
+	Cases         int `json:"cases"`
+	Conflicts     int `json:"conflicts"`
+	Ambiguous     int `json:"ambiguous"`
 }
 
 func runSynthesis(ctx context.Context, root, stage string, header SynthesisHeader, temporal []temporalGroup, compare []reconcileGroup, opt WorkflowOptions, generate Generate) (any, *Task, error) {

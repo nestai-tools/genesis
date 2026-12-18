@@ -18,24 +18,29 @@ import (
 // View is a read-only snapshot for navigation and custom projections.
 // The ordering of Rows is textual within each document, not historical time.
 type View struct {
-	coreSnapshot      string
-	annotations       []RefinementProposal
-	Snapshot          string
-	base              string
-	relationSnapshot  string
-	Temporal          *TemporalReport
-	TemporalDiscovery *TemporalDiscoveryReport
-	timeProfiles      []string
-	Reconcile         *ReconcileReport
-	Events            []Event
-	TimeLinks         []TemporalLink
-	Compared          map[string]ReconcileFact
-	discovery         *DiscoveryReport
-	Inferred          map[string][]Fact
-	Entities          []Entity
-	ByID              map[string]Entity
-	Rows              map[string][]Fact
-	Sections          []TopicSection
+	coreSnapshot          string
+	annotations           []RefinementProposal
+	Snapshot              string
+	base                  string
+	relationSnapshot      string
+	Structural            *StructuralReport
+	structuralFingerprint string
+	layouts               map[string][]layoutItem
+	structuralSchema      SchemaBundle
+	structural            *structuralLayer
+	Temporal              *TemporalReport
+	TemporalDiscovery     *TemporalDiscoveryReport
+	timeProfiles          []string
+	Reconcile             *ReconcileReport
+	Events                []Event
+	TimeLinks             []TemporalLink
+	Compared              map[string]ReconcileFact
+	discovery             *DiscoveryReport
+	Inferred              map[string][]Fact
+	Entities              []Entity
+	ByID                  map[string]Entity
+	Rows                  map[string][]Fact
+	Sections              []TopicSection
 	// Indexed by visible section. Kept in memory for questions about the
 	// passages surrounding an accepted fact. Never serialized as facts.
 	passages    map[string][]passage
@@ -79,17 +84,18 @@ type Citation struct {
 	Archived bool   `json:"archived"`
 }
 type Fact struct {
-	Refinement string      `json:"refinement,omitempty"`
-	ID         string      `json:"id"`
-	Kind       string      `json:"kind"`
-	Subject    string      `json:"subject"`
-	Predicate  string      `json:"predicate,omitempty"`
-	Value      string      `json:"value,omitempty"`
-	Target     string      `json:"target,omitempty"`
-	Source     *Citation   `json:"source,omitempty"`
-	Sources    []*Citation `json:"sources,omitempty"`
-	Reason     string      `json:"reason,omitempty"`
-	Confidence string      `json:"confidence,omitempty"`
+	StructuralIndex string      `json:"structural_index,omitempty"`
+	Refinement      string      `json:"refinement,omitempty"`
+	ID              string      `json:"id"`
+	Kind            string      `json:"kind"`
+	Subject         string      `json:"subject"`
+	Predicate       string      `json:"predicate,omitempty"`
+	Value           string      `json:"value,omitempty"`
+	Target          string      `json:"target,omitempty"`
+	Source          *Citation   `json:"source,omitempty"`
+	Sources         []*Citation `json:"sources,omitempty"`
+	Reason          string      `json:"reason,omitempty"`
+	Confidence      string      `json:"confidence,omitempty"`
 }
 
 func KnowledgeView(ctx context.Context, root string) (*View, error) {
@@ -272,12 +278,22 @@ func (v *View) locate(dir *os.Root, id string, list []*Citation, staged *structu
 			return fmt.Errorf("%w, rebuild with genesis project markdown %s", err, id)
 		}
 		v.Sections = append(v.Sections, TopicSection{id, s.rev.Number, i + 1, file, sec.Title, sec.Topics, nil})
+		if len(sec.Layout) > 0 && v.passages != nil {
+			if v.layouts == nil {
+				v.layouts = map[string][]layoutItem{}
+			}
+			v.layouts[file] = sec.Layout
+		}
 		for _, b := range s.blocks[sec.First-1 : sec.Last] {
 			links[b.Fragment] = append(links[b.Fragment], blockLink{b, i})
 			if v.passages != nil {
+				var page int
+				if s.rev.Format == "pdf" && s.rev.TeX == "" {
+					page = s.fragments[b.Fragment-1].Page
+				}
 				v.passages[file] = append(v.passages[file], passage{
 					Document: id, Section: sec.Title, Block: b.ID, Text: s.text(b),
-					path: file, revision: s.rev.Number, sha: s.rev.SHA256, fragment: b.Fragment, start: b.Start,
+					page: page, path: file, revision: s.rev.Number, sha: s.rev.SHA256, fragment: b.Fragment, start: b.Start,
 				})
 			}
 		}

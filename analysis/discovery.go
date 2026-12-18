@@ -23,27 +23,36 @@ type DiscoveryProgress struct {
 
 type DiscoveryOptions struct {
 	WorkflowOptions
+	Plan     bool
 	Override map[string]string
 	Reason   string
 }
+type HierarchyPass struct {
+	SchemaSHA string   `json:"schema_sha256"`
+	Groups    int      `json:"groups"`
+	Model     Settings `json:"model"`
+}
 
 type DiscoveryReport struct {
-	Schema         string      `json:"schema"`
-	Snapshot       string      `json:"snapshot_sha256"`
-	Crosscheck     string      `json:"crosscheck_sha256,omitempty"`
-	Model          Settings    `json:"model"`
-	Fallback       *Settings   `json:"fallback,omitempty"`
-	FallbackGroups []int       `json:"fallback_groups,omitempty"`
-	Groups         int         `json:"groups"`
-	Proposals      []Inference `json:"proposals"`
+	Schema         string         `json:"schema"`
+	Snapshot       string         `json:"snapshot_sha256"`
+	Crosscheck     string         `json:"crosscheck_sha256,omitempty"`
+	Model          Settings       `json:"model"`
+	Fallback       *Settings      `json:"fallback,omitempty"`
+	FallbackGroups []int          `json:"fallback_groups,omitempty"`
+	Groups         int            `json:"groups"`
+	Hierarchy      *HierarchyPass `json:"hierarchy,omitempty"`
+	Proposals      []Inference    `json:"proposals"`
 }
 type DiscoveryResult struct {
-	Status    string           `json:"status"`
-	Task      *Task            `json:"task,omitempty"`
-	Report    *DiscoveryReport `json:"report,omitempty"`
-	Index     string           `json:"index,omitempty"`
-	Inferred  int              `json:"inferred"`
-	Ambiguous int              `json:"ambiguous"`
+	PendingGroups int              `json:"pending_groups"`
+	Hierarchy     *HierarchyAudit  `json:"hierarchy,omitempty"`
+	Status        string           `json:"status"`
+	Task          *Task            `json:"task,omitempty"`
+	Report        *DiscoveryReport `json:"report,omitempty"`
+	Index         string           `json:"index,omitempty"`
+	Inferred      int              `json:"inferred"`
+	Ambiguous     int              `json:"ambiguous"`
 }
 
 func (r *DiscoveryReport) result() DiscoveryResult {
@@ -72,8 +81,8 @@ func discoveryView(ctx context.Context, dir *os.Root, inv *inventory) (*View, er
 			return nil, fmt.Errorf("finish extraction and identity review for %s first", d.ID)
 		}
 	}
-	if docs < 2 {
-		return nil, errors.New("discovery needs at least two approved text documents")
+	if docs == 0 {
+		return nil, errors.New("discovery needs an approved text document")
 	}
 	known := map[string]bool{}
 	for _, a := range inv.graph.Artifacts {
@@ -85,11 +94,25 @@ func discoveryView(ctx context.Context, dir *os.Root, inv *inventory) (*View, er
 	return makeView(ctx, dir, inv.graph, nil, edition{}, nil)
 }
 
+// Missing containment can be evaluated independently of existing bridges.
+// Older workspaces keep their original decisions and only schedule the gaps.
+func (v *View) discoveryWork(ctx context.Context, dir *os.Root, check string, b SchemaBundle, yield func(discoveryGroup)) (HierarchyAudit, error) {
+	if v.discovery == nil {
+		if err := v.eachDiscoveryGroup(ctx, dir, check, yield); err != nil {
+			return HierarchyAudit{}, err
+		}
+	}
+	return v.withStructure().hierarchyGroups(b, v.Structural == nil && (v.discovery == nil || v.discovery.Hierarchy == nil), yield), nil
+}
+
 // Discover proposes bridges, then submits them to a separate reviewer.
 // No model is called under the repository lock. Only the complete, reviewed
 // report and all of its views are published, in the same Git transaction.
 func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate Generate) (DiscoveryResult, error) {
 	var out DiscoveryResult
+	if opt.Plan && (generate != nil || opt.Ticket != "" || len(opt.Override) > 0) {
+		return out, errors.New("discovery plan is read-only")
+	}
 	if err := opt.defaults(root, generate); err != nil {
 		return out, err
 	}
@@ -104,6 +127,7 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 	}
 	var groups []discoveryGroup
 	var report DiscoveryReport
+	var prior, schemaHash string
 	err := inspect(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock, inv *inventory) error {
 		v, err := discoveryView(ctx, dir, inv)
 		if err != nil {
@@ -132,25 +156,53 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 			out = r.result()
 			return publishDiscovery(ctx, dir, lock, v, r)
 		}
-		if v.discovery != nil {
+		schema, err := readSchema(dir)
+		if err != nil {
+			return err
+		}
+		schemaHash = schema.Hash
+		audit, err := v.discoveryWork(ctx, dir, inv.crosscheckID(), schema.Active, func(g discoveryGroup) { groups = append(groups, g) })
+		if err != nil {
+			return err
+		}
+		if opt.Plan {
+			out.Status = "planned"
+			out.PendingGroups = len(groups)
+			out.Hierarchy = &audit
+			if v.discovery != nil {
+				out.Index = v.discovery.result().Index
+			}
+			return nil
+		}
+		if v.discovery != nil && len(groups) == 0 {
 			if opt.Ticket != "" {
 				return errors.New("stale ticket, discovery already published")
 			}
 			out = v.discovery.result()
+			if audit.Checked > 0 {
+				out.Hierarchy = &audit
+			}
 			return nil
-		}
-		err = v.eachDiscoveryGroup(ctx, dir, inv.crosscheckID(), func(g discoveryGroup) { groups = append(groups, g) })
-		if err != nil {
-			return err
 		}
 		if len(groups) == 0 {
 			if opt.Ticket != "" {
 				return errors.New("stale discovery ticket")
 			}
 			out.Status = "no_candidates"
+			if audit.Checked > 0 {
+				out.Hierarchy = &audit
+			}
 			return nil
 		}
 		report = DiscoveryReport{Schema: "genesis.discovery/v1", Snapshot: v.base, Crosscheck: inv.crosscheckID(), Model: opt.Settings, Groups: len(groups), Proposals: []Inference{}}
+		if v.discovery != nil {
+			prior = v.relationSnapshot
+			report = *v.discovery
+			report.Groups += len(groups)
+		}
+		if audit.Groups > 0 {
+			report.Hierarchy = &HierarchyPass{SchemaSHA: schemaHash, Groups: audit.Groups, Model: opt.Settings}
+		}
 		return nil
 	})
 	if err != nil || out.Status != "" {
@@ -195,17 +247,29 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 		if err != nil {
 			return err
 		}
-		if v.base != report.Snapshot || inv.crosscheckID() != report.Crosscheck {
+		schema, err := readSchema(dir)
+		if err != nil {
+			return err
+		}
+		if schema.Hash != schemaHash || v.base != report.Snapshot || prior == "" && inv.crosscheckID() != report.Crosscheck {
 			return errors.New("knowledge or cross-check changed during discovery, prepare again")
 		}
-		if v.discovery != nil {
-			out = v.discovery.result()
-			return nil
+		if prior != v.relationSnapshot {
+			return errors.New("discovery decisions changed, prepare again")
+		}
+		if report.Hierarchy != nil {
+			if err := v.guardHierarchy(schema.Active, &report, true); err != nil {
+				return err
+			}
 		}
 		if err := publishDiscovery(ctx, dir, lock, v, &report); err != nil {
 			return err
 		}
 		out = report.result()
+		if report.Hierarchy != nil {
+			a := v.hierarchyGroups(schema.Active, false, nil)
+			out.Hierarchy = &a
+		}
 		return nil
 	})
 	if err == nil && tracker != nil {
@@ -217,6 +281,9 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 
 func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups []discoveryGroup, opt WorkflowOptions, generate Generate) (*Task, error) {
 	key := r.Snapshot + "/" + r.Crosscheck
+	if r.Hierarchy != nil {
+		key += "/hierarchy/" + r.Hierarchy.SchemaSHA
+	}
 	batches := make([]workflowBatch, len(groups))
 	for i := range groups {
 		g := &groups[i]
@@ -228,6 +295,9 @@ func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups [
 	}
 	// Deduplicate after all workers finish, in stable graph order.
 	seen := map[string]bool{}
+	for _, p := range r.Proposals {
+		seen[p.ID] = true
+	}
 	var reviews []workflowBatch
 	for i := range groups {
 		g := &groups[i]
@@ -266,7 +336,7 @@ func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups [
 			return nil
 		}})
 	}
-	reportTask(ctx, func(p *TaskProgress) { p.Discovery.Proposed = len(seen) })
+	reportTask(ctx, func(p *TaskProgress) { p.Discovery.Proposed = len(seen) - len(r.Proposals) })
 	task, err = exchangePhase(ctx, root, "discovery-review", key, &opt, generate, reviews, len(batches))
 	if err != nil || task != nil {
 		return task, err
@@ -277,7 +347,7 @@ func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups [
 	for i, g := range groups {
 		if g.usedFallback {
 			r.Fallback = &opt.DiscoveryFallback.Settings
-			r.FallbackGroups = append(r.FallbackGroups, i+1)
+			r.FallbackGroups = append(r.FallbackGroups, max(0, r.Groups-len(groups))+i+1)
 		}
 		r.Proposals = append(r.Proposals, g.Proposals...)
 	}
@@ -308,18 +378,32 @@ func (v *View) applyDiscovery(dir *os.Root, r *DiscoveryReport, raw []byte) erro
 		return err
 	}
 	v.Inferred = map[string][]Fact{}
+	var b SchemaBundle
+	if r.Hierarchy != nil {
+		if r.Hierarchy.Groups > r.Groups {
+			return errors.New("invalid hierarchy group count")
+		}
+		b, err = readSchemaVersion(dir, r.Hierarchy.SchemaSHA)
+		if err != nil {
+			return err
+		}
+		if err = v.guardHierarchy(b, r, false); err != nil {
+			return err
+		}
+	}
 	seen := map[string]bool{}
 	for _, p := range r.Proposals {
 		if p.ID != p.id(v.base) || seen[p.ID] {
 			return fmt.Errorf("invalid or duplicate inference %q", p.ID)
 		}
 		seen[p.ID] = true
-		sources, err := p.support(p.Via, v.Rows[p.Via])
+		sources, err := v.inferenceSources(b, p)
 		if err != nil {
 			return err
 		}
 		for i, d := range p.History {
-			if (i == 0) != (d.Actor == "ai") || i > 0 && d.Decision == "explicit" {
+			guard := d.Actor == "genesis"
+			if (i == 0) != (d.Actor == "ai") || i > 0 && d.Decision == "explicit" || guard && (i != 1 || p.Kind != "hierarchy" || d.Decision != "ambiguous" || p.History[0].Decision != "accept") {
 				return fmt.Errorf("invalid verdict history for %s", p.ID)
 			}
 		}
@@ -388,8 +472,13 @@ func (r *DiscoveryReport) markdown(v *View) []byte {
 	}
 	b.WriteString("\n\n")
 	for _, p := range r.Proposals {
-		fmt.Fprintf(&b, "## %s · %s → %s → %s\n\n`%s` · inferred · %s\n\n%s\n\n", p.verdict(), plain(v.ByID[p.Subject].Label), plain(p.Predicate), plain(v.ByID[p.Target].Label), p.ID, p.Confidence, plain(p.Reason))
-		sources, _ := p.support(p.Via, v.Rows[p.Via])
+		fmt.Fprintf(&b, "## %s · %s → %s → %s\n\n`%s` · %s · %s\n\n%s\n\n", p.verdict(), plain(v.ByID[p.Subject].Label), plain(p.Predicate), plain(v.ByID[p.Target].Label), p.ID, p.Kind, p.Confidence, plain(p.Reason))
+		var sources []*Citation
+		if p.Kind == "hierarchy" {
+			sources, _ = v.hierarchySources(p)
+		} else {
+			sources, _ = p.support(p.Via, v.Rows[p.Via])
+		}
 		for _, c := range sources {
 			fmt.Fprintf(&b, "- [%s r%d](../../evidence/%s.json) · %s\n", plain(c.DocumentID), c.Revision, c.ID, plain(c.Quote))
 		}

@@ -100,6 +100,13 @@ func (s *source) project(lock *workspace.RevisionLock, st structure, report *Val
 		path := fmt.Sprintf("sections/%04d.md", i+1)
 		var body strings.Builder
 		fmt.Fprintf(&body, "# %s\n\n[Indeks](../index.md) · [Źródło](../%s) · r%d\n\n%s\n\n", plain(sec.Title), snapshot, s.rev.Number, plain(sec.Summary))
+		if len(sec.Layout) > 0 {
+			body.WriteString("## Układ dokumentu\n\n")
+			for _, item := range sec.Layout {
+				fmt.Fprintf(&body, "%s- %s · %s · blok %d\n", strings.Repeat("  ", item.Depth), plain(item.Label), item.Kind, item.Block)
+			}
+			body.WriteString("\n")
+		}
 		for _, b := range s.blocks[sec.First-1 : sec.Last] {
 			f := s.fragments[b.Fragment-1]
 			fmt.Fprintf(&body, "### Blok %d · fragment %d · [%d, %d)", b.ID, b.Fragment, b.Start, b.End)

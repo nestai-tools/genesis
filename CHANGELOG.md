@@ -1,5 +1,20 @@
 # Historia zmian
 
+## 2026-12-18 · Recenzja hierarchii i układ PDF
+
+- [Globalna recenzja](docs/GenesisSchemas/structural-global-review/README.md) ponownie wykorzystuje istniejące decyzje, weryfikuje korekty w osobnym przebiegu i pozwala je wycofać.
+- [Strony PDF](docs/cli.md#oryginalna-strona-pdf) można wyświetlić lokalnie. Podczas analizy Codex i Claude mogą poprosić o wybrane obrazy. Nowe struktury umożliwiają zapis nagłówków, grup i kolumn w Markdown.
+
+## 2026-12-18 · Structural Discovery
+
+- [Nowy etap](docs/GenesisSchemas/structural-discovery/README.md) uzupełnia hierarchię po Relation Discovery. Obsługuje podgląd lokalny, osobną recenzję AI, korekty z historią i publikację w Markdown, SDK oraz aktywnych indeksach.
+- [Próba na kopii INNOSTART](docs/grantoza.md#kontrola-przynależności-pól) sprawdza rozróżnienie pól o identycznej etykiecie w dwóch sekcjach.
+
+## 2026-12-18 · Hierarchia obiektów
+
+- Ekstrakcja uwzględnia [reguły hierarchii profilu](docs/GenesisSchemas/profile/README.md#hierarchia). Profil `grants` rozróżnia pola wniosku, grupy, sekcje i dokumenty.
+- [Relation Discovery](docs/GenesisSchemas/discovery/README.md#hierarchia-obiektów) dobiera kandydatów do brakujących relacji, sprawdza dwa cytaty z tego samego wydania i przekazuje propozycje do niezależnej recenzji. Dodano lokalny podgląd `knowledge discover --plan` i liczniki HIERARCHY w terminalu.
+
 ## 2026-12-18 · Doskonalenie wiedzy
 
 - [Etap H](docs/refinement.md) łączy opcjonalną kolejkę adresów źródeł z wykrywaniem nowych odsyłaczy, niezależną recenzją, rejestrem jakości i kontrolą publikacji.

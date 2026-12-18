@@ -21,6 +21,24 @@ Przykład definicji wewnątrz `types`, przy aktywnym profilu `grants` i istniej�
 }
 ```
 
+## Hierarchia
+
+Opcjonalna mapa `hierarchy` w profilu określa relację dziecka z bezpośrednim rodzicem. Przykładowy fragment profilu technicznego zakłada, że `Step` ma relację `part_of`, a `Procedure` jest osobnym typem.
+
+```json
+{
+  "hierarchy": {
+    "Step": {"predicate": "part_of", "parents": ["Procedure"]}
+  }
+}
+```
+
+Wymień typy w `types` i zadeklaruj predykat w `relations` dziecka lub jego nadklasy. Każdy typ dziecka ma jedną regułę, a lista rodziców zawiera od 1 do 32 różnych nazw kanonicznych. Dziecko dziedziczy regułę po `extends`. Lista rodziców wymienia dokładne dozwolone typy. Genesis sprawdza ich istnienie i zgodność reguł przy imporcie. Własne reguły są częścią eksportu profilu.
+
+W profilu `grants` Genesis domyślnie szuka relacji `part_of_form` od `ApplicationField` do grupy, sekcji, formularza lub dokumentu. `FieldGroup` i `RepeatingGroup` mogą wskazać sekcję, formularz lub dokument, a `FormSection` formularz lub dokument. Reguła z profilu ma pierwszeństwo przed domyślną dla tego typu. Wbudowane ustawienia działają również w starszych projektach bez zmiany zapisanych wersji.
+
+Ekstrakcja sprawdza kierunek deklaracji dziecka, typ rodzica i cykle w partii. Brak cytatu pozostawia lukę do sprawdzenia podczas [Relation Discovery](../discovery/README.md#hierarchia-obiektów). Relacje między kartami, np. krokiem i procedurą, są niezależne od dziedziczenia typów w schemacie.
+
 ## Dane i walidacja
 
 - Typ ma nazwę PascalCase i najwyżej jednego rodzica. Puste `extends` oznacza brak rodzica. Podprofil może mieć nazwę z kropką. Pola i relacje stosują snake_case. Cykl, ukrycie odziedziczonego pola, przejęcie identyfikatora systemowego lub zmiana rodzaju pola blokują akceptację.

@@ -113,6 +113,9 @@ func graphMarkdown(dir *os.Root, out *indexes.GraphResult, quotes bool) error {
 			return errors.New("invalid graph evidence ID")
 		}
 		raw, err := dir.ReadFile("knowledge/evidence/" + c.ID + ".json")
+		if os.IsNotExist(err) {
+			raw, err = dir.ReadFile("knowledge/structural-discovery/evidence/" + c.ID + ".json")
+		}
 		if err != nil {
 			return err
 		}

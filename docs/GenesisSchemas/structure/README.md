@@ -12,6 +12,20 @@ W tekście preformatowanym Genesis rozpoznaje też przerwy zapisane jako puste w
 
 Ostatni kompletny wynik trafia do `projection-inputs/enhanced-document/<id>/r<N>/structure.json`. Warianty przechowuje Git. Zmiana rewizji wymaga własnej struktury.
 
+## Oryginalne strony i układ
+
+Sekcja może zawierać `layout`. Każdy element opisuje blok, rodzaj, dosłowną etykietę oraz głębokość od 0 do 8. Genesis sprawdza kolejność bloków, zakres sekcji, ciągłość poziomów i zgodność tekstu. Obsługiwane rodzaje to `heading`, `group`, `repeating_group`, `table`, `column`, `field`, `diagram`. Kolejne części jednej sekcji zachowują wcześniejsze wpisy. Starsze struktury bez `layout` pozostają ważne.
+
+```json
+{"layout":[{"block":12,"kind":"table","label":"Harmonogram","depth":0},{"block":13,"kind":"column","label":"Numer zadania","depth":1}]}
+```
+
+Wpisy trafiają do sekcji „Układ dokumentu” w Markdown, do ekstrakcji wiedzy i lokalnych partii Structural Discovery. Opisują miejsce w dokumencie. Przynależność obiektu wymaga potwierdzenia w źródle i przejścia reguł profilu.
+
+Przy analizie PDF w etapach `structure`, `knowledge` i Structural Discovery Genesis udostępnia modelowi spis stron powiązanych z zadaniem. W przypadku niejasnego układu model może poprosić o 1–6 różnych pozycji z listy. Genesis sprawdza wydanie i sumę kontrolną oryginału, renderuje wybrane strony przez Poppler (PNG do 1800 px na dłuższym boku) i przesyła je wraz z zadaniem do skonfigurowanego dostawcy. Każda próba ma najwyżej jedno dodatkowe wywołanie z obrazami. Recenzent i ponowienia mają własny wybór stron. Strona może zawierać więcej danych niż przekazany fragment tekstu.
+
+W trybie agentowym `available_pages` podaje dokument, rewizję i stronę. Agent może lokalnie wywołać [source page](../../cli.md#oryginalna-strona-pdf). Strony bez tekstu da się obejrzeć, ale sam obraz nie zastępuje wymaganego cytatu z bloku. Mechanizm nie wykonuje OCR i nie używa numeracji PDF do fragmentów zastąpionych przez TeX.
+
 ## Partie równoległe
 
 Plan `--parallel --prepare` respektuje granice fragmentów ekstrakcji. Długi fragment może trafić do kilku części. Odpowiedź ma postać tablicy obiektów zgodnych z [kontraktem pojedynczej partii](response.schema.json). Liczba i kolejność obiektów muszą odpowiadać planowi, a `document_type` musi być wspólny dla wszystkich części.

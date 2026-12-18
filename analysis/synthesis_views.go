@@ -37,6 +37,10 @@ func (v *View) synthesisMarkdown(stage string) string {
 		}
 	}
 	cite := func(c *Citation) { fmt.Fprintf(&b, "\n%s\n\n> %s\n", c.address("../../../"), plain(c.Quote)) }
+	if stage == structuralStage {
+		v.structuralMarkdown(&b, history, cite)
+		return b.String()
+	}
 	if stage == "temporal-discovery" {
 		r := v.TemporalDiscovery
 		fmt.Fprintf(&b, "# Temporal Discovery · %d propozycji\n\n[Indeks wiedzy](../../index.md) · [Raport](report.json)\n\nProfile · %s\n", len(r.Findings), plain(strings.Join(r.Profiles, ", ")))

@@ -155,7 +155,16 @@ func (v *View) inferenceMarkdown(id string) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n## Wnioski · inferred\n\n[Decyzje i uzasadnienia](../../%sindex.md)\n\n", discoveryPath(v.base))
+	b.WriteString("\n## Wnioski · inferred\n\n")
+	if slices.ContainsFunc(v.Inferred[id], func(f Fact) bool { return f.StructuralIndex == "" }) {
+		fmt.Fprintf(&b, "[Decyzje i uzasadnienia](../../%sindex.md)\n\n", discoveryPath(v.base))
+	}
+	for _, f := range v.Inferred[id] {
+		if f.StructuralIndex != "" {
+			fmt.Fprintf(&b, "[Structural Discovery](../../%s)\n\n", f.StructuralIndex)
+			break
+		}
+	}
 	for _, f := range v.Inferred[id] {
 		fmt.Fprintf(&b, "- **[inferred]** %s → %s → %s · %s · %s\n\n", plain(v.ByID[f.Subject].Label), plain(f.Predicate), plain(v.ByID[f.Target].Label), f.Confidence, plain(f.Reason))
 		for _, c := range f.Sources {
@@ -169,7 +178,9 @@ func (v *View) inferenceMarkdown(id string) string {
 // Change only the generated footer. Revisions remove the footer in the
 // same transaction as the old edition's projection links.
 func (v *View) inferenceCards(dir *os.Root, files, previous map[string][]byte) error {
-	for _, n := range v.Entities {
+	originals := v.Entities
+	v = v.withStructure()
+	for _, n := range originals {
 		old, err := dir.ReadFile(n.Card)
 		if err != nil {
 			return err
@@ -184,7 +195,9 @@ func (v *View) inferenceCards(dir *os.Root, files, previous map[string][]byte) e
 		if len(v.Inferred[n.ID]) > 0 {
 			head += inferenceMarker + v.inferenceMarkdown(n.ID)
 		}
-		previous[n.Card], files[n.Card] = old, []byte(head)
+		if head != string(old) {
+			previous[n.Card], files[n.Card] = old, []byte(head)
+		}
 	}
 	return nil
 }

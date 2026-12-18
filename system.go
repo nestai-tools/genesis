@@ -42,7 +42,7 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 		return d, err
 	}
 	checks := d.Checks
-	for _, cmd := range []string{"git", "pdftotext", "pdfimages", "wvWare", "docker", "codex", "claude"} {
+	for _, cmd := range []string{"git", "pdftotext", "pdftoppm", "pdfimages", "wvWare", "docker", "codex", "claude"} {
 		_, err := exec.LookPath(cmd)
 		checks[cmd] = err == nil
 	}
@@ -74,7 +74,7 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 	vector := checks["pgvector"] && checks["qwen3"]
 	graph := checks["neo4j"]
 	d.Capabilities = map[string]bool{
-		"core": core, "pdf": core && checks["pdftotext"] && checks["pdfimages"], "doc": core && checks["wvWare"],
+		"core": core, "pdf_pages": checks["pdftoppm"], "pdf": core && checks["pdftotext"] && checks["pdfimages"], "doc": core && checks["wvWare"],
 		"ai": checks["codex_login"] || checks["claude_login"], "graph": graph, "rag": vector,
 		"services": checks["docker_engine"] && checks["compose"], "full": core && provider && vector && graph,
 	}
@@ -88,6 +88,9 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 	}
 	if !checks["pdftotext"] || !checks["pdfimages"] {
 		suggest("For PDF import, add Poppler (pdftotext and pdfimages) to PATH.")
+	}
+	if !checks["pdftoppm"] {
+		suggest("For original PDF pages, add Poppler (pdftoppm) to PATH.")
 	}
 	if !checks["wvWare"] {
 		suggest("For legacy DOC, install wvWare or convert to DOCX.")
@@ -180,7 +183,7 @@ func ensureServices(ctx context.Context, action string, in Input) error {
 		if !in.Indexes {
 			return nil
 		}
-	case "project.indexes", "project.build", "graph", "retrieve", "context", "research", "ask", "add", "process", "analyze.structure", "analyze.knowledge", "knowledge.review", "knowledge.revise", "knowledge.accept", "knowledge.temporal", "knowledge.discover", "knowledge.reconcile", "knowledge.crosscheck":
+	case "project.indexes", "project.build", "graph", "retrieve", "context", "research", "ask", "add", "process", "analyze.structure", "analyze.knowledge", "knowledge.review", "knowledge.revise", "knowledge.accept", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.discover", "knowledge.reconcile", "knowledge.crosscheck":
 	default:
 		return nil
 	}

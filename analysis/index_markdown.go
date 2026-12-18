@@ -58,6 +58,9 @@ func readMarkdownHits(dir *os.Root, hits []indexes.Hit, draft bool, pages map[st
 		case "artifact":
 			parts := strings.Split(h.Path, "/")
 			valid := !h.Draft && h.Path == "knowledge/artifacts/"+h.ID+".md" && len(parts) == 3
+			if !h.Draft && len(parts) == 4 {
+				valid = parts[0] == "knowledge" && parts[1] == structuralStage && changeID.MatchString(parts[2]) && parts[3] == h.ID+".md"
+			}
 			if h.Draft && len(parts) == 5 {
 				valid = parts[0] == "knowledge" && parts[1] == "reviews" && changeID.MatchString(parts[2]) && parts[3] == "artifacts" && parts[4] == h.ID+".md"
 			}

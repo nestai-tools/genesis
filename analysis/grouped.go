@@ -232,6 +232,7 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 	}
 	in.Known = s.rankedCandidates(s.known, text.String(), in.Blocks)
 	task, err := makeTask(in, *s.run, s.schema, s.instructions, s.delta.StructureSHA)
+	task = withPages(task, s.pageOptions(in.Blocks))
 	if err != nil {
 		return false, err
 	}
@@ -254,6 +255,7 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 	canSplit := s.adaptive && (len(blocks) > 1 || rows != nil && rows.end-rows.start > 1)
 	if part == nil && s.previous != nil {
 		old, err := makeTask(in, *s.previous.run, s.schema, s.previous.instructions, s.delta.StructureSHA)
+		old = withPages(old, s.pageOptions(in.Blocks))
 		if err != nil {
 			return false, err
 		}
@@ -284,6 +286,7 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 		alt := *s.run
 		alt.Settings = s.fallback.Settings
 		recovery.alternate, err = makeTask(in, alt, s.schema, s.instructions+"\n"+knowledgeRepairInstructions, s.delta.StructureSHA)
+		recovery.alternate = withPages(recovery.alternate, s.pageOptions(in.Blocks))
 		if err != nil {
 			return false, err
 		}

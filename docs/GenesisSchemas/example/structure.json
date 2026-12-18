@@ -11,8 +11,8 @@
     "model": "default",
     "effort": "",
     "language": "pl",
-    "skill_sha256": "dddee4eb9bb5947444d7bdf157cfe61c5e262a9e53cbf948d9df484c38522c5b",
-    "response_schema_sha256": "1d4e46603e4c39169e6ad1ea583e3c7df96092096207826b578c576dbb69d76b",
+    "skill_sha256": "1dc559cea1c3bf54c3df52475b93996bb50486a7b0bfefc54f9b65c57bc74f1d",
+    "response_schema_sha256": "41dc34db5ea40945e3b2dd976151bf2bb4d0b8faeba9fe8e52aa26f80d495b4f",
     "batches": [
       "340f12302b7ea5efacf7b82275d9b0cca238d8eb23979605f3f1d0928687de51"
     ]

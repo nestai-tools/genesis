@@ -11,13 +11,13 @@
     "model": "default",
     "effort": "",
     "language": "pl",
-    "skill_sha256": "15895109441e5e98d1891b8d0a73d94c215fc83b3bd35fdfb34142eeb1c8c66c",
+    "skill_sha256": "c8787dc775096316b02014bb7db6096a41c8147594a8c8c85896d03e808f1304",
     "response_schema_sha256": "a2bca6d19396890e1a151ab253b0bdcebced2592b8619f22627fb195265e2629",
     "batches": [
       "9ae917ec034e9f369e7c5c156c258ecc764581c1e273244a28693bd41cb90de7"
     ]
   },
-  "structure_sha256": "c5f1f0be89f57338a1ce74fba29b4c21c731921091dff60e759aeb0be31492ac",
+  "structure_sha256": "5fbb744d335b5ab050cff980c5cd0322009ad9c2392967bc89f6433e6cba5c0e",
   "status": "proposed",
   "artifacts": [
     {

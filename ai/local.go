@@ -2,6 +2,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -93,6 +94,13 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 		defer os.RemoveAll(dir)
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
+		offer := len(task.Pages) > 0
+		if offer {
+			// Keep strict response formats object-rooted for both CLI adapters.
+			task.Schema = json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"result":{"anyOf":[%s,{"type":"object","properties":{"request_pages":{"type":"array","items":{"type":"integer"}}},"required":["request_pages"],"additionalProperties":false}]}},"required":["result"],"additionalProperties":false}`, task.Schema))
+			task.Prompt = "Return the final answer in result. If layout is necessary to resolve ambiguous columns, headings or scope, instead return result containing request_pages with up to six distinct 1-based option numbers. You will then receive the images. Request only necessary pages.\n" + task.Prompt
+		}
+		stdin := []byte(task.Prompt)
 		var args []string
 		if config.Provider == "codex" {
 			if err := os.WriteFile(filepath.Join(dir, "schema.json"), task.Schema, 0600); err != nil {
@@ -103,7 +111,10 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 				args = append(args, "-c", fmt.Sprintf("model_reasoning_effort=%q", config.Effort))
 			}
 		} else {
-			args = []string{"-p", "--safe-mode", "--tools", "", "--no-session-persistence", "--output-format", "json", "--json-schema", string(task.Schema)}
+			args = []string{"-p", "--safe-mode", "--tools", "", "--no-session-persistence", "--json-schema", string(task.Schema)}
+			if len(task.Images) == 0 {
+				args = append(args, "--output-format", "json")
+			}
 			if config.Effort != "" {
 				args = append(args, "--effort", config.Effort)
 			}
@@ -112,14 +123,33 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 			args = append(args, "--model", config.Model)
 		}
 		if config.Provider == "codex" {
-			args = append(args, "-")
+			for i, img := range task.Images {
+				name := fmt.Sprintf("page-%02d.png", i+1)
+				if err := os.WriteFile(filepath.Join(dir, name), img.PNG, 0600); err != nil {
+					return nil, err
+				}
+				args = append(args, "--image="+name)
+			}
+			args = append(args, "--", "-")
+		} else if len(task.Images) > 0 {
+			var content []any
+			for _, img := range task.Images {
+				content = append(content, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png", "data": img.PNG}})
+			}
+			content = append(content, map[string]string{"type": "text", "text": task.Prompt})
+			stdin, err = json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}})
+			if err != nil {
+				return nil, err
+			}
+			stdin = append(stdin, '\n')
+			args = append(args, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 		}
 		cmd, err := providerCommand(ctx, config.Provider, args...)
 		if err != nil {
 			return nil, err
 		}
 		cmd.Dir = dir
-		cmd.Stdin = strings.NewReader(task.Prompt)
+		cmd.Stdin = bytes.NewReader(stdin)
 		output, err := cmd.Output()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -132,6 +162,18 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 			Structured json.RawMessage `json:"structured_output"`
 		}
 		if config.Provider == "claude" {
+			if len(task.Images) > 0 {
+				// Streamed Claude replies include progress events before the final result.
+				for line := range bytes.Lines(output) {
+					var event struct {
+						Type string `json:"type"`
+					}
+					if json.Unmarshal(line, &event) == nil && event.Type == "result" {
+						output = line
+						break
+					}
+				}
+			}
 			if json.Unmarshal(output, &envelope) == nil && envelope.Status != 0 {
 				if envelope.Status == 401 {
 					return nil, errors.New("claude: authentication rejected (401), run claude auth login and retry")
@@ -143,10 +185,22 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 			return nil, fmt.Errorf("%s: %w (check genesis ai status, model and provider limits)", config.Provider, err)
 		}
 		if config.Provider == "codex" {
-			return os.ReadFile(filepath.Join(dir, "answer.json"))
+			envelope.Structured, err = os.ReadFile(filepath.Join(dir, "answer.json"))
+			if err != nil {
+				return nil, err
+			}
 		}
 		if envelope.Error || len(envelope.Structured) == 0 {
 			return nil, errors.New("claude returned no structured_output")
+		}
+		if offer {
+			var wrapped struct {
+				Result json.RawMessage `json:"result"`
+			}
+			if err = json.Unmarshal(envelope.Structured, &wrapped); err != nil || len(wrapped.Result) == 0 {
+				return nil, errors.New("invalid visual response envelope")
+			}
+			return wrapped.Result, nil
 		}
 		return envelope.Structured, nil
 	}, nil

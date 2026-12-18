@@ -39,8 +39,8 @@ func writable(id string) bool {
 		return true
 	case "instance.create", "instance.update", "instance.record", "instance.migrate", "instance.extract", "instance.validate":
 		return true
-	case "process", "analyze.structure", "analyze.knowledge", "analyze.media", "ask", "research",
-		"knowledge.review", "knowledge.accept", "knowledge.revise", "knowledge.crosscheck", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile",
+	case "source.page", "process", "analyze.structure", "analyze.knowledge", "analyze.media", "ask", "research",
+		"knowledge.review", "knowledge.accept", "knowledge.revise", "knowledge.crosscheck", "knowledge.discover", "knowledge.delta", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile",
 		"schema.use", "schema.import", "schema.override", "schema.discover", "schema.review", "schema.enrich",
 		"project.markdown", "project.media", "project.knowledge", "project.indexes", "project.use", "project.import", "project.build", "project.validate", "project.design", "project.review", "project.enhance":
 		return true

@@ -63,6 +63,13 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 	if p := s.Progress; p != nil && len(p.Tasks) > 0 {
 		task := p.Tasks[0]
 		switch p.Stage {
+		case "knowledge.structural-discovery":
+			d := task.Synthesis
+			if d.GlobalItems > 0 {
+				line("GLOBAL REVIEW", number(d.GlobalItems)+" items", number(d.GlobalChanges)+" proposed changes", number(d.PageImages)+" page images")
+			} else {
+				line("STRUCTURAL", number(d.Cases)+" proposed", number(d.Reviewed)+" reviewed", number(d.PageImages)+" page images")
+			}
 		case "knowledge.temporal-discovery":
 			d := task.Synthesis
 			line("TIME DISCOVERY", number(d.Cases)+" proposed", number(d.Reviewed)+" reviewed")
@@ -97,6 +104,9 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 			}
 		}
 	}
+	if h := s.Hierarchy; h != nil {
+		line("HIERARCHY", number(h.Direct+h.Inferred)+"/"+number(h.Checked)+" linked", number(h.Missing)+" missing", number(h.Groups)+" pending groups")
+	}
 	if s.DiscoveryGroups > 0 && s.Discovery == "" {
 		line("DISCOVERY", number(s.DiscoveryGroups)+" candidate groups")
 	}
@@ -105,6 +115,15 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 	}
 	if s.Temporal != "" && (!s.Progress.Active() || s.Progress.Stage != "knowledge.temporal") {
 		line("CHRONOLOGY", number(s.Events)+" events", number(s.TimeLinks)+" links", number(s.TemporalAmbiguous)+" ambiguous")
+	}
+	if s.StructuralDiscovery != "" && (!s.Progress.Active() || s.Progress.Stage != "knowledge.structural-discovery") {
+		f := s.StructuralFindings
+		if f["global_pending"] > 0 {
+			line("GLOBAL REVIEW", "pending")
+		} else if f["global_reviewed"] > 0 {
+			line("GLOBAL REVIEW", number(f["global_accept"])+" changes accepted", number(f["global_ambiguous"])+" ambiguous")
+		}
+		line("STRUCTURAL", number(f["accept"])+" accepted", number(f["containers"])+" containers", number(f["links"])+" links", number(f["ambiguous"])+" ambiguous")
 	}
 	if s.TemporalDiscovery != "" && (!s.Progress.Active() || s.Progress.Stage != "knowledge.temporal-discovery") {
 		f := s.TemporalFindings

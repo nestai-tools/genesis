@@ -141,6 +141,7 @@ func (v *View) setRefinements(l refinementLedgerData) {
 }
 
 func (v *View) refined() *View {
+	v = v.withStructure()
 	if len(v.annotations) == 0 {
 		return v
 	}

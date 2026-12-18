@@ -73,6 +73,13 @@ func TestWorkflowCLI(t *testing.T) {
 	if status.Status != "ready" || status.Documents[0].Delta != "" {
 		t.Fatal(status)
 	}
+	previewRelations := runJSON[analysis.DiscoveryResult](t, "knowledge", "discover", "--workspace", "demo", "--plan", "--json")
+	if previewRelations.Status != "planned" || previewRelations.PendingGroups != 0 || previewRelations.Task != nil {
+		t.Fatal(previewRelations)
+	}
+	if Run([]string{"knowledge", "discover", "--plan", "--prepare", "--workspace", "demo"}, io.Discard, io.Discard) == 0 {
+		t.Fatal("discovery plan accepted --prepare")
+	}
 	temporal := runJSON[analysis.SynthesisResult](t, "knowledge", "temporal", "--workspace", "demo", "--json")
 	previewTime := runJSON[analysis.SynthesisResult](t, "knowledge", "temporal-discovery", "--workspace", "demo", "--plan", "--json")
 	if previewTime.Status != "planned" || previewTime.Counts["groups"] != 0 || previewTime.Task != nil {

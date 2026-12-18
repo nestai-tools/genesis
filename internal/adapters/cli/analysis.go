@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"text/tabwriter"
 
@@ -343,5 +344,52 @@ func runAnalysis(command string, args []string, stdout, stderr io.Writer) int {
 	if result.Index != "" {
 		fmt.Fprintln(stdout, result.Index)
 	}
+	return 0
+}
+
+func runSourcePage(args []string, stdout, stderr io.Writer) int {
+	const cmd = "source page"
+	flags := flag.NewFlagSet("genesis "+cmd, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = func() { fmt.Fprintln(stderr, "Usage: genesis source page <id> --page N [--workspace NAME] [--json]") }
+	if len(args) == 0 || args[0] != "page" {
+		flags.Usage()
+		if len(args) > 0 && args[0] == "--help" {
+			return 0
+		}
+		return 2
+	}
+	selected := flags.String("workspace", "", "Registered workspace.")
+	page := flags.Int("page", 0, "Physical page, starting at 1.")
+	asJSON := flags.Bool("json", false, "Print the verified page metadata.")
+	if err := flags.Parse(args[1:]); err != nil {
+		return flagExitCode(err)
+	}
+	if flags.NArg() == 0 {
+		flags.Usage()
+		return 2
+	}
+	id := flags.Arg(0)
+	if err := flags.Parse(flags.Args()[1:]); err != nil {
+		return flagExitCode(err)
+	}
+	if flags.NArg() != 0 || *page < 1 {
+		flags.Usage()
+		return 2
+	}
+	root, err := genesis.Resolve(*selected)
+	if err != nil {
+		return fail(stderr, cmd, err)
+	}
+	img, err := analysis.SourcePage(context.Background(), root, id, *page)
+	if err != nil {
+		return fail(stderr, cmd, err)
+	}
+	img.PNG = nil
+	img.Path = filepath.Join(root, img.Path)
+	if *asJSON {
+		return writeResultJSON(stdout, stderr, cmd, img)
+	}
+	fmt.Fprintln(stdout, img.Path)
 	return 0
 }

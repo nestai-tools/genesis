@@ -85,6 +85,9 @@ func (s *source) checkStructure(st structure, sha string) (*Validation, error) {
 		if sec.First != first || sec.Last < first || sec.Last > len(s.blocks) {
 			return nil, fmt.Errorf("section %d: expected block %d, got range %d–%d", i+1, first, sec.First, sec.Last)
 		}
+		if err := sec.validateLayout(s); err != nil {
+			return nil, err
+		}
 		for _, b := range s.blocks[sec.First-1 : sec.Last] {
 			report.CoveredBytes += b.End - b.Start
 		}
@@ -123,6 +126,9 @@ func (st *structure) extend(data []byte, batch []block, requireSameType bool) er
 		if blank(next.Title, next.Kind, next.Summary) || blank(next.Topics...) {
 			return fmt.Errorf("empty section metadata at block %d", first)
 		}
+		if err := next.section.validateLayout(nil); err != nil {
+			return err
+		}
 		first = next.Last + 1
 		if next.Continues {
 			if i != 0 || len(st.Sections) == 0 {
@@ -130,6 +136,7 @@ func (st *structure) extend(data []byte, batch []block, requireSameType bool) er
 			}
 			prev := len(st.Sections) - 1
 			next.First = st.Sections[prev].First
+			next.Layout = append(slices.Clone(st.Sections[prev].Layout), next.Layout...)
 			st.Sections[prev] = next.section
 		} else {
 			st.Sections = append(st.Sections, next.section)
@@ -148,4 +155,42 @@ func blank(values ...string) bool {
 		}
 	}
 	return false
+}
+
+func strictLayoutSchema(schema json.RawMessage) (json.RawMessage, error) {
+	var root map[string]any
+	if err := json.Unmarshal(schema, &root); err != nil {
+		return nil, err
+	}
+	items := root
+	for _, key := range []string{"properties", "sections", "items"} {
+		var ok bool
+		items, ok = items[key].(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("structure schema missing %s", key)
+		}
+	}
+	required, ok := items["required"].([]any)
+	if !ok {
+		return nil, fmt.Errorf("structure schema missing required section keys")
+	}
+	items["required"] = append(required, "layout")
+	return json.Marshal(root)
+}
+
+func (sec section) validateLayout(s *source) error {
+	if len(sec.Layout) > 256 {
+		return fmt.Errorf("too many layout entries in section at block %d", sec.First)
+	}
+	depth, block := -1, sec.First
+	for _, item := range sec.Layout {
+		if item.Block < block || item.Block > sec.Last || item.Depth < 0 || item.Depth > 8 || item.Depth > depth+1 || blank(item.Label) || len(item.Label) > 500 {
+			return fmt.Errorf("invalid layout heading or depth at block %d", item.Block)
+		}
+		if s != nil && !strings.Contains(s.text(s.blocks[item.Block-1]), item.Label) {
+			return fmt.Errorf("layout label must occur literally in block %d", item.Block)
+		}
+		depth, block = item.Depth, item.Block
+	}
+	return nil
 }

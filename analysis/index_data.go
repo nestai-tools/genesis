@@ -41,7 +41,7 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 			return
 		}
 		labels[id] = true
-		path := "knowledge/artifacts/" + id + ".md"
+		path := v.ByID[id].Card
 		draft := review != ""
 		if draft {
 			path = "knowledge/reviews/" + review + "/artifacts/" + id + ".md"

@@ -47,6 +47,8 @@ func stageLabel(action string) string {
 		return "Review"
 	case "knowledge.discover":
 		return "Relations"
+	case "knowledge.structural-discovery":
+		return "Hierarchy"
 	case "knowledge.temporal":
 		return "Temporal"
 	case "knowledge.temporal-discovery":
@@ -132,6 +134,9 @@ func pipeline(s analysis.WorkspaceStatus) []milestone {
 	}
 	if s.Discovery != "" {
 		add("knowledge.discover", "done")
+	}
+	if s.StructuralDiscovery != "" && s.StructuralFindings["global_pending"] == 0 {
+		add("knowledge.structural-discovery", "done")
 	}
 	if s.Temporal != "" {
 		add("knowledge.temporal", "done")

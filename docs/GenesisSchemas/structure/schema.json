@@ -76,6 +76,42 @@
               "type": "string",
               "pattern": "\\S"
             }
+          },
+          "layout": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "block": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "heading",
+                    "group",
+                    "repeating_group",
+                    "table",
+                    "column",
+                    "field",
+                    "diagram"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "depth": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "block",
+                "kind",
+                "label",
+                "depth"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

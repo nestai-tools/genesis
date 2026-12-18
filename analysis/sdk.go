@@ -108,6 +108,8 @@ func (v *View) ProjectionValues(selectors []string) (map[string]string, error) {
 			value = v.Events
 		case "time_links":
 			value = v.TimeLinks
+		case "structural_discovery":
+			value = v.Structural
 		case "temporal_discovery":
 			value = v.TemporalDiscovery
 		case "reconcile":

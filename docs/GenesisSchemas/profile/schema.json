@@ -98,6 +98,17 @@
         "additionalProperties": false
       }
     },
+    "hierarchy": {
+      "type": "object", "maxProperties": 256,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "predicate": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"},
+          "parents": {"type":"array","minItems":1,"maxItems":32,"uniqueItems":true,"items":{"type":"string"}}
+        },
+        "required": ["predicate","parents"], "additionalProperties": false
+      }
+    },
     "predicate_aliases": {
       "type": "object",
       "additionalProperties": {"type":"string"}

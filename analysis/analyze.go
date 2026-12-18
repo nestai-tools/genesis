@@ -244,6 +244,12 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 	if err != nil {
 		return Result{}, err
 	}
+	if opt.Stage == "structure" && generate != nil && (opt.Provider == "codex" || opt.Provider == "claude") {
+		schema, err = strictLayoutSchema(schema)
+		if err != nil {
+			return Result{}, err
+		}
+	}
 	skill, err := skills.Instructions("genesis-" + opt.Stage)
 	if err != nil {
 		return Result{}, err
@@ -384,9 +390,20 @@ func (s *session) sequential(ctx context.Context, opt Options, generate Generate
 		if err != nil {
 			return nil, err
 		}
+		task = withPages(task, s.pageOptions(in.Blocks))
 		pending, err := s.exchange(ctx, &opt, generate, task, func(answer []byte) error {
 			if s.delta == nil {
-				return s.structure.extend(answer, batch, false)
+				if err := s.structure.extend(answer, batch, false); err != nil {
+					return err
+				}
+				for _, sec := range s.structure.Sections {
+					if sec.Last >= batch[0].ID {
+						if err := sec.validateLayout(s.source); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
 			}
 			before := s.delta.counts()
 			if err := s.delta.extend(s.source, batch, in.Known, task.Ticket, answer, nil); err != nil {
@@ -444,7 +461,7 @@ func exchangeBatch(ctx context.Context, dir *os.Root, number int, opt *Options, 
 			answer = opt.Answer
 			opt.Ticket = ""
 		case generate != nil:
-			answer, err = generate(ctx, task)
+			answer, err = generateWithPages(ctx, dir, generate, task)
 			if err != nil {
 				return nil, fmt.Errorf("batch %d: %w", number, err)
 			}

@@ -18,6 +18,7 @@ import (
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
 	Refine     bool                 `json:"refine,omitempty"`
+	Page       int                  `json:"page,omitempty"`
 	Block      int                  `json:"block,omitempty"`
 	Focus      string               `json:"focus,omitempty"`
 	InstanceID string               `json:"instance_id,omitempty"`
@@ -153,6 +154,9 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if action == "source.page" {
+		return analysis.SourcePage(ctx, in.Root, in.ID, in.Page)
+	}
 	if sub, ok := strings.CutPrefix(action, "refine."); ok {
 		opt := analysis.RefineOptions{Settings: in.Settings, ID: in.ID, Document: in.Document, Block: in.Block, Focus: in.Focus, Reason: in.Reason, Mode: in.Mode, Proposal: in.Proposal, Budget: in.Budget, Limit: in.Limit, Ticket: in.Ticket, Answer: in.Answer, Reviewer: in.Providers["refine.review"]}
 		if in.InstanceID != "" || in.Path != "" {
@@ -208,7 +212,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		return analysis.Status(ctx, in.Root)
 	case "plan":
 		return analysis.Plan(ctx, in.Root, analysis.PlanOptions{Until: in.Until, GroupSize: in.GroupSize, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile})
-	case "process", "knowledge.delta", "knowledge.discover", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile":
+	case "process", "knowledge.delta", "knowledge.discover", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile":
 		opt := analysis.WorkflowOptions{Settings: in.Settings, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}
 		if in.DiscoveryFallback {
 			if (action != "process" && action != "knowledge.discover") || generate == nil || len(in.Override) > 0 {
@@ -227,6 +231,9 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 			}
 			opt.DiscoveryFallback = &fb
 		}
+		if action == "knowledge.structural-discovery" {
+			return analysis.StructuralDiscovery(ctx, in.Root, analysis.SynthesisOptions{WorkflowOptions: opt, Override: in.Override, Reason: in.Reason, Plan: in.Plan}, generate)
+		}
 		if action == "knowledge.temporal-discovery" {
 			return analysis.TemporalDiscovery(ctx, in.Root, analysis.SynthesisOptions{WorkflowOptions: opt, Override: in.Override, Reason: in.Reason, Plan: in.Plan, RetryRun: in.RetryRun}, generate)
 		}
@@ -238,7 +245,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 			return analysis.Reconcile(ctx, in.Root, options, generate)
 		}
 		if action == "knowledge.discover" {
-			return analysis.Discover(ctx, in.Root, analysis.DiscoveryOptions{WorkflowOptions: opt, Override: in.Override, Reason: in.Reason}, generate)
+			return analysis.Discover(ctx, in.Root, analysis.DiscoveryOptions{WorkflowOptions: opt, Plan: in.Plan, Override: in.Override, Reason: in.Reason}, generate)
 		}
 		if action == "knowledge.delta" {
 			return analysis.KnowledgeDelta(ctx, in.Root, analysis.DeltaOptions{WorkflowOptions: opt, ID: in.ID, From: in.From, To: in.To}, generate)

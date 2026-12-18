@@ -28,7 +28,7 @@ func ValidationHistory(root string, refs []string) ([]string, error) {
 		return nil, fmt.Errorf("validation requires a committed workspace")
 	}
 	if len(refs) == 0 {
-		raw, err := r.text("rev-list", "--reverse", "--first-parent", head, "--", "knowledge/accepted", "knowledge/discoveries", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.json")
+		raw, err := r.text("rev-list", "--reverse", "--first-parent", head, "--", "knowledge/accepted", "knowledge/discoveries", "knowledge/structural-discovery", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.json")
 		if err != nil {
 			return nil, err
 		}

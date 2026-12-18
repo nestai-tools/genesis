@@ -37,9 +37,11 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("genesis "+command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	delta := action == "knowledge.delta"
-	reviewable := action == "knowledge.discover" || action == "knowledge.temporal" || action == "knowledge.temporal-discovery" || action == "knowledge.reconcile"
-	if action == "knowledge.temporal-discovery" {
+	reviewable := action == "knowledge.discover" || action == "knowledge.temporal" || action == "knowledge.structural-discovery" || action == "knowledge.temporal-discovery" || action == "knowledge.reconcile"
+	if action == "knowledge.structural-discovery" || action == "knowledge.temporal-discovery" || action == "knowledge.discover" {
 		flags.BoolVar(&in.Plan, "plan", false, "Preview candidate groups locally without calling AI.")
+	}
+	if action == "knowledge.temporal-discovery" {
 		flags.BoolVar(&retryBlocked, "retry-blocked", false, "Retry the last blocked Temporal Discovery with its original model and validated cache. Add --plan to check locally.")
 		flags.StringVar(&in.RetryRun, "expect-run", "", "With --retry-blocked, require this specific blocked run ID.")
 	}
@@ -300,6 +302,20 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		}
 		showStatus(stdout, r.State)
 	case analysis.SynthesisResult:
+		if action == "knowledge.structural-discovery" && r.Status == "planned" {
+			if r.Counts["global"] > 0 && r.Index != "" {
+				fmt.Fprintf(stdout, "Global structural review · %d items · %d existing decisions · %d pages available on demand · 0 local batches to repeat\n%s\n", r.Counts["items"], r.Counts["subjects"], r.Counts["pages"], r.Index)
+				break
+			}
+			if r.Counts["global"] > 0 {
+				fmt.Fprintln(stdout, "Includes global structural review and verification of proposed changes.")
+			}
+			fmt.Fprintf(stdout, "Structural discovery · %d subjects · %d documents · %d groups + %d reviews\n", r.Counts["subjects"], r.Counts["documents"], r.Counts["groups"], r.Counts["groups"])
+			if r.Index != "" {
+				fmt.Fprintln(stdout, r.Index)
+			}
+			break
+		}
 		if r.Status == "planned" {
 			if r.Counts["blocked"] > 0 {
 				fmt.Fprintf(stdout, "Temporal discovery · %d/%d validated · %d blocked · %d findings to review (%d below high confidence)\n", r.Counts["validated"], r.Counts["batches"], r.Counts["blocked"], r.Counts["findings"], r.Counts["restricted"])
@@ -316,7 +332,12 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, "No eligible source data for this stage.")
 			break
 		}
-		if r.TemporalDiscovery != nil {
+		if r.Structural != nil {
+			if r.Structural.Global != nil {
+				fmt.Fprintf(stdout, "Global structural review · %d changes accepted · %d ambiguous · %d rejected\n", r.Counts["global_accept"], r.Counts["global_ambiguous"], r.Counts["global_reject"])
+			}
+			fmt.Fprintf(stdout, "Structural discovery · %d accepted · %d containers · %d links · %d ambiguous · %d rejected\n", r.Counts["accept"], r.Counts["containers"], r.Counts["links"], r.Counts["ambiguous"], r.Counts["reject"])
+		} else if r.TemporalDiscovery != nil {
 			fmt.Fprintf(stdout, "Temporal discovery · %d accepted · %d threads · %d conflicts · %d ambiguous · %d rejected\n", r.Counts["accept"], r.Counts["thread"], r.Counts["conflict"], r.Counts["ambiguous"], r.Counts["reject"])
 		} else if r.Temporal != nil {
 			fmt.Fprintf(stdout, "Temporal · %d events · %d links · %d ambiguous · %d rejected\n", r.Counts["events"], r.Counts["links"], r.Counts["ambiguous"], r.Counts["reject"])
@@ -325,8 +346,17 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintln(stdout, r.Index)
 	case analysis.DiscoveryResult:
+		if r.Status == "planned" {
+			fmt.Fprintf(stdout, "Relation discovery · %d pending groups\n", r.PendingGroups)
+		}
+		if h := r.Hierarchy; h != nil {
+			fmt.Fprintf(stdout, "Hierarchy · %d checked · %d direct · %d inferred · %d missing · %d without candidates · %d pending groups\n", h.Checked, h.Direct, h.Inferred, h.Missing, h.NoCandidate, h.Groups)
+		}
+		if r.Status == "planned" {
+			break
+		}
 		if r.Status == "no_candidates" {
-			fmt.Fprintln(stdout, "No eligible cross-document relations.")
+			fmt.Fprintln(stdout, "No eligible relations.")
 			break
 		}
 		fmt.Fprintf(stdout, "Relation discovery · %d proposals · %d inferred · %d ambiguous\n%s\n", len(r.Report.Proposals), r.Inferred, r.Ambiguous, r.Index)
@@ -403,6 +433,9 @@ func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
 	}
 	if r.Temporal != "" {
 		fmt.Fprintf(out, "Temporal · %s\n", r.Temporal)
+	}
+	if r.StructuralDiscovery != "" {
+		fmt.Fprintf(out, "Structural discovery · %s\n", r.StructuralDiscovery)
 	}
 	if r.TemporalDiscovery != "" {
 		fmt.Fprintf(out, "Temporal discovery · %s\n", r.TemporalDiscovery)

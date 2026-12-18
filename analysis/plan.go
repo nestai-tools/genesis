@@ -264,7 +264,7 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 	p.Steps = append(p.Steps, review...)
 	refresh := len(markdown) > 0
 	if !refresh {
-		refresh, err = inv.projections(ctx, dir)
+		refresh, err = inv.projections(ctx, dir, schema.Active)
 		if err != nil {
 			return err
 		}

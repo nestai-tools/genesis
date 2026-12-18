@@ -17,9 +17,9 @@ func Response(stage string) (json.RawMessage, error) {
 	switch stage {
 	case "projection-enhance":
 		return files.ReadFile("projection-design/response.schema.json")
-	case "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "projection-design", "projection-review":
+	case "structural-global-review", "structural-discovery", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "projection-design", "projection-review":
 		return files.ReadFile(stage + "/response.schema.json")
-	case "temporal-discovery-review":
+	case "structural-global-verify", "structural-discovery-review", "temporal-discovery-review":
 		return files.ReadFile("temporal-review/response.schema.json")
 	case "schema-global-review", "schema-discovery", "schema-review", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "reconcile":
 		return files.ReadFile(stage + "/response.schema.json")
@@ -38,7 +38,7 @@ func Response(stage string) (json.RawMessage, error) {
 
 var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 	loader := gojsonschema.NewSchemaLoader()
-	names := []string{"instance", "projection-definition", "projection-bundle", "profile", "artifact", "mention", "assertion", "relation", "evidence", "run", "structure", "delta", "review", "media", "media-context", "knowledge-delta", "discovery", "event", "temporal", "temporal-discovery", "reconcile"}
+	names := []string{"instance", "projection-definition", "projection-bundle", "profile", "artifact", "mention", "assertion", "relation", "evidence", "run", "structure", "delta", "review", "media", "media-context", "knowledge-delta", "discovery", "event", "structural-discovery", "temporal", "temporal-discovery", "reconcile"}
 	for _, name := range names {
 		data, err := files.ReadFile(name + "/schema.json")
 		if err != nil {
@@ -56,7 +56,7 @@ var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 		}
 		out[name] = schema
 	}
-	for _, stage := range []string{"refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "projection-design", "projection-enhance", "projection-review", "schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
+	for _, stage := range []string{"structural-global-review", "structural-global-verify", "structural-discovery", "structural-discovery-review", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "projection-design", "projection-enhance", "projection-review", "schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
 		data, err := Response(stage)
 		if err != nil {
 			return nil, err

@@ -353,7 +353,7 @@ func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, ge
 		r, err := Discover(ctx, root, DiscoveryOptions{WorkflowOptions: opt.WorkflowOptions}, generate)
 		item.Index, item.Findings = r.Index, r.Inferred
 		return item, r.Task, err
-	case "knowledge.temporal", "knowledge.reconcile":
+	case "knowledge.structural-discovery", "knowledge.temporal", "knowledge.reconcile":
 		r, err := synthesize(ctx, root, strings.TrimPrefix(step.Action, "knowledge."), SynthesisOptions{WorkflowOptions: opt.WorkflowOptions}, generate)
 		item.Index, item.Findings = r.Index, r.Counts["conflict"]+r.Counts["ambiguous"]
 		return item, r.Task, err

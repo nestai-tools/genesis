@@ -34,7 +34,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 	} else if _, err := dir.Stat(refinementIndex); err == nil {
 		out.WriteString("[Historia udoskonaleń](refinements/index.md)\n\n")
 	}
-	for _, folder := range []string{"reviews", "accepted", "crosschecks", "discoveries", "temporal", "temporal-discovery", "reconcile", "deltas"} {
+	for _, folder := range []string{"reviews", "accepted", "crosschecks", "discoveries", structuralStage, "temporal", "temporal-discovery", "reconcile", "deltas"} {
 		pattern := "knowledge/" + folder + "/*/index.md"
 		if folder == "accepted" {
 			pattern = "knowledge/accepted/*.md"
@@ -59,7 +59,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 				continue
 			}
 			title := "Kontrola " + id[:12]
-			if folder == "accepted" || folder == "deltas" || folder == "discoveries" || folder == "temporal" || folder == "temporal-discovery" || folder == "reconcile" {
+			if folder == "accepted" || folder == "deltas" || folder == "discoveries" || folder == structuralStage || folder == "temporal" || folder == "temporal-discovery" || folder == "reconcile" {
 				body, ok := files[name]
 				if !ok {
 					body, err = dir.ReadFile(name)
@@ -102,6 +102,9 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 			}
 			if folder == "discoveries" {
 				heading = "Relacje wnioskowane · historia"
+			}
+			if folder == structuralStage {
+				heading = "Structural Discovery · historia"
 			}
 			if folder == "temporal" {
 				heading = "Analiza czasu · historia"

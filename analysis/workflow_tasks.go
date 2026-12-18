@@ -97,6 +97,7 @@ func workers(ctx context.Context, n, limit int, work func(context.Context, int) 
 }
 
 type workflowBatch struct {
+	pages      []PageRef
 	partID     string
 	onFallback func()
 	cacheScope string
@@ -233,6 +234,8 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		name = "genesis-delta"
 	} else if stage == "discovery" || stage == "discovery-review" {
 		name = "genesis-discover"
+	} else if stage == structuralStage || stage == structuralStage+"-review" || stage == globalStructureStage || stage == verifyStructureStage {
+		name = "genesis-structural-discovery"
 	} else if stage == "temporal" || stage == "temporal-review" {
 		name = "genesis-temporal"
 	} else if stage == "temporal-discovery" || stage == "temporal-discovery-review" {
@@ -281,6 +284,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			scope = batches[i].cacheScope
 		}
 		task, err := makeTask(batches[i].input, r, schema, instructions, scope)
+		task = withPages(task, batches[i].pages)
 		if err != nil {
 			return nil, err
 		}
@@ -308,6 +312,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 				scope += fmt.Sprintf("/part/%d/%s", i, b.partID)
 			}
 			task, err := makeTask(b.input, r, schema, instructions, scope)
+			task = withPages(task, b.pages)
 			if err != nil {
 				return false, err
 			}

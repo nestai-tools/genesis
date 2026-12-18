@@ -8,14 +8,14 @@
 | Przygotować komputer i uruchomić bazy | [doctor · setup · services](#instalacja-i-usługi) |
 | Podłączyć aplikację i sprawdzić wersję | [serve · version](#serwer-lokalny-i-wersja) |
 | Wybrać katalog lub przenieść projekt | [init · workspace · list · gc](#projekty-i-rejestr) |
-| Wczytać plik i porównać wydania | [add · history · show · diff](#dokumenty-i-wydania) |
+| Wczytać plik i porównać wydania | [add · history · show · diff · source page](#dokumenty-i-wydania) |
 | Sprawdzić model i logowanie | [ai · skills](#modele-i-skille) |
 | Zaplanować pracę lub wykonać kolejny krok | [plan · process](#plan-i-przetwarzanie) |
 | Śledzić pracę, zmienić liczbę workerów lub zrobić pauzę | [status · watch · A2UI](#stan-i-sterowanie) |
 | Opracować jeden dokument | [analyze](#analiza-dokumentu) |
 | Ustawić profil i poprawić typy | [schema](#profile-i-schemat) |
 | Rozstrzygnąć tożsamość lub przeprowadzić audyt | [knowledge review · accept · crosscheck · revise](#decyzje-i-audyt) |
-| Powiązać dokumenty, zdarzenia i wydania | [knowledge discover · temporal · temporal-discovery · reconcile · delta](#relacje-czas-i-zmiany) |
+| Powiązać dokumenty, zdarzenia i wydania | [knowledge discover · structural-discovery · temporal · temporal-discovery · reconcile · delta](#relacje-czas-i-zmiany) |
 | Odświeżyć Markdown, graf lub RAG | [project](#projekcje-i-indeksy) |
 | Pracować na instancji formularza lub sesji użytkownika | [instance](#instancje-projekcji) |
 | Zaprojektować projekcję i przenieść ją do nowego naboru | [design · registry · use · import · export · review · enhance](#definicje-i-biblioteki) |
@@ -219,6 +219,17 @@ genesis diff serwis --from 1 --to 2 --workspace biblioteka --json
 
 [Próba z dwoma wydaniami](features.md#dwa-wydania-bez-ai) · [Historia i przywracanie](git.md).
 
+### Oryginalna strona PDF
+
+```sh
+genesis source page wzor-wniosku --workspace innostart-2 --page 19
+genesis source page wzor-wniosku --workspace innostart-2 --page 19 --json
+```
+
+Podaj ID dokumentu oraz fizyczny numer strony od 1, łącznie z okładką. Genesis sprawdza aktualny oryginał PDF i wypisuje bezwzględną ścieżkę lokalnego PNG. `--json` zwraca też dokument, wydanie, numer strony, skróty SHA-256 i `cached`. Samo polecenie działa lokalnie i nie wywołuje AI. Do renderowania potrzebujesz `pdftoppm` z pakietu Poppler w `PATH`, także na Windows. Stan sprawdzisz przez `genesis doctor --json` w `capabilities.pdf_pages`.
+
+[Akcja](../skills/genesis-source-page/SKILL.md) `source.page` przyjmuje `root`, `id` i `page`. Zwraca ścieżkę względną i bajty PNG (`png_base64` w JSON). Serwer wymaga `--write`, bo operacja może zapisać lokalny obraz. Pliki w `.genesis/pages/v1/<sha256-pdf>/` możesz odtworzyć z PDF. [Zasady wyboru stron przez AI](GenesisSchemas/structure/README.md#oryginalne-strony-i-układ) dotyczą uruchomienia analizy z dostawcą.
+
 ## Modele i skille
 
 ```text
@@ -237,7 +248,7 @@ genesis skills [--json]
 
 ### Wspólne opcje AI
 
-Poniższe cztery opcje dotyczą `process`, `analyze`, `schema discover/review/enrich`, `knowledge review --auto`, `knowledge crosscheck --auto`, `knowledge discover/temporal/temporal-discovery/reconcile/delta`, `diff --knowledge`, `ask` oraz `research`. W blokach składni przy tych poleceniach podano tylko dodatkowe opcje. Osobne zasady dotyczą `ai test` i układu `status --watch --ai`.
+Poniższe cztery opcje dotyczą `process`, `analyze`, `schema discover/review/enrich`, `knowledge review --auto`, `knowledge crosscheck --auto`, `knowledge discover/structural-discovery/temporal/temporal-discovery/reconcile/delta`, `diff --knowledge`, `ask` oraz `research`. W blokach składni przy tych poleceniach podano tylko dodatkowe opcje. Osobne zasady dotyczą `ai test` i układu `status --watch --ai`.
 
 | Flaga | Działanie |
 | --- | --- |
@@ -471,10 +482,11 @@ Tworzy poprawioną propozycję na podstawie zweryfikowanego raportu. W pliku `re
 
 ## Relacje, czas i zmiany
 
-### `genesis knowledge discover`, `genesis knowledge temporal` i `genesis knowledge reconcile`
+### `genesis knowledge discover`, `genesis knowledge structural-discovery`, `genesis knowledge temporal` i `genesis knowledge reconcile`
 
 ```text
-genesis knowledge discover [--workers <n>] [--discovery-fallback]
+genesis knowledge discover [--plan] [--workers <n>] [--discovery-fallback]
+genesis knowledge structural-discovery [--plan] [--workers <n>]
 genesis knowledge temporal [--workers <n>]
 genesis knowledge reconcile [--workers <n>]
 ```
@@ -483,13 +495,14 @@ Te polecenia, `knowledge temporal-discovery` i `knowledge delta` obsługują [op
 
 | Polecenie | Wynik |
 | --- | --- |
-| [discover](GenesisSchemas/discovery/README.md) | Powiązania wywnioskowane z relacji w różnych dokumentach. Przyjęte wyniki są oznaczone `inferred`. `--discovery-fallback` pozwala ponowić najtrudniejsze grupy modelem weryfikującym. |
+| [discover](GenesisSchemas/discovery/README.md) | Relacje między dokumentami i brakujące powiązania w hierarchii obiektów. Przyjęte wyniki są oznaczone `inferred`. `--plan --json` pokazuje lokalnie liczbę grup, braki i UUID kandydatów na rodziców. `--discovery-fallback` pozwala ponowić najtrudniejsze grupy modelem weryfikującym. |
+| [structural-discovery](GenesisSchemas/structural-discovery/README.md) | Analizuje karty bez rodzica na podstawie układu dokumentu, proponuje brakujące sekcje i grupy oraz poddaje ścieżki niezależnej recenzji. [Globalna recenzja](GenesisSchemas/structural-global-review/README.md) porównuje wynik wszystkich partii i sprawdza proponowane korekty. `--plan` rozróżnia brak pracy i globalną ocenę wcześniejszego raportu bez ponawiania partii. |
 | [temporal](GenesisSchemas/temporal/README.md) | Zdarzenia, przedziały i kolejność z dowodami. Odczyt przez `timeline` i `projections/chronology/index.md`. |
 | [reconcile](GenesisSchemas/reconcile/README.md) | Opcjonalne porównanie twierdzeń, relacji i dat dotyczących wspólnego obiektu w różnych źródłach. Zakres oszacujesz przez `genesis plan --reconcile`. |
 
-**Ręczna korekta** jest dostępna dla trzech powyższych poleceń oraz `knowledge temporal-discovery`. Dodaj `--override <uuid>=<decyzja> --reason <tekst>`. Możesz powtórzyć `--override` dla różnych UUID. Użyj identyfikatorów z właściwego raportu, bez dostawcy, zadania agenta i opcji naprawy.
+**Ręczna korekta** jest dostępna dla czterech powyższych poleceń oraz `knowledge temporal-discovery`. Dodaj `--override <uuid>=<decyzja> --reason <tekst>`. Możesz powtórzyć `--override` dla różnych UUID. Użyj identyfikatorów z właściwego raportu, bez dostawcy, zadania agenta i opcji naprawy.
 
-- Dla `discover`, `temporal` i `temporal-discovery` wybierz `accept`, `reject` lub `ambiguous`.
+- Dla `discover`, `structural-discovery`, `temporal` i `temporal-discovery` wybierz `accept`, `reject` lub `ambiguous`.
 - Dla `reconcile` wybierz `conflict`, `changed`, `compatible`, `equivalent`, `ambiguous` lub `unrelated`.
 
 ### `genesis knowledge temporal-discovery`

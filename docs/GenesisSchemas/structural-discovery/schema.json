@@ -1,0 +1,290 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:genesis:v1:structural-discovery",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "genesis.structural-discovery/v1"
+    },
+    "snapshot_sha256": {
+      "$ref": "urn:genesis:v1:temporal#/properties/snapshot_sha256"
+    },
+    "model": {
+      "$ref": "urn:genesis:v1:temporal#/properties/model"
+    },
+    "groups": {
+      "$ref": "urn:genesis:v1:temporal#/properties/groups"
+    },
+    "recorded_at": {
+      "$ref": "urn:genesis:v1:temporal#/properties/recorded_at"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "block": {
+                  "type": "integer"
+                },
+                "quote": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "label",
+                "block",
+                "quote"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_source": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "enum": [
+                    "ai",
+                    "manual",
+                    "validator"
+                  ]
+                },
+                "decision": {
+                  "type": "string",
+                  "enum": [
+                    "accept",
+                    "reject",
+                    "ambiguous"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "actor",
+                "decision",
+                "reason",
+                "at"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "subject",
+          "parent",
+          "containers",
+          "confidence",
+          "reason",
+          "id",
+          "source",
+          "parent_source",
+          "history"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "global_review": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "merge",
+                  "reparent",
+                  "retype",
+                  "split",
+                  "link"
+                ]
+              },
+              "subjects": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "target": {
+                "type": "string"
+              },
+              "containers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "block": {
+                      "type": "integer"
+                    },
+                    "quote": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "label",
+                    "block",
+                    "quote"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "confidence": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "actor": {
+                      "type": "string",
+                      "enum": [
+                        "ai",
+                        "manual",
+                        "validator"
+                      ]
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "accept",
+                        "reject",
+                        "ambiguous"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "actor",
+                    "decision",
+                    "reason",
+                    "at"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "operation",
+              "subjects",
+              "target",
+              "containers",
+              "confidence",
+              "reason",
+              "id",
+              "history"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "model": {
+          "$ref": "urn:genesis:v1:temporal#/properties/model"
+        },
+        "recorded_at": {
+          "$ref": "urn:genesis:v1:temporal#/properties/recorded_at"
+        }
+      },
+      "required": [
+        "summary",
+        "changes",
+        "model",
+        "recorded_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "snapshot_sha256",
+    "model",
+    "groups",
+    "recorded_at",
+    "findings"
+  ],
+  "additionalProperties": false
+}

@@ -21,6 +21,7 @@
   "knowledge.delta": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "knowledge.discover": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "knowledge.temporal": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "knowledge.structural-discovery": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "knowledge.temporal-discovery": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "knowledge.reconcile": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
   "ask": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},

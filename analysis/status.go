@@ -54,6 +54,8 @@ type WorkspaceStatus struct {
 	IndexBackend                       string           `json:"index_backend,omitempty"`
 	Crosscheck                         string           `json:"crosscheck,omitempty"`
 	Temporal                           string           `json:"temporal,omitempty"`
+	StructuralDiscovery                string           `json:"structural_discovery,omitempty"`
+	StructuralFindings                 map[string]int   `json:"structural_findings,omitempty"`
 	TemporalDiscovery                  string           `json:"temporal_discovery,omitempty"`
 	TemporalFindings                   map[string]int   `json:"temporal_findings,omitempty"`
 	Events                             int              `json:"events"`
@@ -64,6 +66,7 @@ type WorkspaceStatus struct {
 	Conflicts                          int              `json:"conflicts"`
 	Unresolved                         int              `json:"unresolved"`
 	DiscoveryGroups                    int              `json:"discovery_groups,omitempty"`
+	Hierarchy                          *HierarchyAudit  `json:"hierarchy,omitempty"`
 	Discovery                          string           `json:"discovery,omitempty"`
 	Inferred                           int              `json:"inferred"`
 	AmbiguousRelations                 int              `json:"ambiguous_relations"`
@@ -285,7 +288,7 @@ func checkMarkdown(dir *os.Root, d *DocumentStatus) (bool, error) {
 	return true, nil
 }
 
-func (inv *inventory) projections(ctx context.Context, dir *os.Root) (bool, error) {
+func (inv *inventory) projections(ctx context.Context, dir *os.Root, schema SchemaBundle) (bool, error) {
 	if _, err := dir.Stat(viewsManifest); os.IsNotExist(err) && len(inv.graph.Artifacts) == 0 {
 		return false, nil
 	}
@@ -303,6 +306,10 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root) (bool, erro
 		out := v.synthesisResult("temporal")
 		inv.Temporal, inv.Events, inv.TimeLinks, inv.TemporalAmbiguous = out.Index, len(v.Events), len(v.TimeLinks), out.Counts["ambiguous"]
 	}
+	if v.Structural != nil {
+		out := v.synthesisResult(structuralStage)
+		inv.StructuralDiscovery, inv.StructuralFindings = out.Index, out.Counts
+	}
 	if v.TemporalDiscovery != nil {
 		out := v.synthesisResult("temporal-discovery")
 		inv.TemporalDiscovery, inv.TemporalFindings = out.Index, out.Counts
@@ -318,14 +325,25 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root) (bool, erro
 		}
 	}
 	if ready {
-		if v.discovery == nil {
-			err := v.eachDiscoveryGroup(ctx, dir, inv.crosscheckID(), func(group discoveryGroup) {
-				data, _ := json.Marshal(group)
-				inv.DiscoveryGroups++
-				inv.discoveryTokens += projection.Tokens(string(data))
-			})
-			if err != nil {
-				return false, err
+		audit, err := v.discoveryWork(ctx, dir, inv.crosscheckID(), schema, func(group discoveryGroup) {
+			data, _ := json.Marshal(group)
+			inv.DiscoveryGroups++
+			inv.discoveryTokens += projection.Tokens(string(data))
+		})
+		if err != nil {
+			return false, err
+		}
+		if audit.Checked > 0 {
+			audit.Gaps = nil
+			inv.Hierarchy = &audit
+		}
+		if v.Structural != nil && v.Structural.Global == nil && inv.discoveryTokens == 0 {
+			inv.synthesisSteps = append(inv.synthesisSteps, Step{Action: "knowledge.structural-discovery", Tokens: v.globalPlan()["tokens"]})
+		}
+		if audit.Missing > 0 && v.Structural == nil && inv.discoveryTokens == 0 {
+			counts := v.structuralInput(schema).plan()
+			if counts["groups"] > 0 {
+				inv.synthesisSteps = append(inv.synthesisSteps, Step{Action: "knowledge.structural-discovery", Tokens: counts["tokens"]})
 			}
 		}
 		if v.Temporal == nil {

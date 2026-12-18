@@ -18,6 +18,15 @@
     "fallback": {"$ref": "#/properties/model"},
     "fallback_groups": {"type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
     "groups": {"type": "integer", "minimum": 1},
+    "hierarchy": {
+      "type":"object","additionalProperties":false,
+      "properties":{
+        "schema_sha256":{"$ref":"#/definitions/hash"},
+        "groups":{"type":"integer","minimum":1},
+        "model":{"$ref":"#/properties/model"}
+      },
+      "required":["schema_sha256","groups","model"]
+    },
     "proposals": {"type": "array", "items": {"$ref": "#/definitions/proposal"}}
   },
   "required": ["schema", "snapshot_sha256", "model", "groups", "proposals"],
@@ -30,7 +39,7 @@
       "type": "object",
       "properties": {
         "id": {"$ref": "#/definitions/uuid"},
-        "kind": {"const": "inferred"},
+        "kind": {"enum": ["inferred","hierarchy"]},
         "via": {"$ref": "#/definitions/uuid"},
         "subject": {"$ref": "#/definitions/uuid"},
         "predicate": {"$ref": "#/definitions/text"},
@@ -43,7 +52,7 @@
           "items": {
             "type": "object",
             "properties": {
-              "actor": {"enum": ["ai", "manual"]},
+              "actor": {"enum": ["ai", "manual", "genesis"]},
               "decision": {"enum": ["accept", "reject", "ambiguous", "explicit"]},
               "reason": {"$ref": "#/definitions/text"}
             },
@@ -52,7 +61,10 @@
           }
         }
       },
-      "required": ["id", "kind", "via", "subject", "predicate", "target", "reason", "confidence", "evidence", "history"],
+      "required": ["id", "kind", "subject", "predicate", "target", "reason", "confidence", "evidence", "history"],
+      "if": {"properties":{"kind":{"const":"inferred"}}},
+      "then": {"required":["via"]},
+      "else": {"not":{"required":["via"]},"properties":{"evidence":{"maxItems":2}}},
       "additionalProperties": false
     }
   }

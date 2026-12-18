@@ -25,6 +25,8 @@ type Options struct {
 type Generate func(context.Context, Task) (json.RawMessage, error)
 
 type Task struct {
+	Pages  []PageRef       `json:"available_pages,omitempty"`
+	Images []PageImage     `json:"images,omitempty"`
 	Ticket string          `json:"ticket"`
 	Prompt string          `json:"prompt"`
 	Schema json.RawMessage `json:"schema"`
@@ -91,13 +93,20 @@ type block struct {
 	Start    int `json:"start_byte"`
 	End      int `json:"end_byte"`
 }
+type layoutItem struct {
+	Block int    `json:"block"`
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+	Depth int    `json:"depth"`
+}
 type section struct {
-	First   int      `json:"first"`
-	Last    int      `json:"last"`
-	Title   string   `json:"title"`
-	Kind    string   `json:"kind"`
-	Summary string   `json:"summary"`
-	Topics  []string `json:"topics"`
+	Layout  []layoutItem `json:"layout,omitempty"`
+	First   int          `json:"first"`
+	Last    int          `json:"last"`
+	Title   string       `json:"title"`
+	Kind    string       `json:"kind"`
+	Summary string       `json:"summary"`
+	Topics  []string     `json:"topics"`
 }
 type structure struct {
 	Schema       string    `json:"schema"`

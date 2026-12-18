@@ -231,7 +231,7 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		answer, err := provider(ctx, request)
+		answer, err := generateWithPages(ctx, r.dir, provider, request)
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}

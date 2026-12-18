@@ -9,6 +9,11 @@ import (
 // together and the entire opposite side in BOTH children. Every possible
 // two-document bridge therefore remains visible with all its citations.
 func (g discoveryGroup) partition() (discoveryGroup, discoveryGroup, bool) {
+	if n := len(g.Hierarchy); n > 1 {
+		a, b := g, g
+		a.Hierarchy, b.Hierarchy = g.Hierarchy[:n/2:n/2], g.Hierarchy[n/2:]
+		return a, b, true
+	}
 	var docs []string
 	neighbors := map[string][]string{}
 	for _, f := range g.Premises {

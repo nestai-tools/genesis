@@ -395,6 +395,15 @@ func ConfigureSchema(ctx context.Context, root string, names []string, raw []byt
 				}
 				s.Base.PredicateAliases[k] = v
 			}
+			for child, rule := range b.Hierarchy {
+				if s.Base.Hierarchy == nil {
+					s.Base.Hierarchy = map[string]HierarchyRule{}
+				}
+				if old, ok := s.Base.Hierarchy[child]; ok && (old.Predicate != rule.Predicate || !slices.Equal(old.Parents, rule.Parents)) {
+					return fmt.Errorf("conflicting hierarchy rule for %s", child)
+				}
+				s.Base.Hierarchy[child] = rule
+			}
 			if err = s.Base.check(); err != nil {
 				return err
 			}

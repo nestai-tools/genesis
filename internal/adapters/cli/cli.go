@@ -24,9 +24,10 @@ Commands:
   plan               Estimate pending work without calling AI.
   process [--next]   Resume the full workflow or run one planned step.
   knowledge temporal Extract and review dates, periods and event order.
+  knowledge structural-discovery Review missing parents and source-backed containers.
   knowledge temporal-discovery Link events, narrow dates and find conflicts and threads after Temporal.
   knowledge reconcile Compare claims and dates across documents.
-  knowledge discover Infer and review relations across accepted documents.
+  knowledge discover Review hierarchy gaps and infer cross-document relations.
   knowledge delta    Compare accepted knowledge across revisions.
   workspace          Register, move, copy or unregister an existing workspace.
   gc                 Report unused local projections. Use --apply to clean eligible data.
@@ -35,6 +36,7 @@ Commands:
   ai                 List stage models, check login or test Codex and Claude.
   analyze <id>       Build structure, match images to text or propose knowledge.
   knowledge          Review, revise, accept or cross-check workspace knowledge.
+  source page <id>   Render one original PDF page locally with --page N.
   project markdown   Rebuild a document's Markdown without AI.
   project media      Extract embedded images from the current revision.
   project indexes    Build local Neo4j and pgvector indexes, check --status or --disable.
@@ -80,6 +82,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
+	case "source":
+		return runSourcePage(args[1:], stdout, stderr)
 	case "serve":
 		return runServe(args[1:], stdout, stderr)
 	case "version", "--version":
@@ -137,7 +141,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		return runAnalysis(args[0], args[1:], stdout, stderr)
 	case "knowledge":
-		if len(args) > 1 && (args[1] == "delta" || args[1] == "discover" || args[1] == "temporal" || args[1] == "temporal-discovery" || args[1] == "reconcile") {
+		if len(args) > 1 && (args[1] == "delta" || args[1] == "discover" || args[1] == "temporal" || args[1] == "structural-discovery" || args[1] == "temporal-discovery" || args[1] == "reconcile") {
 			return runWorkflow("knowledge."+args[1], args[2:], stdout, stderr)
 		}
 		return runKnowledge(args[1:], stdout, stderr)

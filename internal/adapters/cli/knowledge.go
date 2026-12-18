@@ -18,11 +18,12 @@ import (
 const knowledgeUsage = `Usage:
   genesis knowledge temporal [--workspace <name>] [--workers N] [--json]
     [--override <uuid>=accept|reject|ambiguous --reason <text>]
+  genesis knowledge structural-discovery [--workspace <name>] [--plan] [--workers N] [--json]
   genesis knowledge temporal-discovery [--workspace <name>] [--plan] [--workers N] [--json]
     [--override <uuid>=accept|reject|ambiguous --reason <text>]
   genesis knowledge reconcile [--workspace <name>] [--workers N] [--json]
     [--override <uuid>=conflict|changed|compatible|equivalent|ambiguous|unrelated --reason <text>]
-  genesis knowledge discover [--workers N] [--workspace <name>] [--json]
+  genesis knowledge discover [--plan] [--workers N] [--workspace <name>] [--json]
     [--override <uuid>=accept|reject|ambiguous --reason <text>]
   genesis knowledge delta <id> [--from N --to M] [--workspace <name>] [--json]
   genesis knowledge review <change-sha256> [--workspace <name>] [--json]

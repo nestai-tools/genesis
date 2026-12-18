@@ -19,6 +19,7 @@ type passage struct {
 	Block                     int      `json:"block"`
 	Text                      string   `json:"text"`
 	Facts                     []string `json:"facts,omitempty"`
+	page                      int
 	path, sha                 string
 	revision, fragment, start int
 }
