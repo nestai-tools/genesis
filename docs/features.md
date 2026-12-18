@@ -188,6 +188,17 @@ Poniżej podano składnię po słowie `genesis` oraz identyfikator przekazywany 
 | `project markdown <id>` | `project.markdown` | Odtwarza widok dokumentu z zapisanej struktury. |
 | `project media <id>` | `project.media` | Ponownie wydobywa obrazy z bieżącego oryginału. |
 | `project knowledge` | `project.knowledge` | Buduje widoki zatwierdzonej wiedzy. `--plan` pokazuje zmiany, `--rebuild` przelicza całość. |
+| `project list` | `project.list` | Wyświetla dostępne cele, wersje i zależności. |
+| `project registry` | `project.registry` | Pokazuje biblioteki oraz wybrane wersje. |
+| `project use` | `project.use` | Przypina wersję wraz z zależnościami i obsługuje zgodę na AI. |
+| `project import` | `project.import` | Wczytuje lokalny plik lub pakiet z drugiego workspace. |
+| `project export` | `project.export` | Zapisuje samodzielny pakiet do wykorzystania w innym projekcie. |
+| `project design` | `project.design` | [Tworzy definicję na podstawie celu](projection-designer.md). |
+| `project review` | `project.review` | Sprawdza opublikowane wiersze z AI. |
+| `project enhance` | `project.enhance` | Proponuje rozszerzenie z uwzględnieniem recenzji. |
+| `project build <name>` | `project.build` | [Buduje i publikuje spójny zestaw](projection-sdk.md) z opcjonalnymi indeksami. |
+| `project status <name>` | `project.status` | Porównuje HEAD z opublikowaną generacją. |
+| `project read <name>` | `project.read` | Odczytuje plik wraz z pochodzeniem lub wykonuje zapytanie do przypiętych baz. |
 | `project indexes` | `project.indexes` | Włącza lub odświeża pgvector i Neo4j. Obsługuje `--status`, `--backend` i `--disable`. |
 | `project validate` | `project.validate` | [Porównuje](validation.md) publikację przyrostową i pełną z Git. Opcja `--indexes` obejmuje Neo4j, pgvector i wyszukiwanie hybrydowe. |
 | `search <query>` | `search` | Wyszukiwanie tekstowe kart i sekcji, z opcjonalnym filtrem typu. |

@@ -338,6 +338,10 @@ func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, ge
 		r, err := knowledgeDelta(ctx, root, DeltaOptions{WorkflowOptions: opt.WorkflowOptions, ID: step.ID, From: step.From, To: step.To}, generate, opt.AdaptiveBatching)
 		item.Index = r.Index
 		return item, r.Task, err
+	case "project.build":
+		r, err := runAutomatic(ctx, root, step, opt.WorkflowOptions, generate)
+		item.Index = r.Directory
+		return item, nil, err
 	case "project.knowledge":
 		r, err := ProjectKnowledge(ctx, root, false, false)
 		item.Index = r.Index

@@ -8,12 +8,19 @@ import (
 
 	"github.com/nestai-tools/genesis/ai"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 // Input describes the arguments of a UI action listed in skills.Actions.
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
+	Version            string                            `json:"version,omitempty"`
+	Base               string                            `json:"base,omitempty"`
+	Prompt             string                            `json:"prompt,omitempty"`
+	Migrate            bool                              `json:"migrate,omitempty"`
+	AllowAI            bool                              `json:"allow_ai,omitempty"`
+	DisableAI          bool                              `json:"disable_ai,omitempty"`
 	Commits            []string                          `json:"commits,omitempty"`
 	Indexes            bool                              `json:"indexes,omitempty"`
 	ValidationProgress func(string)                      `json:"-"`
@@ -113,6 +120,9 @@ func Invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	}
 	if refresh {
 		err = analysis.RefreshIndexes(ctx, in.Root)
+		if err == nil && action != "knowledge.revise" {
+			err = analysis.RefreshRecipes(ctx, in.Root)
+		}
 	}
 	return result, err
 }
@@ -122,6 +132,26 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		return nil, err
 	}
 	switch action {
+	case "project.list":
+		return analysis.ListProjections(in.Root)
+	case "project.registry":
+		return analysis.ProjectionRegistry(in.Root)
+	case "project.export":
+		return analysis.ExportProjection(in.Root, in.Name)
+	case "project.use", "project.import":
+		opts := analysis.InstallOptions{Plan: in.Plan, Migrate: in.Migrate, AllowAI: in.AllowAI, DisableAI: in.DisableAI}
+		if action == "project.import" {
+			return analysis.ImportProjection(in.Root, in.Bundle, opts)
+		}
+		return analysis.UseProjection(in.Root, in.Name, opts)
+	case "project.design", "project.review", "project.enhance":
+		return analysis.ProjectionAI(ctx, in.Root, strings.TrimPrefix(action, "project."), analysis.DesignerOptions{WorkflowOptions: analysis.WorkflowOptions{Settings: in.Settings, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}, Name: in.Name, Version: in.Version, Prompt: in.Prompt, Profiles: in.Profiles, Auto: in.Auto, Apply: in.Apply, Base: in.Base}, generate)
+	case "project.build":
+		return analysis.BuildNamedProjection(ctx, in.Root, projection.Options{Target: in.Name, Workers: in.Workers, Plan: in.Plan, Rebuild: in.Rebuild}, in.Backend, in.Settings, generate)
+	case "project.status":
+		return analysis.ProjectionStatus(in.Root, in.Name)
+	case "project.read":
+		return analysis.ReadProjection(ctx, in.Root, in.Name, in.Path, in.Query, in.Limit)
 	case "project.validate":
 		return analysis.ValidateProjections(ctx, in.Root, analysis.ValidateOptions{Commits: in.Commits, Indexes: in.Indexes, Queries: in.Queries, Limit: in.Limit, Progress: in.ValidationProgress})
 	case "project.indexes":
@@ -181,7 +211,11 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		}
 		return r, err
 	case "schema.use":
-		return analysis.ConfigureSchema(ctx, in.Root, in.Profiles, nil)
+		result, err := analysis.ConfigureSchema(ctx, in.Root, in.Profiles, nil)
+		if err == nil {
+			err = analysis.InstallProfileProjections(in.Root, in.Profiles)
+		}
+		return result, err
 	case "schema.import":
 		return analysis.ConfigureSchema(ctx, in.Root, nil, in.Bundle)
 	case "schema.override":
@@ -195,6 +229,9 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		entry, err := Init(in.Directory, in.Name)
 		if err == nil && len(in.Profiles) > 0 {
 			_, err = analysis.ConfigureSchema(ctx, entry.Path, in.Profiles, nil)
+			if err == nil {
+				err = analysis.InstallProfileProjections(entry.Path, in.Profiles)
+			}
 		}
 		return entry, err
 	case "add":

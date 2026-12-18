@@ -82,6 +82,8 @@ func stageName(action string) string {
 		return "Markdown publication"
 	case "project.knowledge":
 		return "Knowledge publication"
+	case "project.build":
+		return "Projection build"
 	case "process":
 		return "Processing"
 	default:

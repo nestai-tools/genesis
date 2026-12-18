@@ -2,7 +2,7 @@
 
 Lokalny silnik do wersjonowania dokumentów, budowania ich indeksu z pomocą AI i proponowania wiedzy powiązanej z cytatami.
 
-[Dokumentacja](docs/README.md) · **[Pełna lista komend CLI](docs/cli.md)** · [Pierwsze kroki](docs/features.md) · [Drzewo relacji w Neo4j](docs/graph.md) · [Stan realizacji planu](docs/roadmap.md) · [Otwarte zadania](docs/TODO.md)
+[Dokumentacja](docs/README.md) · **[Pełna lista komend CLI](docs/cli.md)** · [Pierwsze kroki](docs/features.md) · [Drzewo relacji w Neo4j](docs/graph.md) · [Projektowanie projekcji z AI](docs/projection-designer.md) · [Projection SDK i Runtime](docs/projection-sdk.md) · [Stan realizacji planu](docs/roadmap.md) · [Otwarte zadania](docs/TODO.md)
 
 ```bash
 make build

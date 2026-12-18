@@ -67,6 +67,9 @@ func (r repository) text(args ...string) (string, error) {
 	return strings.TrimSuffix(string(out), "\n"), err
 }
 
+// Head pins the commit while a workspace operation holds the publication lock.
+func (lock *RevisionLock) Head() (string, error) { return lock.repo.head() }
+
 func (r repository) head() (string, error) {
 	h, err := r.text("rev-parse", "--verify", "--quiet", "HEAD")
 	var exit *exec.ExitError

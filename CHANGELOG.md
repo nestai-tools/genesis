@@ -1,5 +1,17 @@
 # Historia zmian
 
+## 2026-12-18 · Definicje przenośne i projektowanie z AI
+
+- [Biblioteki projekcji](docs/projection-designer.md) obejmują profilowe przypięcia, dziedziczenie, import i eksport z pełnym zestawem zależności oraz jawne migracje.
+- `project design`, `project review` i `project enhance` korzystają z nowych skilli, wymiany zadań z agentem albo CLI dostawcy. Adnotacje AI są opcjonalne.
+- `process` i `watch` obsługują automatyczną budowę. [Próba INNOSTART](docs/grantoza.md) zachowała 227 ID między dwiema wersjami indeksu kandydatów na pola.
+
+## 2026-12-18 · Projection SDK i publikacja zestawów
+
+- [Publiczne SDK w Go](docs/projection-sdk.md) pozwala składać wersjonowane projekcje, dostarczać walidatory, aktualizacje przyrostowe, generator AI i własne adaptery.
+- [`project list`, `build`, `status` i `read`](docs/cli.md#publikowanie-zestawów-projekcji) obsługują pliki i opcjonalne generacje Neo4j oraz pgvector. Runtime wznawia sprawdzone kroki i udostępnia zestaw przez jeden manifest. `gc` chroni aktywne generacje.
+- [Notatka o Grantozie](docs/grantoza.md) dokumentuje format formularza, podział odpowiedzialności i wynik próby z czterema polami INNOSTART.
+
 ## 2026-12-17 · Drzewo relacji z Neo4j
 
 - [`genesis graph`](docs/graph.md) pokazuje powiązania zatwierdzonych kart po nazwie, aliasie lub UUID. Można ograniczyć głębokość i liczbę gałęzi oraz filtrować relacje po rodzaju, kierunku, treści i dokumencie.

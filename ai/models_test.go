@@ -15,7 +15,7 @@ func TestModelSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stage := range []string{"analyze.structure", "analyze.knowledge", "analyze.knowledge.fallback", "analyze.media", "knowledge.crosscheck", "knowledge.verify", "knowledge.review", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile", "research", "ask", "status.watch"} {
+	for _, stage := range []string{"project.design", "project.build", "project.review", "project.enhance", "analyze.structure", "analyze.knowledge", "analyze.knowledge.fallback", "analyze.media", "knowledge.crosscheck", "knowledge.verify", "knowledge.review", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile", "research", "ask", "status.watch"} {
 		for _, provider := range []string{"claude", "codex"} {
 			got, err := models.Select(stage, analysis.Settings{Provider: provider}, defaults)
 			if err != nil || got.Provider != provider || got.Language != "pl" || got.Model == "" {

@@ -72,6 +72,8 @@ Nową książkę dodaj pod **osobnym ID**. Przeprowadź analizę struktury, anal
 
 ## Dodawanie projekcji w Go
 
+Do publikacji wersjonowanych zestawów JSON i Markdown z punktami wznowienia użyj [Projection SDK](projection-sdk.md#własne-definicje-w-go). Poniższe API stron nadal służy do składania standardowego widoku Markdown w pamięci.
+
 Aplikacje mogą wywołać `genesis.Invoke` dla `project.knowledge`, `project.indexes`, `retrieve`, `graph`, `search`, `artifact`, `relations`, `timeline` i `context`. Parametry wskazuje `genesis skills --json`. Własną stronę można skomponować z wbudowanymi definicjami w kodzie hosta, np. policzyć osoby w katalogu. Poniższy fragment zwraca generację w pamięci.
 
 ```go

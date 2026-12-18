@@ -1,5 +1,7 @@
 # Stan i przetwarzanie workspace
 
+W projektach z [przypiętymi definicjami](projection-designer.md) pełny przebieg kończy się dodatkowymi krokami `project.build` dla celów `auto`. Terminal pokazuje je jako `Projections`. Profil dobiera wzory podczas `init --profile` i `schema use`. Przebudowa stosuje zapisaną wersję. Semantyczne adnotacje wymagają osobnego włączenia automatycznych wywołań przez `project use <id> --allow-ai`.
+
 [Składnia plan i process](cli.md#plan-i-przetwarzanie) · [Opcje status](cli.md#stan-i-sterowanie) · [Diagnostyka](cli.md#diagnostyka)
 
 Po `genesis add` sprawdź stan i koszt następnego przebiegu.

@@ -36,6 +36,17 @@ Commands:
   retrieve <query>   Find indexed passages using hybrid search and graph neighbors.
   graph <name|uuid>  Trace accepted Neo4j links as a tree with optional source quotes.
   project knowledge  Plan or build the workspace projections.
+  project list       List available projection definitions.
+  project registry   Inspect libraries and pinned versions.
+  project use        Pin a library definition and dependencies.
+  project import     Install a definition from a file or another workspace.
+  project export     Export a portable bundle.
+  project design     Design a projection from a goal with AI.
+  project review     Audit published rows with AI.
+  project enhance    Propose a version using review feedback.
+  project build      Plan, resume or publish a versioned set of projections.
+  project status     Compare a published set with HEAD.
+  project read       Read a file or search a published set.
   project validate   Replay Git snapshots and compare with a clean rebuild.
   search <query>     Find accepted artifacts and relevant sections.
   artifact <uuid>    Read an artifact, review decisions and assertions.
@@ -91,6 +102,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "graph":
 		return runIndexes("graph", args[1:], stdout, stderr)
 	case "analyze", "project":
+		if args[0] == "project" && len(args) > 1 {
+			switch args[1] {
+			case "list", "build", "status", "read", "registry", "use", "import", "export", "design", "review", "enhance":
+				return runProjections(args[1], args[2:], stdout, stderr)
+			}
+		}
 		if args[0] == "project" && len(args) > 1 && args[1] == "validate" {
 			return runValidation(args[2:], stdout, stderr)
 		}

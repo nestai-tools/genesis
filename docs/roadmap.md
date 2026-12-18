@@ -1,19 +1,23 @@
 # Genesis · stan realizacji planu
 
-**Przegląd z 16 grudnia 2026 r.** · [Spis funkcji](features.md) · [Komendy CLI](cli.md) · [Zadania do wykonania](TODO.md) · [Historia zmian](../CHANGELOG.md)
+**Przegląd z 18 grudnia 2026 r.** · [Spis funkcji](features.md) · [Komendy CLI](cli.md) · [Zadania do wykonania](TODO.md) · [Historia zmian](../CHANGELOG.md)
 
-Genesis obsługuje już drogę od importu przez analizę i zatwierdzenie wiedzy do odpowiedzi z cytatami. Do zamknięcia pierwszego etapu brakuje udokumentowanych prób na rzeczywistych materiałach. W szerszym MVP najwięcej pracy pozostaje przy rozszerzaniu projekcji, pomiarach i kontroli przyszłych automatycznych zmian wiedzy.
+Genesis obsługuje już drogę od importu przez analizę i zatwierdzenie wiedzy do odpowiedzi z cytatami. Do zamknięcia pierwszego etapu brakuje udokumentowanych prób na rzeczywistych materiałach. W szerszym MVP najwięcej pracy pozostaje przy pomiarach, ocenie jakości i kontroli przyszłych automatycznych zmian wiedzy.
 
 | Zakres | Potwierdzone | Częściowe | Do wdrożenia |
 | --- | --- | --- | --- |
 | [Odbiór etapu 1](#odbiór-etapu-1) | 3 z 6 | 3 z 6 do sprawdzenia na wskazanych danych | — |
-| [MVP z RFC](#realizacja-mvp) | 6 z 16 | 6 z 16 | 4 z 16 |
+| [MVP z RFC](#realizacja-mvp) | 9 z 16 | 3 z 16 | 4 z 16 |
 
 **Jak czytać zestawienie.** Ocena dotyczy konkretnego kryterium z planu. „Potwierdzone” oznacza, że w repozytorium lub w opisanej próbie jest dowód spełnienia kryterium. „Częściowe” wskazuje działający fragment i brakujący warunek. „Do wdrożenia” oznacza brak wymaganego mechanizmu. Liczby opisują kryteria o różnej pracochłonności. Oba plany częściowo się pokrywają.
 
+## Uzupełnienie z 18 grudnia
+
+[Projection SDK i Runtime](projection-sdk.md) publikują wersjonowane zestawy plików z opcjonalnymi bazami. Test odtworzył awarię przed przełączeniem zestawu i wznowił zweryfikowane generacje Neo4j i pgvector. Własna definicja uruchomiona na kopii INNOSTART wyodrębniła 227 kart typu ApplicationField. Osobnym zadaniem jest [pełny eksport formularza Grantozy](grantoza.md).
+
 ## Uzupełnienie z 17 grudnia
 
-W terminalu można już [uruchomić jeden krok, zmienić limit workerów i wznowić pracę](process.md#sterowanie-przebiegiem). [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) dodaje opcjonalne wnioski o wątkach i relacjach między zdarzeniami. [Próba z audiobookiem](demo1-scene.md) pokazuje, jak agent może wykorzystać zatwierdzoną wiedzę do przygotowania karty sceny w JSON. Karta jest przykładem danych dla przyszłej aplikacji. Kryteria publicznego Projection SDK i Runtime w tabeli MVP pozostają częściowo spełnione.
+W terminalu można już [uruchomić jeden krok, zmienić limit workerów i wznowić pracę](process.md#sterowanie-przebiegiem). [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) dodaje opcjonalne wnioski o wątkach i relacjach między zdarzeniami. [Próba z audiobookiem](demo1-scene.md) pokazuje, jak agent może wykorzystać zatwierdzoną wiedzę do przygotowania karty sceny w JSON. Karta jest przykładem danych dla przyszłej aplikacji.
 
 ## Odbiór etapu 1
 
@@ -45,15 +49,15 @@ Punktem odniesienia jest [tabela 17.3 RFC v0.3](GENESIS-architecture-v0.3.md#173
 | MVP-03 | Core | Artefakty, wzmianki, twierdzenia, dowody i relacje mają [osobne rekordy](GenesisSchemas/README.md). [Akceptacja i korekty](git.md#co-trafia-do-commita) są wersjonowane. |
 | MVP-04 | Ekstrakcja | [Dwa adaptery AI](../ai/local.go), istniejące UUID w zadaniach oraz [test przeglądu i scalenia](../analysis/knowledge_flow_test.go). RFC wymaga co najmniej jednego adaptera. Próba na tym samym PDF-ie u dwóch dostawców należy do etapu 1. |
 | MVP-05 | Delta | Powtórzenie importu jest idempotentne. [Korekty](knowledge.md) oraz [operacje delty](GenesisSchemas/knowledge-delta/README.md) reprezentują zmiany twierdzeń i relacji między wydaniami dokumentu. [Test pierwszego i kolejnego zatwierdzenia](../analysis/process_test.go). Sam raport zachowuje historię i nie zmienia kart. |
+| MVP-06 | Projection SDK | [Kontrakt publiczny](projection-sdk.md#własne-definicje-w-go) i [test dwóch projekcji oraz trzeciej złożonej](../projection/runtime_test.go) w pakiecie klienta. |
+| MVP-07 | Runtime | [Wykonanie grafu zależności](../projection/runtime.go), punkty wznowienia, zmiana wersji i tryb przyrostowy. [Test restartu procesu](../projection/runtime_test.go) wznawia pracę z dysku. |
 | MVP-08 | Projekcje wbudowane | [EDP](GenesisSchemas/projection/README.md) daje lokalny indeks dokumentu. [Katalog encji i widok kontekstu](../analysis/projections.go) łączą się z relacjami, wystąpieniami i [chronologią](../analysis/synthesis_views.go). Odczyt działa bez serwera baz danych. |
+| MVP-09 | Publikacja | [Jeden manifest i oddzielne generacje](../projection/store.go). [Testy z bazami i bez nich](../analysis/sdk_test.go) sprawdzają zachowanie poprzedniej publikacji, wznowienie, odczyt i zmianę HEAD. |
 
 ### Częściowe
 
 | ID | Zakres | Co już jest | Warunek zamknięcia |
 | --- | --- | --- | --- |
-| MVP-06 | Projection SDK | [Kontrakt strony w Go](navigation.md#dodawanie-projekcji-w-go) i [test kompozycji](../projection/build_test.go) ze wspólną zależnością. | Pokazać dwie własne projekcje i trzecią złożoną na publicznym kontrakcie projekcji z wersją, zależnościami i publikacją poza kodem Core. |
-| MVP-07 | Runtime | [Silnik stron](../projection/build.go) sprawdza graf zależności, wykrywa cykle, przelicza zmienione wejścia i oferuje pełną odbudowę. [Indeksy](../projection/indexes/runtime.go) mają własny cykl. | Ujednolicić punkty wznowienia i unieważnianie zależności dla różnych adapterów. Sprawdzić wznowienie po przerwaniu budowy w połowie grafu. |
-| MVP-09 | Publikacja | [Operacje na plikach Git](../internal/workspace/git_test.go) mają mechanizm wycofania. [Indeksy](../analysis/indexes.go) publikują zweryfikowaną generację. | Przerwać publikację zestawu wymaganych projekcji. Wykazać spójny odczyt poprzedniego lub nowego zestawu i wznowienie po awarii. Uwzględnić tryb bez opcjonalnych baz. |
 | MVP-10 | Benchmark | [Walidator i wyniki demo1](validation.md) obejmują wspólną kartę, publikację, odbudowę z Git, indeksy i wyszukiwanie. Potwierdzono [powtarzalność Qwen3](validation.md#wynik-po-zmianie-kodera). Dostępne są też [czasy importu](demo2-tex.md) i [pomiary audytu](crosscheck-cost.md). | Zmierzyć cały cykl od importu po akceptację na tym samym zbiorze. [Scenariusz poniżej](#próba-przyrostowa). |
 | MVP-11 | Token Awareness | [Estymator](../projection/build.go) liczy znaki Unicode, dzieli przez cztery i zaokrągla w górę. Manifest uwzględnia wersję estymatora i wspólne zależności tylko raz w sumie strony. [Kontekst](navigation.md) korzysta z budżetu. | Przypisać tokenizer i wersję do zasobów, sprawdzić liczniki na znanym tekście i przeliczenie po zmianie tokenizera. Dzisiejszy szacunek może różnić się od rozliczenia modelu. |
 | MVP-16 | Dwie domeny | [Zapytania z demo1](demo1-queries.md), [duże dokumenty z demo2](demo2-tex.md) i [testy nawigacji](../analysis/navigation_test.go) dają materiał do regresji. | Wykonać [scenariusze 16.3](GENESIS-architecture-v0.3.md#163-rozszerzenie-obu-scenariuszy-nawigacja-i-ewolucja) dla instrukcji technicznej i wskazanych ksiąg Biblii. Zmierzyć trafność nawigacji, koszty, regresje oraz błędne zgody i odmowy guarda. |
@@ -86,7 +90,7 @@ Scenariusz łączy minimalną demonstrację z RFC z MVP-10. Część dotyczącą
 | Temat RFC | Stan w projekcie |
 | --- | --- |
 | Dane, Git i akceptacja (Q-01–05, Q-16) | Markdown służy do czytania, JSON do walidacji i integracji, Git do historii. Tożsamość obiektu jest wspólna w projekcie. Propozycję można przyjąć ręcznie lub automatycznie. Czas zdarzeń jest niezależny od daty commita. |
-| Projekcje i integracje (Q-07–11) | Host może wywołać akcje w Go. Agent może korzystać ze skilli projektu. Są widoki Markdown i opcjonalne indeksy. Pełny kontrakt rozszerzeń i spójna publikacja między adapterami pozostają częściowe. |
+| Projekcje i integracje (Q-07–11) | Host może wywołać akcje w Go. Agent może korzystać ze skilli projektu. Są widoki Markdown i opcjonalne indeksy. SDK obsługuje deklaracje w kodzie hosta, wznowienie i publikację przez jeden manifest. [Definicje JSON](projection-designer.md) dodają biblioteki, wersje, przebudowę i współpracę z AI. Standardowe widoki w Git zachowują własny cykl. |
 | Koszt i bezpieczeństwo zmian (Q-12, Q-17–24, Q-26–27) | Są profile etapów, szacunki, limity kontekstu i ślad decyzji. Nadal trzeba ustalić progi jakości, benchmarki, zakres chronionych treści, uprawnienia do zapisu i budżet automatycznych poprawek. |
 | Rozszerzenia dziedzinowe (Q-06) | Działają [profile, odkrywanie pól, recenzja, wersje i uzupełnianie dokumentów](profiles.md). Do oceny pozostaje jakość ekstrakcji na większych zbiorach. |
 | Zakres produktu (Q-13–15, Q-25) | Nazewnictwo, licencjonowanie i dystrybucja wymagają odrębnych decyzji. |

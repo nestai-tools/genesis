@@ -1,0 +1,87 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string"
+    },
+    "rationale": {
+      "type": "string"
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unique_by": {
+            "type": "string"
+          },
+          "min_rows": {
+            "type": "integer"
+          },
+          "enrich": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instructions": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "markdown",
+          "source",
+          "types",
+          "fields",
+          "required",
+          "unique_by",
+          "min_rows",
+          "enrich",
+          "instructions"
+        ]
+      }
+    }
+  },
+  "required": [
+    "description",
+    "rationale",
+    "depends_on",
+    "outputs"
+  ]
+}

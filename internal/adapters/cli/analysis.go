@@ -29,9 +29,21 @@ Default: structure, using workspace AI settings. Provider mode sends document ba
 const projectUsage = `Usage: genesis project markdown <id> [--workspace <name>] [--json]
        genesis project media <id> [--workspace <name>] [--json]
        genesis project knowledge [--plan] [--rebuild] [--workspace <name>] [--json]
+       genesis project list [--workspace <name>] [--json]
+       genesis project registry [--workspace <name>] [--json]
+       genesis project use <name[@version]> [--migrate] [--plan] [--allow-ai|--disable-ai]
+       genesis project import <file> | <name> --from <workspace> [--migrate] [--plan]
+       genesis project export <name> [--out <file>]
+       genesis project design <name> --prompt <goal> [--profile <profile>] [--version x.y.z] [--base id@x.y.z] [--auto] [--apply]
+       genesis project review <name> [--prompt <goal>] [--workers N]
+       genesis project enhance <name> --version x.y.z [--prompt <goal>]
+       genesis project build <name> [--plan] [--rebuild] [--workers N] [--backend none|neo4j|pgvector|both] [--ai] [--workspace <name>] [--json]
+       genesis project status <name> [--workspace <name>] [--json]
+       genesis project read <name> <file> [--workspace <name>] [--json]
+       genesis project read <name> --query <query> [--limit N] [--workspace <name>] [--json]
        genesis project indexes [--status | --disable | --rebuild] [--workspace <name>] [--json]
        genesis project validate [--commit <sha>]... [--indexes] [--query <query>]... [--limit N] [--workspace <name>] [--json]
-Rebuild Markdown, extract images or project knowledge locally without AI.`
+Use --workspace and --json on each command. Design, review and enhance support --prepare or --submit <file> --ticket <hash> for agent mode. Provider mode sends task data to AI. Use build --ai for semantic outputs.`
 const aiUsage = `Usage:
   genesis ai models [--workspace <name>] [--provider codex|claude] [--json]
   genesis ai status [--provider codex|claude] [--json]

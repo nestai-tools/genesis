@@ -221,7 +221,11 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		return nil, err
 	}
 	name := "genesis-process"
-	if strings.HasPrefix(stage, "schema-") {
+	if stage == "projection-design" {
+		name = "genesis-projection-designer"
+	} else if stage == "projection-review" || stage == "projection-enhance" {
+		name = "genesis-" + stage
+	} else if strings.HasPrefix(stage, "schema-") {
 		name = "genesis-schema"
 	} else if stage == "crosscheck-review" {
 		name = "genesis-crosscheck"

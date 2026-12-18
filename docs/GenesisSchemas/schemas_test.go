@@ -8,7 +8,33 @@ import (
 	"testing"
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/projection"
 )
+
+func TestPortableProjectionExample(t *testing.T) {
+	data, err := os.ReadFile("projection-definition/projection.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = schemas.Validate("projection-definition", data); err != nil {
+		t.Fatal(err)
+	}
+	r, err := projection.ParseRecipe(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := projection.Pack(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(b)
+	if err = schemas.Validate("projection-bundle", raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.Compile(""); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestDocumentedExample(t *testing.T) {
 	read := func(filename string) []byte {

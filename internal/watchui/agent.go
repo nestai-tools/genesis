@@ -22,7 +22,7 @@ func Compose(ctx context.Context, generate analysis.Generate, d Data, w, h int) 
 	stage := "idle"
 	if p := dashboardProgress(state); p != nil {
 		switch p.Stage {
-		case "schema.discover", "schema.review", "schema.enrich", "analyze.structure", "analyze.knowledge", "knowledge.review", "knowledge.crosscheck", "knowledge.verify", "knowledge.discover", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile", "knowledge.delta", "project.markdown", "project.indexes", "project.knowledge":
+		case "schema.discover", "schema.review", "schema.enrich", "analyze.structure", "analyze.knowledge", "knowledge.review", "knowledge.crosscheck", "knowledge.verify", "knowledge.discover", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile", "knowledge.delta", "project.markdown", "project.indexes", "project.knowledge", "project.build":
 			stage = p.Stage
 		default:
 			stage = "process"

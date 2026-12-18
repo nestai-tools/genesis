@@ -1,5 +1,6 @@
-// Package projection builds reproducible Markdown views. It does not open a
-// workspace, run external code from documents or publish files.
+// Package projection provides an in-memory Markdown renderer (Build) and
+// a versioned projection SDK (Runtime). Definitions are registered by the
+// host, never loaded as executable code from documents.
 package projection
 
 import (

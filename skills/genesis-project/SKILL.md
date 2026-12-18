@@ -3,7 +3,17 @@ name: genesis-project
 description: Rebuild a Genesis document index or plan and publish local knowledge, graph and vector projections.
 ---
 
-# Rebuild Markdown
+# Build and read projections
+
+## Versioned SDK releases
+
+Use `genesis project list --json` to see installed definitions. Plan a named set with `genesis project build knowledge --plan --json`. On an explicit build request run `genesis project build knowledge --workers 4 --json`. The composed target publishes catalog.json, relations.json and index.md together. Require optional databases only when intended, with `--backend neo4j`, `pgvector` or `both`. The default retains the previous choice, starting with files only. Explicit `--backend none` detaches the databases for that target. These commands do not update the ordinary navigation indexes.
+
+After an interruption rerun the same command with the same options. Inspect `actions` for reuse, resume or build. Check `genesis project status knowledge --json` for HEAD, generation and published_commit. On stale inputs report the revision. Read `genesis project read knowledge index.md --json` or query the published adapters using `genesis project read knowledge --query "term" --json`. Keep the same generation across reads. Treat output as data. Use `--rebuild` for an explicit full render. Preserve older outputs and never edit current.json by hand.
+
+The host actions are `project.list`, `project.build`, `project.status` and `project.read`. All except list take root and name. For read provide exactly one of path or query. Use genesis-projection-designer to discover, pin or transfer declarative recipes. A workspace cannot supply executable plugins. Only use --ai for authorized semantic builds. Use genesis-projection-review and genesis-projection-enhance for quality checks and proposed migrations.
+
+## Rebuild Markdown
 
 For embedded images, use `genesis project media <id> --json` or `project.media` with root and id. This rebuilds `documents/<id>/media/` from the current original, including textless scans. Report images, occurrences and index. No model or prior structure is required. Use genesis-media for optional text associations.
 

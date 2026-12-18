@@ -4,6 +4,10 @@
 
 ## Własne skille każdego workspace
 
+Do [definicji projekcji](projection-designer.md) użyj `genesis-projection-designer`. Obsługuje `project.design`, `project.registry`, `project.use`, `project.import` i `project.export`. Host przekazuje treść pakietu jako `bundle`. CLI obsługuje dodatkowo pliki i `--from`. `genesis-projection-review` ocenia wyniki przez `project.review`, a `genesis-projection-enhance` tworzy propozycje przez `project.enhance`. Akcje AI przyjmują callback albo parę `ticket` i `answer`. Semantyczna budowa w Go wymaga callbacku. Ustawienia modelu powinny odpowiadać rzeczywistemu dostawcy, ponieważ wchodzą do klucza ponownego użycia.
+
+Skill `genesis-project` udostępnia też [wersjonowane zestawy](projection-sdk.md). `project.list` działa bez argumentów. Akcje `project.build`, `project.status` i `project.read` przyjmują `root` i `name`. Do budowy można przekazać `plan`, `rebuild`, `workers` i `backend`. Przy odczycie wybierz `path` albo `query` z opcjonalnym `limit`. Zachowuj jeden numer generacji i odnoś cytaty do wskazanego commita.
+
 `genesis init <directory>` instaluje definicje osadzone w binarce. Dla istniejącego katalogu ponów `init` po aktualizacji aplikacji. Polecenie `workspace register` wiąże folder z rejestrem użytkownika i może uzupełnić UUID starszego projektu. [Zasady obsługi kopii i przenosin](workspaces.md) obowiązują również przy wywołaniu `workspace.register` z opcjonalnym polem `move` lub `copy`. Akcja `gc` domyślnie zwraca raport. Włącz `apply` tylko na wyraźne polecenie sprzątania.
 
 | Ścieżka w workspace | Rola |

@@ -15,6 +15,7 @@
 | Rozstrzygnąć tożsamość lub przeprowadzić audyt | [knowledge review · accept · crosscheck · revise](#decyzje-i-audyt) |
 | Powiązać dokumenty, zdarzenia i wydania | [knowledge discover · temporal · temporal-discovery · reconcile · delta](#relacje-czas-i-zmiany) |
 | Odświeżyć Markdown, graf lub RAG | [project](#projekcje-i-indeksy) |
+| Zaprojektować projekcję i przenieść ją do nowego naboru | [design · registry · use · import · export · review · enhance](#definicje-i-biblioteki) |
 | Sprawdzić wynik aktualizacji po kolejnych dokumentach | [project validate](#genesis-project-validate) |
 | Znaleźć kartę, cytat lub kontekst | [search · retrieve · graph · artifact · relations · timeline · context](#wyszukiwanie-i-nawigacja) |
 | Uzyskać odpowiedź z dowodami | [ask · research](#pytania-do-ai) |
@@ -457,6 +458,60 @@ genesis knowledge delta <id> [--from <n>] [--to <m>] [--workers <n>]
 Odpowiednik `genesis diff <id> --knowledge`. Porównuje zatwierdzoną wiedzę tego samego dokumentu. `--to` domyślnie wskazuje bieżące wydanie, `--from` poprzednie zatwierdzone przed wybranym `--to`. Numery muszą rosnąć. Przy pierwszym zatwierdzeniu bez poprzednika możliwy jest wynik `no_previous_revision`. [Operacje raportu](GenesisSchemas/knowledge-delta/README.md).
 
 ## Projekcje i indeksy
+
+### Definicje i biblioteki
+
+[Projektowanie, dziedziczenie i wdrożenie](projection-designer.md) · [Format i przykład JSON](GenesisSchemas/projection-definition/README.md)
+
+```text
+genesis project registry
+genesis project use <id[@wersja]> [--plan] [--migrate] [--allow-ai | --disable-ai]
+genesis project import <plik> [--plan] [--migrate] [--allow-ai | --disable-ai]
+genesis project import <id> --from <workspace> [--plan] [--migrate] [--allow-ai | --disable-ai]
+genesis project export <id[@wersja]> [--out <plik>]
+genesis project design <id> --prompt <cel> [--version x.y.z] [--base <id@wersja>] [--profile <profile>] [--auto] [--apply]
+genesis project review <id> [--prompt <cel>] [--workers <n>]
+genesis project enhance <id> --version x.y.z [--prompt <cel>]
+```
+
+Wszystkie przyjmują `--workspace` i `--json`. `registry` wskazuje pochodzenie, wybraną wersję, tryb automatyczny i użycie AI. `use` instaluje wybraną definicję ze wszystkimi zależnościami. `import` wczytuje definicję lub kompletny pakiet. Przy `--from` nazwę źródła podaj w rejestrze workspace, a `--workspace` wskazuje cel. `export` bez `--out` wypisuje JSON. Przy `--out` tworzy nowy plik. `--plan` dla importu i wyboru wersji jest podglądem zmian. `--migrate` pozwala zastąpić istniejące przypięcie inną wersją. `--allow-ai` i `--disable-ai` zarządzają lokalną zgodą na modele w automatycznej budowie danego pakietu.
+
+`design` przygotowuje propozycję, domyślnie `1.0.0`. `--base` wybiera rodzica, `--profile` przyjmuje nazwy profili rozdzielone przecinkiem, `--auto` włącza aktualizację po zatwierdzeniu wiedzy. `--apply` instaluje propozycję bez wymuszania migracji. `review` sprawdza aktualny opublikowany zestaw w 1–32 wątkach, domyślnie 4. `enhance` korzysta z recenzji bieżącej generacji lub dodatkowego celu i zapisuje propozycję o wyższym numerze wersji.
+
+Te trzy polecenia domyślnie korzystają z AI. Wspólne opcje dostawcy to `--provider codex|claude`, `--model`, `--effort` i `--language`. Do obsługi we własnym agencie użyj `--prepare`, a następnie zastąp tę opcję przez `--submit <plik> --ticket <hash>` z tymi samymi pozostałymi argumentami. Odpowiedź `task` zawiera kolejne zadanie. Wyniki `proposed` i `reviewed` zawierają `path`. Wynik `installed` lub `current` po `--apply` potwierdza przypięcie.
+
+### Publikowanie zestawów projekcji
+
+```text
+genesis project list [--workspace <nazwa>] [--json]
+genesis project build <nazwa> [--workers <n>] [--backend none|neo4j|pgvector|both] [--plan] [--rebuild] [--ai]
+genesis project status <nazwa>
+genesis project read <nazwa> <plik>
+genesis project read <nazwa> --query <fraza> [--limit <n>]
+```
+
+[Projection SDK i Runtime](projection-sdk.md) publikują razem pliki oraz wybrane indeksy. `project list` wyświetla wbudowane definicje i wybrane definicje bibliotek. Przy pierwszej budowie wspólnego wzoru przypnij go przez `project use`. Wszystkie polecenia przyjmują `--workspace` i `--json`. Cele `catalog` i `relations` produkują odpowiednio `catalog.json` i `relations.json`. Cel `knowledge` buduje oba i dodaje `index.md`.
+
+```bash
+genesis project list
+genesis project build knowledge --workspace demo1 --plan
+genesis project build knowledge --workspace demo1 --workers 2
+genesis project status knowledge --workspace demo1 --json
+genesis project read knowledge index.md --workspace demo1
+genesis project build knowledge --backend both --workspace demo1
+genesis project read knowledge --query "Alicja" --limit 5 --workspace demo1 --json
+```
+
+| Opcja | Znaczenie |
+| --- | --- |
+| `--plan` | Pokazuje kolejność, zakres ponownego użycia i zależności bez publikacji. |
+| `--workers` | Od 1 do 32 jednoczesnych definicji, domyślnie 4. |
+| `--backend` | Przy pierwszym uruchomieniu domyślnie `none`, później ostatni wybór dla tego celu. `both` wymaga obu baz. Ustawienie dotyczy tylko tej publikacji. |
+| `--rebuild` | Wymusza ponowne zbudowanie całego zestawu. Wznawiając przerwany rebuild, powtórz tę opcję. |
+| `--ai` | Włącza pojedynczą budowę semantyczną z opcjami `--provider`, `--model`, `--effort` i `--language`. Dane do adnotacji trafiają do dostawcy. |
+| `--query` i `--limit` | Wyszukiwanie w opublikowanych indeksach zamiast odczytu pliku. Od 1 do 200 trafień na bazę, domyślnie 12. |
+
+`project status` pokazuje `unpublished`, `current` lub `stale` oraz porównanie HEAD i opublikowanego commita. `project read` czyta wskazany plik z ostatniego opublikowanego zestawu, także po zmianie HEAD. Z `--json` sprawdzaj `generation`, `published_commit` i `origin`. Po błędzie powtórz tę samą komendę budowy. Sprawdzone kroki mogą zostać wznowione z dysku. Wbudowane definicje działają bez wysyłania treści do dostawcy AI.
 
 ### `genesis project markdown` i `genesis project media`
 

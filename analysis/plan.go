@@ -60,11 +60,11 @@ func Plan(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
 	p.Steps = []Step{}
 	p.Candidates = map[string][]string{}
 	p.Labels = map[string]string{}
-	err := inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, inv *inventory) error {
+	err := inspect(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock, inv *inventory) error {
 		inv.Until = opt.Until
 		inv.CrosscheckMode = opt.Crosscheck
 		inv.ReconcileEnabled = opt.Reconcile
-		if err := p.build(ctx, dir, inv); err != nil {
+		if err := p.build(ctx, dir, inv, lock); err != nil {
 			return err
 		}
 		p.WorkspaceStatus = inv.WorkspaceStatus
@@ -73,7 +73,7 @@ func Plan(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
 	return p, err
 }
 
-func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory) error {
+func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock) error {
 	idx, err := readIndex(dir)
 	if err != nil {
 		return err
@@ -272,6 +272,13 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory) erro
 	p.Steps = append(p.Steps, deltas...)
 	if refresh || len(review) > 0 {
 		p.Steps = append(p.Steps, Step{Action: "project.knowledge"})
+	}
+	if len(inv.graph.Artifacts) > 0 || len(review) > 0 {
+		steps, err := automaticSteps(dir.Name(), dir, lock)
+		if err != nil {
+			return err
+		}
+		p.Steps = append(p.Steps, steps...)
 	}
 	p.finish(inv)
 	return nil

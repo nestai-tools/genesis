@@ -16,7 +16,11 @@ Proponowana kolejność na podstawie [planu etapu 1](roadmap.md#odbiór-etapu-1)
 
 ## Rozwój odłożony na kolejne etapy
 
-- [ ] **MVP-06, MVP-07, MVP-09 i MVP-11** — rozwinąć publiczne Projection SDK, wznowienie i publikację między adapterami oraz liczniki zależne od tokenizera. Wbudowane widoki z MVP-08 już działają. [Warunki odbioru](roadmap.md#częściowe).
+- [x] [Definicje projekcji i biblioteki](projection-designer.md) obejmują projektowanie z AI, dziedziczenie, przypinanie, przenoszenie, odświeżanie, recenzję i propozycje kolejnych wersji.
+
+- [x] **MVP-06, MVP-07 i MVP-09** — [Projection SDK, Runtime i publikacja generacji](projection-sdk.md). Sprawdzono kompozycję, przerwanie procesu, wznowienie, spójność plików i indeksów oraz ochronę aktywnych generacji w GC.
+- [ ] **Grantoza** — przygotować niezależną [projekcję formularza INNOSTART](grantoza.md), mapę kryteriów i profil ocen. Porównać 200 pól, warunki, adresy i źródła z przejrzanym wzorem.
+- [ ] **MVP-11** — wdrożyć liczniki zależne od tokenizera. [Warunki odbioru](roadmap.md#częściowe).
 - [ ] **MVP-12–14** — wdrożyć Model Registry, Evolution Guard i Decision Model SDK. Sprawdzić odrzucanie nieuprawnionych zmian, cykli i decyzji bez jednoznacznego wyniku.
 - [ ] **MVP-15** — po wdrożeniu kontroli zapisu uruchomić [Autonomous Refinement](#sprzężenie-zwrotne-podczas-pracy-z-dokumentami). Zacząć od samych propozycji.
 - [ ] **MVP-16** — wykonać [oba scenariusze domenowe](GENESIS-architecture-v0.3.md#163-rozszerzenie-obu-scenariuszy-nawigacja-i-ewolucja), wraz z pomiarem skuteczności nawigacji, kosztów i błędów decyzji.

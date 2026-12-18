@@ -9,6 +9,24 @@ import (
 	"github.com/nestai-tools/genesis/analysis"
 )
 
+func TestRecipeFollowsKnowledgePublication(t *testing.T) {
+	s := fixture(1)
+	s.Progress = nil
+	s.Next = &analysis.Step{Action: "knowledge.review"}
+	s.Queue = []string{"knowledge.review", "project.knowledge", "project.build"}
+	got := pipeline(s)
+	if len(got) < 2 || got[len(got)-2].action != "project.knowledge" || got[len(got)-1].action != "project.build" {
+		t.Fatal(got)
+	}
+	s.Next = &analysis.Step{Action: "project.build", ID: "grants.form"}
+	s.Queue = []string{"project.build"}
+	for _, m := range pipeline(s) {
+		if m.action == "project.build" && m.state == "next" && m.label == "Projections" {
+			return
+		}
+	}
+	t.Fatal("missing next projection stage")
+}
 func TestFlowKeyboardAndSelection(t *testing.T) {
 	s := fixture(1)
 	s.Progress = &analysis.Progress{Stage: "project.indexes", Phase: "complete"}

@@ -2,11 +2,14 @@ package workspace
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/nestai-tools/genesis/projection"
 )
 
 // Only projection adapters implement this interface. The collector has no
@@ -173,6 +176,15 @@ func retention(v ProjectionUsage, refs []registryEntry, now time.Time) (string, 
 		if e.Generation == v.Generation && v.Generation != "" {
 			return "LIVE", zero, 0
 		}
+		if v.Generation != "" {
+			pinned, err := releasePinned(e.Path, v.Space, v.Generation)
+			if err != nil {
+				return "CONFLICT", zero, 0
+			}
+			if pinned {
+				return "LIVE", zero, 0
+			}
+		}
 		if e.Status == "PROCESSING" || processing(e.Path, now) {
 			return "PROCESSING", zero, 0
 		}
@@ -187,4 +199,52 @@ func retention(v ProjectionUsage, refs []registryEntry, now time.Time) (string, 
 		return "UNUSED_VECTORS", zero, 24 * time.Hour
 	}
 	return "OBSOLETE", zero, 24 * time.Hour
+}
+
+// Published SDK generations have independent database receipts. GC holds
+// the exclusive projection guard so none can be switched during deletion.
+func releasePinned(root, space, generation string) (bool, error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return false, err
+	}
+	defer dir.Close()
+	entries, err := dir.Open("projections/runtime")
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer entries.Close()
+	names, err := entries.ReadDir(-1)
+	if err != nil {
+		return false, err
+	}
+	for _, name := range names {
+		if !name.IsDir() {
+			continue
+		}
+		s, err := projection.ReadRelease(dir, name.Name())
+		if err == projection.ErrUnpublished {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		for _, id := range []string{"neo4j", "pgvector"} {
+			a, ok := s.Adapters[id]
+			if !ok {
+				continue
+			}
+			var ref receiptInfo
+			if json.Unmarshal(a.Data, &ref) != nil || ref.Space == "" || !validUUID(ref.Generation) {
+				return false, fmt.Errorf("invalid %s receipt", id)
+			}
+			if ref.Space == space && ref.Generation == generation {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

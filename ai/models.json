@@ -1,4 +1,8 @@
 {
+  "project.design": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
+  "project.build": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "project.review": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
+  "project.enhance": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
   "schema.discover": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "schema.review": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
   "schema.enrich": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},

@@ -6,6 +6,8 @@ Genesis przechowuje dokumenty i ich historię w Git. Z pomocą AI tworzy indeksy
 
 ## Jak korzystać z dokumentacji
 
+[Projektowanie projekcji z AI](projection-designer.md) · [Projection SDK i Runtime](projection-sdk.md) · [Grantoza i Genesis · projekt integracji i próba na INNOSTART](grantoza.md)
+
 | Cel | Gdzie zajrzeć |
 | --- | --- |
 | Znaleźć składnię i przykład polecenia | [Komendy, opcje i wartości domyślne](cli.md), [wyniki i kody zakończenia](cli.md#pomoc-i-oznaczenia), [diagnostyka](cli.md#diagnostyka) |
@@ -89,6 +91,8 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | [Automatyczne decyzje i korekty](GenesisSchemas/review/README.md) | `genesis-review` · `knowledge review --auto`, `knowledge review --override` | [Oceny AI](../analysis/decisions.go), [odtwarzanie rekordów](../analysis/override.go), [testy](../analysis/auto_review_test.go) |
 | [Agent badawczy](research.md) | `genesis-research` · `research` | [Pętla badania](../analysis/research.go), [odczyty](../analysis/research_tools.go), [CLI](../internal/adapters/cli/research.go), [testy](../analysis/research_test.go) |
 | [Drzewo relacji w Neo4j](graph.md) | `genesis-navigate` · `graph` | [Przejście po grafie](../projection/indexes/explore.go), [cytaty](../analysis/graph.go), [CLI](../internal/adapters/cli/graph.go), [testy](../projection/indexes/explore_test.go) |
+| [Projection SDK i Runtime](projection-sdk.md) | `genesis-project` · `project list`, `build`, `status`, `read` | [Kontrakt](../projection/sdk.go), [wykonanie](../projection/runtime.go), [publikacja](../projection/store.go), [workspace](../analysis/sdk.go), [bazy](../analysis/sdk_indexes.go), [próby awarii](../projection/runtime_test.go) |
+| [Biblioteki, wersje i praca z AI](projection-designer.md) | `genesis-projection-designer`, `genesis-projection-review`, `genesis-projection-enhance` | [Kompilator](../projection/recipe.go), [rejestr](../analysis/projection_registry.go), [przebudowa](../analysis/projection_build.go), [wymiana z AI](../analysis/projection_ai.go), [test](../analysis/projection_recipes_test.go) |
 | [Indeksy lokalne i wyszukiwanie](indexes.md) | `genesis-project` · `project indexes` oraz `genesis-navigate` · `retrieve` | [Adaptery](../projection/indexes/), [dane](../analysis/index_data.go), [cykl życia](../analysis/indexes.go), [odczyt Markdown i kontekst](../analysis/index_markdown.go), [selekcja sekcji](../analysis/selection.go), [integracja](../analysis/indexes_test.go) |
 | [Kontrola selektywna i weryfikacja](GenesisSchemas/crosscheck-review/README.md) | `genesis-process` · `process --crosscheck adaptive` | [Selekcja](../analysis/selection.go), [weryfikacja](../analysis/check_review.go) |
 | [Kontrola wszystkich dokumentów i korekty](knowledge.md) | `genesis-crosscheck` · `knowledge crosscheck`, `knowledge revise` | [Pełny przegląd](../analysis/crosscheck.go), [korekta](../analysis/revise.go) |
@@ -98,7 +102,7 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | [Nawigacja i dobór kontekstu](navigation.md) | `genesis-navigate` · `search`, `artifact`, `relations`, `timeline`, `context` | [Odczyt](../analysis/view.go), [zapytania](../analysis/navigate.go), [testy](../analysis/navigation_test.go) |
 | [Odpowiedzi z cytatami](ask.md) · [test demo1](demo1-queries.md) | `genesis-ask` · `ask "<question>"` | [Plan i walidacja](../analysis/ask.go), [dobór źródeł](../analysis/ask_context.go), [CLI](../internal/adapters/cli/ask.go), [testy](../analysis/ask_test.go) |
 
-Katalog `genesis skills --json` udostępnia 50 akcji. `init` instaluje 24 skille, w tym `genesis-versions` z samymi instrukcjami pracy w Git. [Katalog](../skills/catalog.go) definiuje nazwy i parametry akcji. [Interfejs Go](../actions.go) i [CLI](../internal/adapters/cli/cli.go) korzystają ze wspólnych funkcji [workspace](../genesis.go) oraz pakietów [analysis](../analysis/) i [ai](../ai/).
+Katalog `genesis skills --json` udostępnia 61 akcji. `init` instaluje 27 skilli, w tym `genesis-versions` z samymi instrukcjami pracy w Git. [Katalog](../skills/catalog.go) definiuje nazwy i parametry akcji. [Interfejs Go](../actions.go) i [CLI](../internal/adapters/cli/cli.go) korzystają ze wspólnych funkcji [workspace](../genesis.go) oraz pakietów [analysis](../analysis/) i [ai](../ai/).
 
 ## Przepływ w terminalu
 

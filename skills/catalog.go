@@ -21,6 +21,17 @@ type Action struct {
 
 func Actions() []Action {
 	return []Action{
+		{"project.list", "List available projection definitions", "genesis-project", "analysis.ListProjections", []string{}, []string{"root"}},
+		{"project.registry", "Inspect libraries, pins and AI requirements", "genesis-projection-designer", "analysis.ProjectionRegistry", []string{"root"}, []string{}},
+		{"project.use", "Pin a projection and all dependencies", "genesis-projection-designer", "analysis.UseProjection", []string{"root", "name"}, []string{"plan", "migrate", "allow_ai", "disable_ai"}},
+		{"project.import", "Install a recipe or a self-contained bundle", "genesis-projection-designer", "analysis.ImportProjection", []string{"root", "bundle"}, []string{"plan", "migrate", "allow_ai", "disable_ai"}},
+		{"project.export", "Export a portable definition bundle", "genesis-projection-designer", "analysis.ExportProjection", []string{"root", "name"}, []string{}},
+		{"project.design", "Design a projection from an objective", "genesis-projection-designer", "analysis.ProjectionAI", []string{"root", "name", "prompt"}, []string{"version", "base", "profiles", "auto", "apply", "provider", "model", "effort", "language", "ticket", "answer"}},
+		{"project.review", "Review a published definition and its rows", "genesis-projection-review", "analysis.ProjectionAI", []string{"root", "name"}, []string{"prompt", "provider", "model", "effort", "language", "workers", "ticket", "answer"}},
+		{"project.enhance", "Propose a new version from feedback", "genesis-projection-enhance", "analysis.ProjectionAI", []string{"root", "name", "version"}, []string{"prompt", "provider", "model", "effort", "language", "ticket", "answer"}},
+		{"project.build", "Build and publish a projection and its dependencies", "genesis-project", "analysis.BuildNamedProjection", []string{"root", "name"}, []string{"workers", "plan", "rebuild", "backend", "provider", "model", "effort", "language"}},
+		{"project.status", "Compare the published projection with workspace HEAD", "genesis-project", "analysis.ProjectionStatus", []string{"root", "name"}, []string{}},
+		{"project.read", "Read a file or query the pinned release", "genesis-project", "analysis.ReadProjection", []string{"root", "name"}, []string{"path", "query", "limit"}},
 		{"project.validate", "Validate incremental projections against a full rebuild", "genesis-project", "analysis.ValidateProjections", []string{"root"}, []string{"commits", "indexes", "queries", "limit"}},
 		{"schema.show", "Show workspace schema", "genesis-schema", "analysis.ShowSchema", []string{"root"}, []string{}},
 		{"schema.use", "Use workspace schema", "genesis-schema", "analysis.ConfigureSchema", []string{"root", "profiles"}, []string{}},

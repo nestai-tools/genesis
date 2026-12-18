@@ -1,0 +1,34 @@
+{
+  "schema": "genesis.projection/v1",
+  "id": "grants.fields",
+  "version": "1.0.0",
+  "description": "Indeks kandydatów na pola formularza z odnośnikami do kart.",
+  "profiles": [
+    "grants"
+  ],
+  "auto": true,
+  "outputs": [
+    {
+      "path": "fields.json",
+      "markdown": "fields.md",
+      "source": "entities",
+      "types": [
+        "ApplicationField"
+      ],
+      "fields": [
+        "id",
+        "label",
+        "card"
+      ],
+      "required": [
+        "id",
+        "label",
+        "card"
+      ],
+      "unique_by": "id",
+      "min_rows": 1,
+      "enrich": [],
+      "instructions": ""
+    }
+  ]
+}

@@ -63,6 +63,8 @@ func stageLabel(action string) string {
 		return "Indexes"
 	case "project.knowledge":
 		return "Publish"
+	case "project.build":
+		return "Projections"
 	}
 	return stageName(action)
 }
@@ -149,7 +151,7 @@ func pipeline(s analysis.WorkspaceStatus) []milestone {
 	add(active, "running")
 	add(next, "next")
 	for _, a := range s.Queue {
-		if a != "project.knowledge" {
+		if a != "project.knowledge" && a != "project.build" {
 			add(a, "waiting")
 		}
 	}
@@ -162,6 +164,9 @@ func pipeline(s analysis.WorkspaceStatus) []milestone {
 		add("project.knowledge", "waiting")
 	} else if s.Projections != nil && s.Pending == 0 {
 		add("project.knowledge", "done")
+	}
+	if slices.Contains(s.Queue, "project.build") {
+		add("project.build", "waiting")
 	}
 	return out
 }
