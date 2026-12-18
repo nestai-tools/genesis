@@ -5,8 +5,11 @@ package genesis
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/system"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
@@ -40,6 +43,7 @@ func Diff(root, id string, from, to int) (Difference, error) {
 }
 
 func Init(directory, name string) (Registration, error) {
+	_, statErr := os.Stat(filepath.Join(directory, "genesis.init.json"))
 	root, err := workspace.Init(directory)
 	if err != nil {
 		return Registration{}, err
@@ -47,6 +51,15 @@ func Init(directory, name string) (Registration, error) {
 	entry, err := Register(root, name)
 	if err != nil {
 		return entry, fmt.Errorf("could not register initialized workspace at %s: %w", root, err)
+	}
+	if os.IsNotExist(statErr) {
+		cfg, err := system.Load()
+		if err != nil {
+			return entry, err
+		}
+		if cfg.Mode == "full" {
+			return entry, analysis.QueueIndexes(root, "both")
+		}
 	}
 	return entry, nil
 }
@@ -70,8 +83,11 @@ func AddWithTeX(root, path, id string, tags []string, tex string) (AddResult, er
 	}
 	result, err := workspace.Import(root, path, id, tags, tex, analysis.ArchiveViews)
 	if err == nil {
+		_ = ensureServices(context.Background(), "add", Input{Root: root})
 		if refreshErr := analysis.RefreshIndexes(context.Background(), root); refreshErr != nil {
 			result.IndexWarning = refreshErr.Error()
+		} else if _, pending, _ := analysis.IndexTarget(root); pending {
+			result.IndexWarning = "Indexes deferred. Run genesis services start after preparing the source structure."
 		}
 	}
 	return result, err

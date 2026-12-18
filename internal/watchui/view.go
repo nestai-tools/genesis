@@ -334,7 +334,11 @@ func (m *model) panel(id string, w int) []string {
 	s := m.surface.Data.State
 	switch id {
 	case "progress":
-		return m.progress(w)
+		rows := m.progress(w)
+		if s.IndexPhase == "deferred" || s.IndexPhase == "offline" {
+			rows = append(rows, amber.Render(cut("Indexes "+s.IndexPhase+" · Markdown available · genesis services start", w)))
+		}
+		return rows
 	case "documents":
 		return m.documents(w)
 	case "knowledge":

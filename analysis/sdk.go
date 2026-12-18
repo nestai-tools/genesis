@@ -140,6 +140,30 @@ func (v *View) ProjectionValues(selectors []string) (map[string]string, error) {
 	return out, nil
 }
 
+// PublishedAdapters returns the required backend and the manifest generation
+// that selected it. A file-only or unpublished target has no backend.
+func PublishedAdapters(root, target string) (backend, generation string, err error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return "", "", err
+	}
+	defer dir.Close()
+	old, err := projection.ReadRelease(dir, target)
+	if err != nil && !errors.Is(err, projection.ErrUnpublished) {
+		return "", "", err
+	}
+	for _, id := range []string{"neo4j", "pgvector"} {
+		if _, ok := old.Adapters[id]; ok {
+			if backend == "" {
+				backend = id
+			} else {
+				backend = "both"
+			}
+		}
+	}
+	return backend, old.Generation, nil
+}
+
 // BuildProjections pins inputs under the workspace lock, then releases it
 // before running host code. The same lock guards the final compare-and-swap.
 func BuildProjections(ctx context.Context, root string, r projection.Runtime, opt projection.Options, backend string) (projection.Report, error) {
@@ -159,26 +183,13 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 	}
 	if backend == "" {
 		// Preserve required adapters on an update. Removing them is explicit.
-		dir, err := os.OpenRoot(root)
+		var generation string
+		backend, generation, err = PublishedAdapters(root, opt.Target)
 		if err != nil {
 			return empty, err
 		}
-		old, err := projection.ReadRelease(dir, opt.Target)
-		dir.Close()
-		if err != nil && !errors.Is(err, projection.ErrUnpublished) {
-			return empty, err
-		}
 		if opt.ExpectedGeneration == nil {
-			opt.ExpectedGeneration = &old.Generation
-		}
-		for _, id := range []string{"neo4j", "pgvector"} {
-			if _, ok := old.Adapters[id]; ok {
-				if backend == "" {
-					backend = id
-				} else {
-					backend = "both"
-				}
-			}
+			opt.ExpectedGeneration = &generation
 		}
 	}
 	external := backend != "" && backend != "none"

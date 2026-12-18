@@ -91,7 +91,7 @@ func installSkills(root string, changed *[]string, first bool) error {
 			if err != nil {
 				return err
 			}
-			if err := install(filepath.Join(agent.base, "skills", name, "SKILL.md"), []byte(body)); err != nil {
+			if err := install(filepath.ToSlash(filepath.Join(agent.base, "skills", name, "SKILL.md")), []byte(body)); err != nil {
 				return err
 			}
 		}

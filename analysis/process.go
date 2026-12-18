@@ -122,13 +122,14 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 	var sources string
 	var previous Step
 	var reviews []Step
+	var deferred bool
 	for {
 		if tracker != nil && previous.Action != "" && (!opt.NextOnly || opt.ReviewSeries) {
 			if err := checkpoint(tracker.task(ctx, 0)); err != nil {
 				return result, err
 			}
 		}
-		p, err := Plan(ctx, root, PlanOptions{Until: opt.Until, GroupSize: opt.GroupSize, Crosscheck: opt.Crosscheck, Reconcile: opt.Reconcile})
+		p, err := planWorkspace(ctx, root, PlanOptions{Until: opt.Until, GroupSize: opt.GroupSize, Crosscheck: opt.Crosscheck, Reconcile: opt.Reconcile}, deferred)
 		if err != nil {
 			return result, err
 		}
@@ -140,6 +141,12 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		opt.Crosscheck = p.CrosscheckMode
 		opt.GroupSize = p.GroupSize
 		result.State = p.WorkspaceStatus
+		if p.IndexPhase == "deferred" && !deferred {
+			if err := QueueIndexes(root, p.IndexBackend); err != nil {
+				return result, err
+			}
+			deferred = true
+		}
 		if len(result.Completed) == 0 {
 			if err := verifyNext(result.State, opt.ExpectedStep); err != nil {
 				return result, err
@@ -230,7 +237,14 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		}
 		tracker.stage(p.Steps[:count])
 		var pending *Task
-		stageCtx, err := withIndexes(ctx, root, first.Action)
+		stageCtx := ctx
+		if p.IndexPhase != "offline" && p.IndexPhase != "deferred" {
+			stageCtx, err = withIndexes(ctx, root, first.Action)
+			if unavailable(ctx, err) && p.CrosscheckMode != "adaptive" {
+				stageCtx, err = ctx, QueueIndexes(root, p.IndexBackend)
+				deferred = true
+			}
+		}
 		if err != nil {
 			return result, err
 		}
@@ -254,6 +268,9 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 				phase, result.Status = "blocked", "blocked"
 			}
 			return result, err
+		}
+		if first.Action == "project.indexes" && done[0].Index == "" {
+			deferred = true
 		}
 		opt.Ticket = ""
 		opt.Answer = nil
@@ -289,7 +306,13 @@ func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, ge
 	item := CompletedStep{Step: step}
 	switch step.Action {
 	case "project.indexes":
-		r, err := ProjectIndexes(ctx, root, IndexOptions{})
+		var r IndexResult
+		var err error
+		if opt.Crosscheck == "adaptive" {
+			r, err = ProjectIndexes(ctx, root, IndexOptions{})
+		} else {
+			r, err = refreshOptional(ctx, root, true)
+		}
 		if r.Index != nil {
 			item.Index = ".genesis/indexes.json"
 		}

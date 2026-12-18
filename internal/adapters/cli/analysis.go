@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/ai"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/system"
 	"github.com/nestai-tools/genesis/skills"
 )
 
@@ -180,6 +182,7 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 }
 
 func localModel(root, stage string, settings *analysis.Settings, defaults analysis.Settings) (analysis.Generate, error) {
+	explicit := settings.Provider != ""
 	models, err := ai.LoadModels(root, defaults)
 	if err != nil {
 		return nil, err
@@ -188,7 +191,21 @@ func localModel(root, stage string, settings *analysis.Settings, defaults analys
 	if err != nil {
 		return nil, err
 	}
-	return ai.Local(*settings)
+	return configuredModel(*settings, explicit)
+}
+
+func configuredModel(settings analysis.Settings, explicit bool) (analysis.Generate, error) {
+	cfg, err := system.Load()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Mode == "core" && !explicit {
+		// Local steps, including deterministic SDK builds, can finish without inference.
+		return func(context.Context, analysis.Task) (json.RawMessage, error) {
+			return nil, fmt.Errorf("Core mode: select --provider codex or --provider claude, or run genesis setup --mode ai")
+		}, nil
+	}
+	return ai.Local(settings)
 }
 
 func processProviders(root string, flags, defaults analysis.Settings) (map[string]analysis.StageProvider, error) {
@@ -202,7 +219,7 @@ func processProviders(root string, flags, defaults analysis.Settings) (map[strin
 		if err != nil {
 			return nil, err
 		}
-		generate, err := ai.Local(settings)
+		generate, err := configuredModel(settings, flags.Provider != "")
 		if err != nil {
 			return nil, err
 		}

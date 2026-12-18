@@ -6,9 +6,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"syscall"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/platform"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -25,14 +25,14 @@ func beginProgress(ctx context.Context, root, mode string) (*progressTracker, er
 	}
 	f, err := t.dir.OpenFile(runLock, os.O_CREATE|os.O_RDWR, 0600)
 	if err == nil {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err = platform.Lock(f, true, true)
 	}
 	if err != nil {
 		if f != nil {
 			f.Close()
 		}
 		t.dir.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
+		if errors.Is(err, platform.Busy) {
 			return nil, errors.New("another run is active in this workspace")
 		}
 		return nil, err
@@ -86,12 +86,12 @@ func controlStatus(dir *os.Root, p *Progress) error {
 		return err
 	}
 	defer f.Close()
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+	err = platform.Lock(f, false, true)
 	if err == nil {
 		p.Phase = "stopped"
 		return nil
 	}
-	if !errors.Is(err, syscall.EWOULDBLOCK) {
+	if !errors.Is(err, platform.Busy) {
 		return err
 	}
 	if p.Phase == "running" && pauseRequested(dir, p.RunID) {

@@ -5,6 +5,8 @@
 | Chcę… | Polecenia |
 | --- | --- |
 | Sprawdzić składnię i format wyników | [Pomoc i oznaczenia](#pomoc-i-oznaczenia) |
+| Przygotować komputer i uruchomić bazy | [doctor · setup · services](#instalacja-i-usługi) |
+| Podłączyć aplikację i sprawdzić wersję | [serve · version](#serwer-lokalny-i-wersja) |
 | Wybrać katalog lub przenieść projekt | [init · workspace · list · gc](#projekty-i-rejestr) |
 | Wczytać plik i porównać wydania | [add · history · show · diff](#dokumenty-i-wydania) |
 | Sprawdzić model i logowanie | [ai · skills](#modele-i-skille) |
@@ -55,6 +57,64 @@ W blokach składni `<…>` oznacza wartość do podstawienia, `[…]` element op
 | `<ticket>` | Token bieżącego zadania agenta. Zmiana danych lub opcji może unieważnić token. |
 
 **Kody zakończenia** — `0` oznacza poprawne wykonanie polecenia lub wyświetlenie pomocy, `1` błąd wykonania, `2` zwykle błąd składni lub kombinacji opcji. Walidacja danych przez silnik może zwrócić `1`. W automatyzacji sprawdzaj też pola wyniku, np. `status`, `reason` lub `index_warning`. Brak dowodów może dać `insufficient` przy kodzie `0`. Komunikaty o błędach, postęp i ślad `--trace` trafiają do `stderr`.
+
+## Serwer lokalny i wersja
+
+```text
+genesis version
+genesis --version
+genesis serve [--port 7890] [--root DIR | --workspace ALIAS ...] [--write [--allow-ai]]
+```
+
+`version` pokazuje numer [wydania](releases.md), a przy zwykłej kompilacji lokalnej `dev`. `serve` nasłuchuje na `127.0.0.1`. Port 0 wybiera wolny port. Serwer wymaga tokenu Bearer ze zmiennej `GENESIS_SERVE_TOKEN` lub z automatycznie utworzonego pliku. Domyślnie udostępnia odczyt wszystkich dostępnych projektów.
+
+Powtarzane `--workspace` ogranicza dostęp do wybranych aliasów. Alternatywnie `--root` wskazuje istniejący katalog nadrzędny. `--write` zezwala na modyfikacje, a z `--root` także na tworzenie projektów. `--allow-ai` pozwala obsłużyć wyraźne żądanie wywołania dostawcy. [Pełny opis API](serve.md) obejmuje format JSON, import plików, strumienie SSE i sterowanie zadaniami.
+
+## Instalacja i usługi
+
+Te polecenia dotyczą bieżącego użytkownika i działają poza workspace. [Instalacja na Windowsie i Linuxie](installation.md) opisuje wymagania, ścieżki, hasła i warianty uruchomienia.
+
+### `genesis doctor`
+
+```bash
+genesis doctor
+genesis doctor --json
+```
+
+Raport zawiera `checks` dla programów, logowania, Docker Engine, Compose i trzech usług oraz `capabilities` dla Core, PDF, DOC, AI, usług, RAG, grafu i Full. `suggestions` zawiera podpowiedzi. Brak opcjonalnego narzędzia jest wynikiem pomiaru. Kod 0 oznacza pomyślne wykonanie diagnostyki. Sprawdzenie logowania nie generuje odpowiedzi AI.
+
+### `genesis setup`
+
+```text
+genesis setup
+genesis setup --show [--json]
+genesis setup --mode core|ai|full [--provider codex|claude] [--language pl]
+              [--start] [--auto-start=true|false] [--json]
+```
+
+Bez parametrów otwiera konfigurator terminalowy. Poza terminalem użyj `--mode` albo `--show`. Tryb `core` wymaga jawnego wyboru dostawcy przy wywołaniu AI. Domyślny `ai` pozwala użyć konfiguracji modelu projektu. W trybie `full` nowy workspace otrzymuje także zlecenie indeksowania w obu bazach. Dostawca i język ustawiają wartości początkowe dla kolejnych projektów.
+
+`--start` uruchamia usługi po zapisaniu ustawień. `--auto-start` zapisuje zgodę na uruchamianie ich na żądanie. Obie opcje dotyczą Full. Domyślnie autostart jest wyłączony. `--auto-start=false` wyłącza go ponownie. `status`, `plan` i `process --dry-run` nie uruchamiają kontenerów.
+
+### `genesis services`
+
+```text
+genesis services start [--json]
+genesis services status [--json]
+genesis services logs [pgvector|neo4j|embeddings] [--tail N] [--json]
+genesis services sync [--json]
+genesis services restart [--json]
+genesis services stop [--json]
+```
+
+| Operacja | Efekt |
+| --- | --- |
+| `start` | Uruchamia wspólny projekt `genesis-indexes`, czeka na gotowość kontenerów i ponawia zaległe aktualizacje. Pierwsze uruchomienie wymaga pobrania obrazów i wag. |
+| `status` | Odczytuje stan kontenerów, także zatrzymanych. Przy braku silnika zwraca `unavailable` i przyczynę w `reason`. |
+| `logs` | Pokazuje ostatnie wiersze z jednej usługi lub wszystkich. `--tail` przyjmuje 1–5000, domyślnie 100. |
+| `sync` | Ponawia zaległości dostępnych zarejestrowanych workspace bez uruchamiania kontenerów. Sprawdź `synced` i `pending` w wyniku. |
+| `restart` | Odtwarza kontenery, zachowuje wolumeny i ponawia synchronizację. |
+| `stop` | Zatrzymuje wspólne kontenery z zachowaniem danych. Przy aktywnym autostarcie następna operacja korzystająca z indeksów może je ponownie uruchomić. |
 
 ## Projekty i rejestr
 
@@ -544,7 +604,7 @@ Po uruchomieniu [lokalnych usług](indexes.md) wywołanie bez opcji włącza lub
 | --- | --- |
 | `--backend` | `neo4j` odwzorowuje strukturę i powiązania, `pgvector` indeksuje opisy kart i sekcji, `both` wybiera oba. Tekst źródłowy pozostaje w plikach. |
 | `--rebuild` | Tworzy nową generację z możliwością wykorzystania zachowanych wektorów. |
-| `--status` | Sprawdza zgodność wejść i opublikowanej generacji oraz stan podłączonych baz. `current` oznacza zgodność, `stale` wymaga odświeżenia, `disabled` oznacza brak aktywnej generacji. Przy problemie z połączeniem możliwy jest błąd wykonania. |
+| `--status` | Sprawdza zgodność wejść i opublikowanej generacji oraz stan podłączonych baz. `current` oznacza zgodność, `stale` wymaga odświeżenia, `offline` oznacza niedostępność usług, `deferred` oczekiwanie na synchronizację, `disabled` oznacza brak aktywnej generacji. Przy problemie z połączeniem możliwy jest błąd wykonania. |
 | `--disable` | Odłącza indeksy od tego workspace. Dane w bazach pozostają do czasu ewentualnego sprzątania. |
 
 `--status` i `--disable` to odrębne operacje. Każdą wykonuj bez `--backend` i `--rebuild`. Żeby potwierdzić aktualność obu baz po analizie, sprawdź status, wybrany backend i fazę. Faza `source` oznacza źródła, `draft` otwarte propozycje, `accepted` zatwierdzoną wiedzę. `current` może dotyczyć również fazy roboczej.

@@ -47,7 +47,7 @@ func TestPreviousEncoderIsStaleOffline(t *testing.T) {
 
 func TestLocalIndexesWorkflow(t *testing.T) {
 	if os.Getenv("GENESIS_TEST_INDEXES") != "1" {
-		t.Skip("requires deploy/start.sh")
+		t.Skip("requires genesis services start")
 	}
 	ctx := t.Context()
 	root := sample(t, example+" Alicja miała sześć lat.")
@@ -278,7 +278,19 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 			t.Fatal(backend, err, results)
 		}
 	}
-	addText(t, root, "book", "Nowy dokument")
+	t.Run("offline update", func(t *testing.T) {
+		t.Setenv("GENESIS_INDEX_ENV", filepath.Join(t.TempDir(), "missing"))
+		addText(t, root, "book", "Nowy dokument")
+		if _, pending, err := analysis.IndexTarget(root); err != nil || !pending {
+			t.Fatal(pending, err)
+		}
+	})
+	if report, err := genesis.Services(ctx, "sync", "", 0); err != nil || len(report.Synced) != 1 || len(report.Pending) != 0 {
+		t.Fatal(report, err)
+	}
+	if _, pending, err := analysis.IndexTarget(root); err != nil || pending {
+		t.Fatal(pending, err)
+	}
 	fresh, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Status: true})
 	if err != nil || fresh.Status != "current" || fresh.Index.Generation == old.Index.Generation || fresh.Index.Phase != "source" {
 		t.Fatal("add did not refresh", fresh, err)

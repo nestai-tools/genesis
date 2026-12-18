@@ -142,10 +142,10 @@ func pipeline(s analysis.WorkspaceStatus) []milestone {
 	if s.Reconcile != "" {
 		add("knowledge.reconcile", "done")
 	}
-	if s.IndexPhase != "" && s.IndexPhase != "pending" {
+	if s.IndexPhase != "" && s.IndexPhase != "pending" && s.IndexPhase != "deferred" && s.IndexPhase != "offline" {
 		add("project.indexes", "done")
 	}
-	if p != nil && p.Phase == "complete" && p.Stage != "" && p.Stage != next && !slices.Contains(s.Queue, p.Stage) {
+	if p != nil && p.Stage != "project.indexes" && p.Phase == "complete" && p.Stage != "" && p.Stage != next && !slices.Contains(s.Queue, p.Stage) {
 		add(p.Stage, "done")
 	}
 	add(active, "running")

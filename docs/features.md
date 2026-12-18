@@ -16,6 +16,8 @@ Genesis pozwala sprawdzić, co wynika z dokumentów i w którym wydaniu można t
 
 ## Dwa wydania bez AI
 
+Jeżeli masz gotową paczkę na Windows lub Linux, skorzystaj z [instrukcji instalacji](installation.md). Wykonaj `genesis doctor` i `genesis setup --mode core`. Przykład poniżej używa składni Bash.
+
 Do zbudowania narzędzia potrzeba Go w wersji wskazanej w [go.mod](../go.mod), programu Make i Gita. W katalogu repozytorium wykonaj `make build`. [Makefile](../Makefile) instaluje `genesis` domyślnie w `~/.local/bin`. Katalog powinien być w `PATH`. Sprawdź instalację przez `genesis help`.
 
 Wykonaj poniższe polecenia w pustym katalogu poza istniejącym repozytorium Git. Przykład zakłada wolną nazwę `biblioteka` w rejestrze użytkownika i domyślne automatyczne commity. Przy inicjalizacji w istniejącym repozytorium sprawdź [tryb zapisu](git.md#automatyczny-zapis-i-migracja).

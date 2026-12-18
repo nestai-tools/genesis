@@ -10,11 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/platform"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -96,17 +96,13 @@ func Open(ctx context.Context, backend string) (*Runtime, error) {
 	if backend != "both" && backend != "pgvector" && backend != "neo4j" {
 		return nil, errors.New("backend must be both, pgvector or neo4j")
 	}
-	f := os.Getenv("GENESIS_INDEX_ENV")
-	if f == "" {
-		dir, err := os.UserConfigDir()
-		if err != nil {
-			return nil, err
-		}
-		f = filepath.Join(dir, "genesis", "indexes.env")
+	f, err := platform.EnvFile()
+	if err != nil {
+		return nil, err
 	}
 	raw, err := os.ReadFile(f)
 	if err != nil {
-		return nil, fmt.Errorf("start local projections with deploy/start.sh: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	cfg := map[string]string{}
 	for _, line := range strings.Split(string(raw), "\n") {
@@ -119,7 +115,7 @@ func Open(ctx context.Context, backend string) (*Runtime, error) {
 	if backend != "neo4j" {
 		v, err := openSemantic(ctx, cfg["GENESIS_PG_PASSWORD"], cfg["GENESIS_EMBED_TOKEN"])
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		r.vectors = v
 		r.adapters = append(r.adapters, v)
@@ -128,7 +124,7 @@ func Open(ctx context.Context, backend string) (*Runtime, error) {
 		g, err := openGraph(ctx, cfg["GENESIS_NEO_PASSWORD"])
 		if err != nil {
 			r.Close()
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		r.graph = g
 		r.adapters = append(r.adapters, g)

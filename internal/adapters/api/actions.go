@@ -1,0 +1,150 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/nestai-tools/genesis"
+	"github.com/nestai-tools/genesis/analysis"
+)
+
+type call struct {
+	Action string          `json:"action"`
+	Input  json.RawMessage `json:"input,omitempty"`
+	AI     bool            `json:"ai,omitempty"`
+}
+
+// Opt in by action ID. Adding a local CLI command never expands the HTTP API.
+func readable(id string) bool {
+	switch id {
+	case "status", "plan", "list.documents", "history", "show", "diff", "search", "artifact", "relations", "timeline", "context", "retrieve", "graph", "ai.models", "schema.show", "schema.export", "project.list", "project.registry", "project.status", "project.read", "project.export":
+		return true
+	}
+	return false
+}
+func writable(id string) bool {
+	switch id {
+	case "process", "analyze.structure", "analyze.knowledge", "analyze.media", "ask", "research",
+		"knowledge.review", "knowledge.accept", "knowledge.revise", "knowledge.crosscheck", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile",
+		"schema.use", "schema.import", "schema.override", "schema.discover", "schema.review", "schema.enrich",
+		"project.markdown", "project.media", "project.knowledge", "project.indexes", "project.use", "project.import", "project.build", "project.validate", "project.design", "project.review", "project.enhance":
+		return true
+	}
+	return false
+}
+func withoutRoot(names []string) []string {
+	out := []string{}
+	for _, name := range names {
+		if name != "root" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool) {
+	a, ok := s.catalog[c.Action]
+	if !ok {
+		problem(w, 403, "action not enabled for this server")
+		return
+	}
+	if c.AI && !s.opts.AllowAI {
+		problem(w, 403, "AI requires --write --allow-ai")
+		return
+	}
+	root := s.resolve(w, r)
+	if root == "" {
+		return
+	}
+	if len(c.Input) == 0 {
+		c.Input = json.RawMessage("{}")
+	}
+	var params map[string]json.RawMessage
+	if json.Unmarshal(c.Input, &params) != nil || params == nil {
+		problem(w, 400, "input must be a JSON object")
+		return
+	}
+	for name := range params {
+		if !slices.Contains(a.Optional, name) && !slices.Contains(a.Required, name) {
+			problem(w, 400, fmt.Sprintf("unsupported field %q", name))
+			return
+		}
+	}
+	for _, name := range a.Required {
+		if raw, ok := params[name]; !ok || string(raw) == "null" || string(raw) == `""` {
+			problem(w, 400, "missing field "+name)
+			return
+		}
+	}
+	var in genesis.Input
+	dec := json.NewDecoder(bytes.NewReader(c.Input))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		problem(w, 400, "invalid action input")
+		return
+	}
+	in.Root = root
+	in.SkipAutoStart = !s.opts.Write
+	if in.Workers < 0 || in.Workers > 32 || in.Limit < 0 || in.Offset < 0 || in.Depth < 0 || in.Budget < 0 || in.GroupSize < 0 || in.GroupSize > 100 {
+		problem(w, 400, "invalid bounds for action")
+		return
+	}
+	if (in.AllowAI || in.DiscoveryFallback) && !s.opts.AllowAI {
+		problem(w, 403, "AI is disabled")
+		return
+	}
+	if in.Ticket != "" && len(in.Answer) == 0 || len(in.Answer) > 0 && in.Ticket == "" {
+		problem(w, 400, "send ticket and answer together")
+		return
+	}
+	var generate analysis.Generate
+	if c.AI {
+		if !slices.Contains(a.Optional, "provider") || in.Plan || in.ValidateOnly || in.Parallel || in.Ticket != "" || len(in.Override) > 0 {
+			problem(w, 400, "AI requires a provider action without agent, preview or override options")
+			return
+		}
+		if strings.HasPrefix(in.Model, "-") || strings.ContainsAny(in.Model, " \t\n\r") {
+			problem(w, 400, "invalid model")
+			return
+		}
+		if c.Action == "knowledge.review" || c.Action == "knowledge.crosscheck" {
+			in.Auto = true
+		}
+		var err error
+		generate, err = s.opts.Prepare(c.Action, &in)
+		if err != nil {
+			problem(w, 422, err.Error())
+			return
+		}
+	} else if in.DiscoveryFallback {
+		problem(w, 400, "discovery_fallback requires ai=true")
+		return
+	}
+	run := func(ctx context.Context) (any, error) {
+		if generate != nil {
+			ctx = analysis.WithWorkerControl(ctx)
+		}
+		return genesis.Invoke(ctx, c.Action, in, generate)
+	}
+	if async {
+		s.start(w, r, c, root, run)
+		return
+	}
+	if writable(c.Action) {
+		if !s.claim(root) {
+			problem(w, 409, "workspace busy")
+			return
+		}
+		defer s.release(root)
+	}
+	result, err := run(r.Context())
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	respond(w, 200, result)
+}

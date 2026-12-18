@@ -104,25 +104,6 @@ func indexSnapshot(ctx context.Context, root string, materialize bool) (indexes.
 	return old, s, data, err
 }
 
-// RefreshIndexes keeps standalone writes in an enrolled workspace in sync.
-// Call only after releasing the lock that published the canonical change.
-func RefreshIndexes(ctx context.Context, root string) error {
-	dir, err := os.OpenRoot(root)
-	if err != nil {
-		return err
-	}
-	prev, err := readIndex(dir)
-	dir.Close()
-	if err == nil && prev.Generation != "" {
-		// Preserve the progress of the action that triggered this refresh.
-		_, err = projectIndexes(ctx, root, IndexOptions{}, false)
-	}
-	if err != nil {
-		return fmt.Errorf("change saved, local indexes need refresh with genesis project indexes: %w", err)
-	}
-	return nil
-}
-
 // ProjectIndexes publishes a single generation pointer under the repository
 // lock only after validating both databases and checking for concurrent edits.
 func ProjectIndexes(ctx context.Context, root string, opt IndexOptions) (IndexResult, error) {
@@ -150,6 +131,9 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 			if err := dir.Remove(indexes.Receipt); err != nil && !os.IsNotExist(err) {
 				return err
 			}
+			if err := clearPending(dir); err != nil {
+				return err
+			}
 			if s.Space != "" {
 				return workspace.RecordPublication(root, s.Space, "", nil)
 			}
@@ -157,16 +141,26 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 		})
 		return IndexResult{Status: "disabled"}, err
 	}
+	target, pending, err := IndexTarget(root)
+	if err != nil {
+		return result, err
+	}
 	old, s, data, err := indexSnapshot(ctx, root, !opt.Status)
 	if err != nil {
 		return result, err
 	}
 	s.Backend = opt.Backend
 	if s.Backend == "" {
-		s.Backend = old.Backend
+		s.Backend = target
 	}
 	if s.Backend == "" {
 		s.Backend = "both"
+	}
+	if opt.Status && pending {
+		if old.Generation != "" {
+			return IndexResult{Status: "deferred", Index: &old}, nil
+		}
+		return IndexResult{Status: "deferred"}, nil
 	}
 	if opt.Status && old.Generation == "" {
 		return IndexResult{Status: "disabled"}, nil
@@ -176,14 +170,31 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 	if opt.Status && (old.Format != s.Format || old.Model != s.Model) {
 		return IndexResult{Status: "stale", Index: &old}, nil
 	}
+	if opt.Status && !indexes.Reachable(ctx, s.Backend) {
+		return IndexResult{Status: "offline", Index: &old}, ctx.Err()
+	}
 	runtime, err := indexes.Open(ctx, s.Backend)
 	if err != nil {
+		if opt.Status && unavailable(ctx, err) {
+			return IndexResult{Status: "offline", Index: &old}, nil
+		}
 		return result, err
 	}
 	defer runtime.Close()
 	if old.Format == s.Format && old.Model == s.Model && old.Generation != "" && old.Backend == s.Backend && !opt.Rebuild {
 		if err := runtime.Validate(ctx, old); err == nil {
 			if old.Snapshot == s.Snapshot && old.Head == s.Head {
+				if pending && !opt.Status {
+					err = inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, _ *inventory) error {
+						if workspace.ProjectionHead(root) != s.Head {
+							return errors.New("workspace changed during indexing")
+						}
+						return clearPending(dir)
+					})
+					if err != nil {
+						return result, err
+					}
+				}
 				return IndexResult{Status: "current", Index: &old}, nil
 			}
 			if opt.Status {
@@ -197,7 +208,7 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 		return result, errors.New("status does not change adapters")
 	}
 	if len(data.Nodes) == 0 {
-		return result, errors.New("prepare the source structure first")
+		return result, errNoStructure
 	}
 	published := false
 	defer func() {
@@ -242,12 +253,15 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 		if err != nil {
 			return err
 		}
-		return workspace.Publish(dir, indexes.Receipt, append(raw, '\n'), false)
+		if err := workspace.Publish(dir, indexes.Receipt, append(raw, '\n'), false); err != nil {
+			return err
+		}
+		published = true
+		return clearPending(dir)
 	})
 	if err != nil {
 		return result, err
 	}
-	published = true
 	err = workspace.RecordPublication(root, s.Space, old.Generation, func() error {
 		scope, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()

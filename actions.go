@@ -15,6 +15,8 @@ import (
 // Input describes the arguments of a UI action listed in skills.Actions.
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
+	// A read-only host may query available indexes but must not start Docker.
+	SkipAutoStart      bool                              `json:"-"`
 	Version            string                            `json:"version,omitempty"`
 	Base               string                            `json:"base,omitempty"`
 	Prompt             string                            `json:"prompt,omitempty"`
@@ -102,6 +104,11 @@ func (in Input) GraphOptions() indexes.GraphOptions {
 // For analyze.* a nil callback exchanges one task with the calling agent.
 // No separate model process is started unless the host supplies ai.Local.
 func Invoke(ctx context.Context, action string, in Input, generate analysis.Generate) (any, error) {
+	if action != "add" && !in.SkipAutoStart {
+		if err := ensureServices(ctx, action, in); err != nil {
+			return nil, err
+		}
+	}
 	result, err := invoke(ctx, action, in, generate)
 	if err != nil {
 		return result, err

@@ -16,6 +16,8 @@ Te polecenia działają lokalnie. Sprawdzają źródła, mapy sekcji, sumy plik�
 
 ## A · Stan
 
+Przy aktywnych indeksach pole `index_phase` rozróżnia niedostępne usługi (`offline`) i zaległą aktualizację (`deferred`). W obu przypadkach standardowy przebieg może pracować na plikach. `watch` pokazuje komunikat przy postępie. Do wznowienia indeksowania użyj [`genesis services start` lub `genesis services sync`](installation.md#usługi-i-praca-bez-baz). Tryb `--crosscheck adaptive` nadal wymaga sprawnych indeksów.
+
 `status` podaje rewizję źródła, liczbę sekcji, obecność Markdown i ostatnią rewizję z zaakceptowaną wiedzą. Przykładowo `SOURCE r3` i `KNOWLEDGE r1` oznaczają, że wiedza pochodzi z pierwszego wydania. Liczby w `counts` obejmują całą historię katalogu. `active_evidence` obejmuje wyłącznie dowody zgodne z aktualnym wydaniem zatwierdzonego źródła.
 
 - `empty` oznacza pusty workspace, `ready` oznacza brak zaplanowanych operacji.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -39,7 +40,10 @@ func Status(ctx context.Context, provider string) (ProviderStatus, error) {
 	result.Installed = true
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, provider, args...)
+	cmd, err := providerCommand(ctx, provider, args...)
+	if err != nil {
+		return result, err
+	}
 	cmd.Dir = os.TempDir()
 	if provider == "codex" {
 		data, err := cmd.CombinedOutput()
@@ -110,7 +114,10 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 		if config.Provider == "codex" {
 			args = append(args, "-")
 		}
-		cmd := exec.CommandContext(ctx, config.Provider, args...)
+		cmd, err := providerCommand(ctx, config.Provider, args...)
+		if err != nil {
+			return nil, err
+		}
 		cmd.Dir = dir
 		cmd.Stdin = strings.NewReader(task.Prompt)
 		output, err := cmd.Output()
@@ -161,4 +168,27 @@ func Test(ctx context.Context, config analysis.Settings) error {
 		return errors.New("invalid structured test response")
 	}
 	return nil
+}
+
+// npm on Windows creates .cmd shims. Use the actual JS entry point so
+// schemas and user-provided arguments never have to pass through cmd.exe.
+func providerCommand(ctx context.Context, provider string, args ...string) (*exec.Cmd, error) {
+	if runtime.GOOS == "windows" {
+		path, err := exec.LookPath(provider)
+		if err != nil {
+			return nil, err
+		}
+		if ext := strings.ToLower(filepath.Ext(path)); ext == ".cmd" || ext == ".bat" {
+			name := "@openai/codex/bin/codex.js"
+			if provider == "claude" {
+				name = "@anthropic-ai/claude-code/cli.js"
+			}
+			js := filepath.Join(filepath.Dir(path), "node_modules", filepath.FromSlash(name))
+			if _, err = os.Stat(js); err != nil {
+				return nil, fmt.Errorf("install native %s or its npm CLI", provider)
+			}
+			return exec.CommandContext(ctx, "node", append([]string{js}, args...)...), nil
+		}
+	}
+	return exec.CommandContext(ctx, provider, args...), nil
 }

@@ -9,6 +9,24 @@ import (
 	"github.com/nestai-tools/genesis/analysis"
 )
 
+func TestOfflinePanelAndFlow(t *testing.T) {
+	for _, phase := range []string{"offline", "deferred"} {
+		s := fixture(1)
+		s.IndexPhase = phase
+		s.Progress = &analysis.Progress{Stage: "project.indexes", Phase: "complete"}
+		m := &model{ctx: t.Context(), width: 120, height: 32}
+		m.Update(snapshot{state: s, changed: true})
+		if rows := strings.Join(m.panel("progress", 116), "\n"); !strings.Contains(rows, phase) || !strings.Contains(rows, "genesis services start") {
+			t.Fatal(rows)
+		}
+		for _, step := range pipeline(s) {
+			if step.action == "project.indexes" && step.state == "done" {
+				t.Fatal(step)
+			}
+		}
+	}
+}
+
 func TestRecipeFollowsKnowledgePublication(t *testing.T) {
 	s := fixture(1)
 	s.Progress = nil

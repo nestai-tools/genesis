@@ -15,16 +15,16 @@ W Genesis RAG łączy wyszukiwanie źródeł z przygotowaniem odpowiedzi przez m
 3. **`retrieve`** zaczyna od nazw, UUID, aliasów i tytułów w grafie. Przy wyraźnym dopasowaniu pomija obliczenie embeddingu zapytania. Proste warianty polskich słów, np. „zajączek” i „zając”, pomagają wyszukiwać. Nie zmieniają tożsamości postaci. Przy luźnym pytaniu ranking tekstowy i wektorowy wskazuje dodatkowe karty oraz sekcje. Przy słabszym dopasowaniu Genesis przeplata kandydatów z obu list przed zastosowaniem limitu. Pierwszeństwo zachowuje karta dopasowana po słowie z nazwy. Graf prowadzi do bloków z dowodami.
 4. **`context`** pobiera karty i całe bloki ze wskazanych plików Markdown. Dołącza wpisy z kart, gdy zgadzają się dokument, wydanie, sekcja i blok. Respektuje `--budget`. Przy aktualnych indeksach i czystych drzewach Git odczytuje tylko wybrane strony. **`ask`** dodatkowo sprawdza zatwierdzone dane, treść wybranych bloków i zakresy cytatów. Sam wynik wyszukiwania nie uzasadnia odpowiedzi.
 
-`retrieve` i `context` działają również bez baz. Przy braku aktualnej projekcji Genesis odczytuje dane z plików. Wyszukiwanie lokalne ma mniejszy zakres dopasowań semantycznych. Tryb `adaptive` wymaga aktualnych indeksów. Do pracy bez usług odłącz je przez `genesis project indexes --disable` i wybierz `strict`.
+`retrieve` i `context` działają również bez baz. Przy braku aktualnej projekcji Genesis odczytuje dane z plików. Wyszukiwanie lokalne ma mniejszy zakres dopasowań semantycznych. Tryb `adaptive` wymaga aktualnych indeksów. Podczas przerwy w dostępie do baz zwykłe przetwarzanie korzysta z plików. Jeżeli potrzebujesz audytu bez baz, wybierz `strict`.
 
 ## Uruchomienie
 
-Z katalogu repozytorium Genesis, z uruchomionym Dockerem, wtyczką Compose i OpenSSL, wykonaj poniższe polecenia. Pierwsze uruchomienie pobiera obrazy, biblioteki i model.
+Po [instalacji na Windowsie lub Linuxie](installation.md) uruchom lokalny silnik Docker z wtyczką Compose. Polecenia działają w dowolnym katalogu. Pierwsze uruchomienie pobiera obrazy, biblioteki i model.
 
 ```bash
-make build
-./deploy/start.sh
-docker compose --env-file "$HOME/.config/genesis/indexes.env" ps
+genesis doctor
+genesis services start
+genesis services status
 ```
 
 | Usługa | Adres na hoście | Rola |
@@ -33,9 +33,13 @@ docker compose --env-file "$HOME/.config/genesis/indexes.env" ps
 | [Neo4j](https://neo4j.com/docs/cypher-manual/current/patterns/variable-length-paths/) 5.26 Community | [Browser](http://127.0.0.1:17474), `bolt://127.0.0.1:17687`, użytkownik `neo4j` | Struktura, relacje i adresy w Markdown. |
 | [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) | `127.0.0.1:18091/health` | Lokalny [ONNX](https://huggingface.co/onnx-community/Qwen3-Embedding-0.6B-ONNX) na CPU, 1024 wymiary. |
 
-[Skrypt](../deploy/start.sh) tworzy prywatny plik `${XDG_CONFIG_HOME:-$HOME/.config}/genesis/indexes.env`. Zmienna `GENESIS_INDEX_ENV` pozwala wskazać inny plik skryptowi i CLI. W Browser użyj hasła `GENESIS_NEO_PASSWORD`. Zachowaj plik przy ponownym uruchomieniu z tymi samymi wolumenami. Hasła i dane dokumentów pozostają poza repozytorium aplikacji. Docker i użytkownicy z dostępem do jego wolumenów mogą odczytać zindeksowane treści, również robocze. Identyfikator workspace rozdziela zapytania aplikacji. Wszystkie workspace używają tych samych kont baz danych.
+Genesis generuje plik z hasłami `indexes.env` w [katalogu konfiguracji użytkownika](installation.md#pliki-użytkownika). Zachowuje dane utworzone wcześniej przez [skrypt](.genesis services start). Zmienna `GENESIS_INDEX_ENV` pozwala wskazać inny plik. W Browser użyj hasła `GENESIS_NEO_PASSWORD`. Zachowaj plik przy ponownym uruchomieniu z tymi samymi wolumenami. Hasła i dane dokumentów pozostają poza repozytorium aplikacji. Docker i użytkownicy z dostępem do jego wolumenów mogą odczytać zindeksowane treści, również robocze. Identyfikator workspace rozdziela zapytania aplikacji. Wszystkie workspace używają tych samych kont baz danych.
 
-Zatrzymaj usługi przez `docker compose --env-file "$HOME/.config/genesis/indexes.env" stop`. Ponownie uruchom `./deploy/start.sh`. Obliczanie wektorów i `retrieve` działają lokalnie. Wywołania generatywne `process`, `ask` i `research` nadal przekazują wybrane dane dostawcy AI lub agentowi.
+Zatrzymaj usługi przez `genesis services stop`. Ponownie uruchom `genesis services start`. Obliczanie wektorów i `retrieve` działają lokalnie. Wywołania generatywne `process`, `ask` i `research` nadal przekazują wybrane dane dostawcy AI lub agentowi.
+
+## Przerwa w działaniu usług
+
+Gdy baza lub model są niedostępne, `status` może wskazać `offline`. Zmiany wymagające ponownej publikacji otrzymują stan `deferred`. Plik `.genesis/index-pending.json` wiąże zlecenie z konkretną instancją i wyborem baz. Zachowana generacja pozostaje w `.genesis/indexes.json`. `genesis services start` i `restart` ponawiają zaległości. Po ręcznym uruchomieniu usług użyj `genesis services sync`. Jawna budowa indeksów, `graph`, `--crosscheck adaptive` i publikacja zestawu wymagającego baz zgłaszają błędy zależności.
 
 ## Podgląd budowy indeksów
 
@@ -50,7 +54,7 @@ W drugim terminalu uruchom `genesis status --workspace library --watch`. Zarówn
 
 ## Zmiana modelu na Qwen3
 
-Po aktualizacji programu uruchom `./deploy/start.sh` w repozytorium i `genesis project indexes --workspace library` osobno dla każdego aktywnego workspace. `--rebuild` jest opcjonalne. Status `stale` przy starszej generacji oznacza, że trzeba przeliczyć indeks. Sprawdź `model`, `format` i `generation` przez `genesis project indexes --workspace library --status --json`. Dane logowania, oryginały, Markdown, UUID i wyniki analizy pozostają bez zmian. Nie trzeba uruchamiać ponownie `process`.
+Po aktualizacji programu uruchom `genesis services start` i `genesis project indexes --workspace library` osobno dla każdego aktywnego workspace. `--rebuild` jest opcjonalne. Status `stale` przy starszej generacji oznacza, że trzeba przeliczyć indeks. Sprawdź `model`, `format` i `generation` przez `genesis project indexes --workspace library --status --json`. Dane logowania, oryginały, Markdown, UUID i wyniki analizy pozostają bez zmian. Nie trzeba uruchamiać ponownie `process`.
 
 - [Pobieranie wag](../deploy/embeddings/fetch.py) podczas budowy obrazu używa przypiętej rewizji oraz sum SHA-256 modelu i tokenizera. [Usługa](../deploy/embeddings/service.py) wysyła instrukcję wyszukiwania tylko w zapytaniu. Długie teksty dzieli lokalnie na odcinki do 512 tokenów razem z instrukcją i tokenem końca tekstu. Odczytuje stan ostatniego rzeczywistego tokenu, sumuje reprezentacje odcinków i normalizuje wektor.
 - [Adapter pgvector](../projection/indexes/semantic.go) usuwa ograniczenie `vector(384)` ze starszej tabeli. Pozwala to przechować starsze wektory w czasie tworzenia nowej generacji. Klucz uwzględnia model. Genesis przed publikacją sprawdza generację i rozmiar wektorów. Zapytania do pgvector używają wyłącznie generacji zgodnej z modelem aplikacji.

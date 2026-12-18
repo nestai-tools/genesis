@@ -78,7 +78,7 @@ func (v *Semantic) embed(ctx context.Context, texts []string, query bool) ([]str
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("local Qwen3 returned %s", resp.Status)
+		return nil, fmt.Errorf("%w: local Qwen3 returned %s", ErrUnavailable, resp.Status)
 	}
 	var reply struct {
 		Model   string
@@ -88,7 +88,7 @@ func (v *Semantic) embed(ctx context.Context, texts []string, query bool) ([]str
 		return nil, err
 	}
 	if reply.Model != Model {
-		return nil, fmt.Errorf("incompatible local encoder: expected %s, got %q, update the embeddings service with ./deploy/start.sh", Model, reply.Model)
+		return nil, fmt.Errorf("incompatible local encoder: expected %s, got %q, update the embeddings service with genesis services start", Model, reply.Model)
 	}
 	if len(reply.Vectors) != len(texts) {
 		return nil, errors.New("unexpected embedding vector count")

@@ -1,0 +1,136 @@
+name: Genesis release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        name: Validate tag and identify source
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          version="dev-$commit"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || {
+              echo 'Expected a tag like v1.2.3 or v1.2.3-rc.1' >&2
+              exit 1
+            }
+            version="$GITHUB_REF_NAME"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Install document converters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils wv
+      - name: Test
+        run: |
+          go mod verify
+          go vet ./...
+          go test -race ./...
+      - name: Package Linux and Windows
+        env:
+          GENESIS_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          make release
+          cd dist
+          sha256sum --check SHA256SUMS
+          test "$(./genesis-linux-amd64/genesis version)" = "genesis $GENESIS_VERSION"
+          python3 ../deploy/test_serve.py ./genesis-linux-amd64/genesis
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: genesis-packages
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/genesis-linux-amd64.tar.gz
+            dist/genesis-linux-arm64.tar.gz
+            dist/genesis-windows-amd64.zip
+            dist/genesis-windows-arm64.zip
+            dist/SHA256SUMS
+
+  windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: genesis-packages
+      - name: Verify native Windows installation
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive .\genesis-windows-amd64.zip -DestinationPath package
+          $dest = Join-Path $env:RUNNER_TEMP 'Genesis CLI'
+          .\package\install.ps1 -NoPath -InstallDir $dest
+          $exe = Join-Path $dest 'genesis.exe'
+          if ((& $exe version) -ne "genesis $env:VERSION") { throw 'Unexpected version' }
+          & $exe setup --mode core
+          if ($LASTEXITCODE) { throw 'Setup failed' }
+          & $exe init 'Test project' --name smoke
+          if ($LASTEXITCODE) { throw 'Workspace init failed' }
+          'Genesis on Windows' | Set-Content -Encoding utf8 test.md
+          & $exe add test.md --workspace smoke --id example
+          if ($LASTEXITCODE) { throw 'Import failed' }
+          & $exe status --workspace smoke --json
+          if ($LASTEXITCODE) { throw 'Status failed' }
+          python deploy/test_serve.py $exe
+          if ($LASTEXITCODE) { throw 'API test failed' }
+
+  publish:
+    needs: [build, windows]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: genesis-packages
+      - name: Publish the tested archives without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          test "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$COMMIT"
+          options=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            options+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "Genesis $GITHUB_REF_NAME" "${options[@]}" \
+            genesis-linux-amd64.tar.gz genesis-linux-arm64.tar.gz \
+            genesis-windows-amd64.zip genesis-windows-arm64.zip SHA256SUMS

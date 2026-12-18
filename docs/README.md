@@ -6,6 +6,14 @@ Genesis przechowuje dokumenty i ich historię w Git. Z pomocą AI tworzy indeksy
 
 ## Jak korzystać z dokumentacji
 
+[Lokalny serwer HTTP i SSE](serve.md) · [Wydania na GitHubie](releases.md)
+
+Integrację aplikacji obsługują [polecenie serve](../internal/adapters/cli/serve.go), [router](../internal/adapters/api/server.go), [akcje](../internal/adapters/api/actions.go) i [zadania w tle](../internal/adapters/api/runs.go). [Workflow wydawniczy](../.github/workflows/release.yml) testuje spakowane pliki na Linuxie i Windowsie.
+
+**[Instalacja na Windowsie i Linuxie](installation.md)** · [Diagnostyka, ustawienia i obsługa Dockera](cli.md#instalacja-i-usługi) · [Praca bez baz](installation.md#usługi-i-praca-bez-baz)
+
+Obsługę instalacji znajdziesz w [CLI](../internal/adapters/cli/system.go) i [warstwie usług](../system.go). [Konfiguracja](../internal/system/config.go), [Compose](../internal/system/services.go) i [kolejka indeksów](../analysis/offline.go) są niezależne od dostawcy AI.
+
 [Projektowanie projekcji z AI](projection-designer.md) · [Projection SDK i Runtime](projection-sdk.md) · [Grantoza i Genesis · projekt integracji i próba na INNOSTART](grantoza.md)
 
 | Cel | Gdzie zajrzeć |

@@ -1,80 +1,325 @@
 # Genesis
 
-Lokalny silnik do wersjonowania dokumentów, budowania ich indeksu z pomocą AI i proponowania wiedzy powiązanej z cytatami.
+**English** · [Polski](README.pl.md) · **[Download binaries](https://github.com/nestai-tools/genesis/releases)**
 
-[Dokumentacja](docs/README.md) · **[Pełna lista komend CLI](docs/cli.md)** · [Pierwsze kroki](docs/features.md) · [Drzewo relacji w Neo4j](docs/graph.md) · [Projektowanie projekcji z AI](docs/projection-designer.md) · [Projection SDK i Runtime](docs/projection-sdk.md) · [Stan realizacji planu](docs/roadmap.md) · [Otwarte zadania](docs/TODO.md)
+**Genesis turns a collection of documents into a searchable, versioned knowledge base.** It runs on your computer as a command-line tool or a local API. You can compare editions, trace a claim to the exact passage that supports it, and use the results in your own application.
+
+<p align="center">
+  <img src="Genesis.png" width="330" alt="Genesis owl logo">
+</p>
+
+Imagine a grant call with rules, annexes and several amendments. Genesis can help you find a deadline, see which document set it and check what changed in the next edition. With a collection of books, you can follow a character across volumes and open the passages behind each connection.
+
+The **workspace** is a local Git repository. It keeps original files, readable Markdown, structured JSON records and review decisions together. AI can extract people, requirements, events and relationships. Optional graph and vector indexes help locate evidence. You can rebuild both from the workspace.
+
+[Installation](#installation) · [Quick start](#quick-start) · [AI analysis](#ai-analysis) · [Search](#search) · [Indexes](#indexes) · [Projections](#projections) · [Local API](#local-api) · [Build from source](#build-from-source)
+
+## Installation
+
+Open **[GitHub Releases](https://github.com/nestai-tools/genesis/releases)** and expand **Assets** under the version you want. Download one archive and `SHA256SUMS`. If no release is listed, [build from source](#build-from-source).
+
+| System | Intel / AMD x64 | ARM64 | Executable |
+| --- | --- | --- | --- |
+| Windows | `genesis-windows-amd64.zip` | `genesis-windows-arm64.zip` | `genesis.exe` |
+| Linux / WSL | `genesis-linux-amd64.tar.gz` | `genesis-linux-arm64.tar.gz` | `genesis` |
+
+Install **Git** to create workspaces. The examples below use x64. On ARM, replace `amd64` with `arm64`. Compare the hash of the downloaded archive with its entry in `SHA256SUMS` **before extracting it**. Each archive includes an installer and `INSTALL.md`.
+
+### Windows · PowerShell
+
+```powershell
+Get-FileHash .\genesis-windows-amd64.zip -Algorithm SHA256
+```
+
+```powershell
+Expand-Archive .\genesis-windows-amd64.zip -DestinationPath .\genesis-release
+.\genesis-release\install.ps1
+genesis version
+```
+
+The installer adds `%LOCALAPPDATA%\Programs\Genesis` to your user PATH. If scripts are restricted, run `.\genesis-release\genesis.exe` directly.
+
+### Linux / WSL · Bash
+
+```bash
+sha256sum genesis-linux-amd64.tar.gz
+```
+
+```bash
+mkdir -p genesis-release
+tar -xzf genesis-linux-amd64.tar.gz -C genesis-release
+./genesis-release/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+genesis version
+```
+
+The installer places `genesis` in `~/.local/bin`. Windows and WSL keep separate settings and workspace registries.
+
+## Quick start
+
+Try a document update **without an AI account or Docker**. In an empty directory outside any Git repository, save the following line as `manual.md`. If you already have a workspace called `library`, choose a different name for this example.
+
+```text
+Inspect the filter every 30 days.
+```
+
+```bash
+genesis doctor
+genesis init library
+genesis add manual.md --workspace library --id manual --tag printer,service
+genesis list --workspace library --tag service
+genesis plan --workspace library
+```
+
+Open `library/sources/manual/content.md` to see the text saved as revision 1. Change `30` to `45` in your original `manual.md`, save it and import it again under the same ID.
+
+```bash
+genesis add manual.md --workspace library --id manual
+genesis history manual --workspace library
+genesis diff manual --from 1 --to 2 --workspace library
+genesis show manual --revision 1 --workspace library
+```
+
+`diff` shows the change from 30 to 45 days. `show` still returns the original 30-day instruction. To compare the **meaning** of two editions later, run the [AI analysis](#ai-analysis) on each edition before importing the next one.
+
+### Workspaces and versions
+
+- `--workspace library` selects a registered folder from anywhere. Inside that folder or its subdirectories you can omit the flag. Input file paths are relative to the directory where you run the command.
+- `--id` identifies the same document across editions. Give each separate document its own ID. Reimporting unchanged content keeps the revision number.
+- `--tag` accepts a comma-separated list or repeated flags. `list` matches all requested tags. Use `--json` for machine-readable output on commands that support it.
+- New standalone workspaces commit changes automatically. A workspace initialized in an existing Git repository starts in manual mode. Use `git -C library log --oneline` to inspect commits. Genesis never pushes your workspace. Originals and quotations can remain in Git history, so check it before sharing.
+
+Run `genesis list --workspaces --all` to inspect the registry. After moving, copying or upgrading a workspace, run `genesis init` inside it. A copy retains the project UUID in `genesis.init.json`, gets its own local identity and can share matching indexes until its data changes. `genesis workspace register .` registers a folder, `genesis workspace unregister <alias>` removes the alias and `genesis gc` reports unused projections.
+
+### Supported files
+
+| Input | Import details |
+| --- | --- |
+| MD, TXT, CSV, HTML, JSON, XML | Genesis stores the original and normalizes text for analysis. |
+| EPUB, DOCX, ODT, DOC | Legacy DOC files require `wvWare`. |
+| XLSX, XLSM, ODS | Includes cell addresses, saved values and formulas. |
+| PDF | Install Poppler with `pdftotext` and `pdfimages`. Scans without a text layer stay in `no_text` until you supply a text edition. |
+| TeX, PDF + TeX | Pair a PDF with the matching TeX edition to preserve equations. |
+
+```bash
+genesis add book.pdf --tex book.tex --id book --workspace library
+```
+
+Embedded images go to `documents/<id>/media/`. The optional media analysis matches captions and headings using text. It performs no OCR or image recognition.
+
+## AI analysis
+
+Run `genesis setup` to choose defaults for your user account. `genesis setup --show` prints them. New workspaces inherit the provider and language. For an existing workspace, pass `--provider` and `--language` to the analysis command.
+
+| Mode | Use it for | Example |
+| --- | --- | --- |
+| Core | Local files and Git. AI commands require an explicit provider or an external agent. | `genesis setup --mode core` |
+| AI | Analysis with a signed-in Codex CLI or Claude Code. | `genesis setup --mode ai --provider codex --language en` |
+| Full | AI plus both local indexes for new workspaces. | `genesis setup --mode full --provider claude --language en` |
+
+Sign in with `codex login` or `claude auth login`. Check your sign-in status, inspect the model choices and preview the work locally. You can override models and reasoning effort per stage in `genesis.models.json`.
+
+```bash
+genesis ai status
+genesis ai models --workspace library
+genesis process --workspace library --dry-run
+```
+
+> **Data and account usage.** AI commands can send document excerpts, questions and knowledge records to the selected provider and consume your account quota. A full `process` run **automatically approves proposals**, including pending ones from earlier runs. Use `--until knowledge` to inspect them first.
+
+### Run in stages
+
+Run the first command to build the structure. Open `library/documents/manual/index.md` and follow a link to a source section. Run the second command to generate proposals. Substitute `claude` for `codex` to use Claude Code.
+
+```bash
+genesis process --workspace library --until structure --provider codex --language en
+genesis process --workspace library --until knowledge --provider codex --language en
+```
+
+Open `knowledge/index.md` inside the workspace. Each proposal has a SHA-256 identifier. Use it in `genesis knowledge review <sha> --workspace library` to inspect the proposed matches. `knowledge accept` records a decision, `knowledge review --auto` delegates it to AI, and `knowledge review --override` records a correction with a reason.
+
+To run or resume the **full workflow**, use the following command. Repeat it with the same model and batching options after an interruption. Use `--next` for one planned step.
+
+```bash
+genesis process --workspace library --provider codex --language en --workers 4 --adaptive-batching
+```
+
+| Stage | What happens | Where to look in the workspace |
+| --- | --- | --- |
+| 1. Structure | AI groups the text into sections. Genesis checks coverage and references. | `documents/<id>/index.md`, `documents/<id>/validation.json` |
+| 2. Schema | With a profile enabled, AI proposes types and fields, then reviews them in batches and across the whole catalog. | `schemas/index.md` |
+| 3. Extraction | AI proposes artifacts, mentions, claims and relationships linked to quotations. | `knowledge/changes/`, `knowledge/reviews/` |
+| 4. Review | Genesis resolves identities and aliases. Each accepted entity gets a card with a UUID. | `knowledge/artifacts/<uuid>.md` |
+| 5. Relations and time | Relation Discovery looks for links across documents that share entities. Temporal orders events. Inferred relations carry the `inferred` label. | `projections/index.md`, `projections/chronology/index.md` |
+| 6. Revisions and views | Genesis compares editions with accepted knowledge and refreshes enabled views as inputs change. | `knowledge/deltas/`, `projections/manifest.json` |
+
+Genesis skips stages that have no work to do. To run a specific analysis from the workspace directory, use the commands below. Each can call the AI provider.
+
+| Task | Command |
+| --- | --- |
+| Analyze a single document | `genesis analyze manual --stage structure` or `genesis analyze manual --stage knowledge` |
+| Discover and review schema extensions | `genesis schema discover`, then `genesis schema review` |
+| Find relationships across documents | `genesis knowledge discover --workers 4` |
+| Build a chronology | `genesis knowledge temporal --workers 4` |
+| Compare two editions with accepted knowledge | `genesis knowledge delta manual --from 1 --to 2` |
+
+### Monitor and control a run
+
+```bash
+genesis status --workspace library --watch
+```
+
+Open the dashboard in another terminal to see progress, elapsed time, ETA, workers, batches and knowledge counts. Watching is passive until you start a step. Pressing `Enter` on **Review** starts automatic approval of the entire displayed series.
+
+| Keys | Action |
+| --- | --- |
+| `←` `→`, `Enter` | Select and start the next available step in **FLOW**. |
+| `↑` `↓`, `Enter`, `b` | Select a document, expand its details or open the batch map. |
+| `-` `+` | Adjust the number of concurrent workers. |
+| `p`, `r`, `q` | Pause processing, resume it or close the dashboard while processing continues. |
+
+### Profiles and optional checks
+
+- **Profiles** guide extraction. Use `genesis init call --profile grants` for a grant call or `genesis schema use technical --workspace library` for manuals. Other profiles include `auto`, `generic`, `legal`, `literature` and `scientific`. Inspect the result with `genesis schema show --workspace library`.
+- **Cross-check** looks for missing links between artifacts and source passages before review. Add `--crosscheck strict` to `plan` or `process` for full coverage, or `--crosscheck adaptive` for a selection based on current indexes.
+- **Reconcile** compares claims about the same entity across sources. Add `--reconcile` to `plan` to estimate the work or to `process` to include it. Both Reconcile and Cross-check are off by default.
+- **Temporal Discovery** runs separately after Temporal. Preview with `genesis knowledge temporal-discovery --workspace library --plan`. Remove `--plan` to have AI link event descriptions, narrow dates and identify conflicts or storylines. Read `projections/chronology/discovery.md`.
+
+## Search
+
+After review, search the accepted cards and sections by keyword or topic. These commands work locally, even without Docker.
+
+```bash
+genesis search "filter" --workspace library
+genesis retrieve "routine maintenance" --workspace library
+genesis context "filter" --workspace library --budget 1200
+```
+
+`search` finds names, aliases and sections. `retrieve` ranks possible sources by relevance. `context` collects passages and citations within an approximate token budget. Check the linked Markdown passage to verify a claim.
+
+Use a UUID from the results to open a card and explore its links. Run these commands inside the workspace, replacing `<uuid>` with the actual value.
+
+```text
+genesis artifact <uuid>
+genesis relations <uuid> --depth 2
+genesis timeline <uuid> --chronological
+```
+
+For an **AI answer with citations**, use `ask`. For a comparison that needs several rounds of searching and a separate check of the claims, use `research`. Both leave accepted knowledge unchanged.
+
+```bash
+genesis ask "How often should I inspect the filter?" --workspace library --language en
+genesis research "Which manuals give different inspection intervals?" --workspace library --language en --trace
+```
+
+## Indexes
+
+One local Docker Compose project serves all workspaces. **Neo4j** mirrors document structure and relationships. **PostgreSQL with pgvector** indexes short descriptions of cards and sections. **Qwen3-Embedding-0.6B** computes embeddings locally. The first start downloads container images and model weights.
+
+With Docker and Compose running, enable indexes for an existing workspace after building its document structure. On Windows, use Linux containers in Docker Desktop.
+
+```bash
+genesis services start
+genesis services status
+genesis project indexes --workspace library --backend both
+genesis project indexes --workspace library --status
+```
+
+For one index, set `--backend neo4j` or `--backend pgvector`. With an up-to-date Neo4j index, replace the name below with a card from `search` to see a tree of relationships with quotations.
+
+```bash
+genesis graph "Filter" --workspace library --depth 2 --quotes
+```
+
+- `process` refreshes enabled indexes as the knowledge changes. If services go offline, file processing can continue. Use `genesis services sync` to retry pending updates once the services are available.
+- `genesis services stop` stops the shared containers and preserves their data. `genesis project indexes --workspace library --disable` disables indexing for that workspace.
+- Keep the private `indexes.env` file with your service credentials outside Git. Back it up before moving an installation that uses existing Docker volumes.
+
+## Projections
+
+A **projection** is a view built from workspace data for a particular reader or application. For example, a grant application can use the same accepted requirements to display a Markdown checklist and load a JSON table of fields.
+
+### Rebuild or publish
+
+To regenerate the standard Markdown from saved inputs, run `genesis project markdown manual --workspace library` for one structured document or `genesis project knowledge --workspace library` for the workspace. `genesis project media manual --workspace library` extracts embedded images from the current revision.
+
+To publish a versioned set for an application, use the built-in `knowledge` target. The runtime validates the catalog and relationships before publishing `catalog.json`, `relations.json` and `index.md` together. If a build fails, consumers can still read the previous publication.
+
+```bash
+genesis project list --workspace library
+genesis project build knowledge --workspace library --plan
+genesis project build knowledge --workspace library
+genesis project status knowledge --workspace library
+genesis project read knowledge index.md --workspace library
+```
+
+Once the workspace has accepted artifacts, use `genesis project validate --workspace library` to compare a replay of Git history with a clean rebuild. Add `--indexes` to include the local databases.
+
+### Custom definitions and agents
+
+1. Start with a [sample JSON definition](docs/GenesisSchemas/projection-definition/projection.json), write a definition with the [Go SDK](projection/sdk.go), or describe the output to AI using `genesis project design <id> --prompt "…"`.
+2. Preview a JSON definition with `genesis project import <file> --plan`. Remove `--plan` to install it, then use `project build` and `project read`. Use `project review` and `project enhance` for AI-assisted review and suggested improvements.
+3. Share definitions through `project export` and a parent directory's `.genesis/projections/` library. Inspect available versions with `project registry` and pin one with `project use`. The standard workflow refreshes pinned `auto` targets when their inputs change.
+
+`genesis init` installs workspace skills in `.agents/skills/` and `.claude/skills/`. Run `genesis skills --json` to see actions and parameters. In a session opened in the workspace, ask the agent to use `genesis-structure`, `genesis-knowledge` or `genesis-projection-designer`. Go applications can invoke actions through [`genesis.Invoke`](actions.go).
+
+## Local API
+
+Start a read-only server for one workspace. It listens on `127.0.0.1` and prints the URL and the path to a temporary token file. Every request needs a Bearer token.
+
+```bash
+genesis serve --workspace library --port 7890
+```
+
+In a second Bash terminal, replace the path with the one printed by the server.
+
+```bash
+TOKEN_FILE="/path/to/serve-123.token"
+API="http://127.0.0.1:7890/v1"
+auth="Authorization: Bearer $(cat "$TOKEN_FILE")"
+curl -fsS -H "$auth" "$API/health"
+curl -fsS -H "$auth" "$API/workspaces/library/status"
+```
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/workspaces`, `GET /v1/actions` | List accessible projects and operations. |
+| `GET /v1/workspaces/{ws}/events` | Stream live workspace status via Server-Sent Events, including CLI runs. |
+| `POST /v1/workspaces/{ws}/actions` | Execute an action synchronously. |
+| `POST /v1/workspaces/{ws}/runs` | Start a background job. Use its ID with `GET /v1/runs/{id}/events` for progress and `GET /v1/runs/{id}` for results. |
+
+For multiple projects, use `--root ./calls` instead of `--workspace` to limit access to registered projects directly inside an existing directory. `--write` allows changes. AI operations also require `--allow-ai` and `"ai":true` in the request. Keep the token in your application backend. One token grants the same permissions across all selected projects.
+
+## Build from source
+
+Use **Go 1.25** and Git. From the repository root, run `go test ./...` to test the code. A local build reports `dev` when you run `genesis version`.
+
+**Linux / WSL** · `make build` installs the binary in `~/.local/bin`.
 
 ```bash
 make build
-genesis init library
-genesis add ./book.epub --workspace library --id book --tag literature,epub
-genesis list --workspace library
-genesis status --workspace library
-genesis ai models --workspace library
-genesis plan --workspace library
-genesis history book --workspace library
-git -C library log --oneline
-genesis skills
+export PATH="$HOME/.local/bin:$PATH"
+genesis version
 ```
 
-Po imporcie możesz [wybrać zakres pracy](docs/cli.md#plan-i-przetwarzanie). `genesis process --workspace library --until structure` tworzy strukturę dokumentów, `--until knowledge` kończy na propozycjach, a `--next` wykonuje jeden krok kolejki. Te warianty mogą uruchomić AI. Do lokalnego podglądu służy `genesis plan --workspace library`.
+**Windows** · Build and run the executable from PowerShell.
 
-Po przeniesieniu lub skopiowaniu folderu uruchom w nim `genesis init`. Projekt zachowa swój UUID. Identyczne kopie mogą korzystać z tej samej wersji indeksów. Polecenie `genesis list --workspaces --all` pokaże ich stan, a `genesis gc` wyświetli raport o nieużywanych projekcjach. [Przenoszenie, kopie i sprzątanie](docs/workspaces.md).
-
-Do analizy naboru użyj `genesis init nabor --profile grants`. [Profile dziedzinowe](docs/profiles.md) pozwalają odkrywać typy wymagań i pola z cytatami, przeglądać decyzje oraz przenosić definicje między projektami.
-
-Modele Codex i Claude można dobrać dla każdego etapu w [ustawieniach AI](docs/models.md).
-
-Jeśli książka zawiera wzory i masz źródło TeX tego samego wydania, dodaj oba pliki razem przez `genesis add book.pdf --tex book.tex --id book --workspace library`. Genesis zachowa PDF i obrazy, a do analizy użyje tekstu ze wzorami w TeX-u. [Przykład importu i weryfikacji](docs/tex.md).
-
-`make build` wymaga Go 1.25 i instaluje program w `~/.local/bin`. Genesis używa lokalnego Gita do wersjonowania workspace. Po aktualizacji starszego katalogu ponów `genesis init <directory>`, aby przenieść wydania do historii Git. Import PDF korzysta z `pdftotext` i `pdfimages` z pakietu Poppler, a DOC z `wvWare`. Dla analizy otwórz sesję agenta w katalogu `library` i poproś o użycie `genesis-structure` na dokumencie `book`. Możesz również wybrać dostawcę z CLI.
-
-[Automatyczny przebieg](docs/process.md) uruchomisz przez `genesis process --workspace library`. Genesis wyśle dane do skonfigurowanego dostawcy AI, sprawdzi dokumenty, automatycznie zatwierdzi propozycje, porówna wydania i odświeży widoki. Po przerwaniu powtórz komendę. `status` i `plan` działają lokalnie. `genesis knowledge delta book --workspace library` pokazuje zmiany zatwierdzonej wiedzy. Cross-check jest domyślnie wyłączony. Aby dodać audyt do przebiegu, użyj `--crosscheck strict` lub `--crosscheck adaptive`. Możesz też uruchomić [osobny audyt](docs/knowledge.md) bez zatwierdzania zmian.
-
-[Lokalne indeksy pgvector i Neo4j](docs/indexes.md) uruchomisz przez `./deploy/start.sh`. Włącz je przez `genesis project indexes --workspace library`. Przebieg `process` odświeża je niezależnie od ustawień audytu. Po włączeniu projekcji `add` automatycznie odświeża graf. Neo4j odwzorowuje strukturę plików i relacje. pgvector indeksuje tylko krótkie opisy kart i sekcji. Domyślny [Qwen3-Embedding-0.6B](docs/indexes.md#zmiana-modelu-na-qwen3) pracuje lokalnie. Po aktualizacji z E5 ponów `./deploy/start.sh` i `genesis project indexes` dla każdego aktywnego workspace. `genesis retrieve "szukane zagadnienie" --workspace library` prowadzi do Markdown. `genesis context "szukane zagadnienie" --workspace library --budget 1200` dobiera fragmenty ze źródeł. Oba polecenia można też uruchomić bez baz.
-
-Po zatwierdzeniu tożsamości `process` uruchamia [Relation Discovery](docs/GenesisSchemas/discovery/README.md), gdy różne dokumenty mają relacje ze wspólnym artefaktem i różnymi sąsiadami. Sam ten etap uruchomisz przez `genesis knowledge discover --workspace library --workers 4`. Zatwierdzone wnioski są oznaczone jako `inferred` w kartach, `relations` i `ask`.
-
-Aby zatrzymać przebieg przed zatwierdzeniem artefaktów, użyj `genesis process --workspace library --until knowledge`. [Zakres ekstrakcji](docs/process.md#do-propozycji-artefaktów) możesz sprawdzić lokalnie z `--dry-run`.
-
-Następnie [Temporal](docs/GenesisSchemas/temporal/README.md) buduje chronologię z cytatami i zleca AI sprawdzenie dat. [Reconcile](docs/process.md#opcjonalny-reconcile) porównuje informacje o tym samym artefakcie w różnych dokumentach tylko na żądanie. Koszt sprawdzisz przez `genesis plan --workspace library --reconcile`. Pełne porównanie możesz dodać do `process` opcją `--reconcile` lub zlecić osobno. Otwórz `projections/chronology/index.md` lub `projections/reconcile/index.md` w katalogu workspace, aby sprawdzić wynik.
-
-```bash
-genesis knowledge temporal --workspace library --workers 4
-genesis timeline --workspace library --from 1750 --to 1800
-genesis knowledge reconcile --workspace library --workers 4
+```powershell
+go build -o .\genesis.exe .\cmd\genesis
+.\genesis.exe version
 ```
 
-Po Temporal można dodatkowo uruchomić [Temporal Discovery](docs/GenesisSchemas/temporal-discovery/README.md). Polecenie `genesis knowledge temporal-discovery --workspace library --plan` pokazuje lokalnie zakres analizy. Uruchomienie bez `--plan` zleca AI szukanie powiązań, rozbieżności, ograniczeń dat i wątków. Wyniki znajdziesz w `projections/chronology/discovery.md`.
+**Release packages** · With Make and Python 3 installed, run `make release` to create the four archives and `SHA256SUMS` in `dist/`. Git ignores this directory. Running the [release workflow](.github/workflows/release.yml) manually in GitHub Actions tests the code and builds the packages without publishing them. Pushing a new `vX.Y.Z` tag triggers tests and publication to [GitHub Releases](https://github.com/nestai-tools/genesis/releases).
 
-W dużych dokumentach `genesis process --workspace library --provider codex --workers 8 --adaptive-batching` uruchamia [równoległą ekstrakcję](docs/process.md#równoległe-partie-jednego-dokumentu) z podziałem trudnych partii i wznowieniem z lokalnej pamięci.
+## Technical reference
 
-Uruchom `genesis status --workspace library --watch`. Na pasku `FLOW` wybierz następny krok strzałkami `←` lub `→` i uruchom go klawiszem `Enter`. W wierszu `WORKERS` klawisze `-` i `+` zmieniają [limit równoległych wywołań AI](docs/process.md#zmiana-liczby-workerów) w trakcie pracy. Klawisz `p` wstrzymuje przebieg, `r` go wznawia, a `q` zamyka pulpit. Strzałki `↑` i `↓` wybierają dokument, `Enter` rozwija jego szczegóły. Klawisz `b` otwiera [mapę partii](docs/process.md#mapa-partii). [Instrukcja TUI i A2UI](docs/process.md#podgląd-w-terminalu) opisuje też układ AI i strumienie wyjściowe.
+Use `genesis help` to list commands and `genesis <command> --help` for flags. The detailed guides and implementation notes below are in Polish.
 
-`add` zapisuje [osadzone obrazy](docs/media.md) w `library/documents/book/media/`. Dla książki dodanej wcześniej użyj `genesis project media book --workspace library`. Opcjonalny `genesis-media` dopasowuje obrazy do nagłówków i podpisów na podstawie samego tekstu.
-
-Po analizie otwórz `library/documents/book/index.md`. Indeks prowadzi do sekcji, pełnego tekstu, struktury i raportu walidacji. Jeśli książka była analizowana starszą wersją Genesis, odtwórz ten katalog bez użycia AI poleceniem `genesis project markdown book --workspace library`.
-
-Po zbudowaniu struktury poproś agenta o użycie `genesis-knowledge` dla książki. Otwórz `library/knowledge/index.md`, żeby przejrzeć artefakty i ich powiązania ze źródłami. Opcjonalny `genesis-crosscheck` oferuje kontrolę pełną (`strict`) lub selektywną (`adaptive`).
-
-`genesis knowledge review <change-sha256> --auto --workspace library` zleca AI rozstrzygnięcie kolizji nazw i zatwierdza propozycję. [Historia decyzji i korekty](docs/knowledge.md#sprawdzenie-i-zmiana-decyzji) pozostają dostępne przez `review` i `review --override`.
-
-Zatwierdzenie tworzy `library/projections/index.md`. W starszym workspace uruchom raz `genesis project knowledge --workspace library`. Polecenia `search` i `context` działają lokalnie. `ask` zleca dostawcy AI zaplanowanie wyszukiwania i odpowiedź z cytatami. W otwartej sesji agenta możesz skorzystać ze skilla `genesis-ask`. Do porównań z kolejnymi rundami poszukiwań i osobną recenzją twierdzeń służą [`research`](docs/research.md) oraz skill `genesis-research`.
-
-```bash
-genesis search "zegarek" --workspace library
-genesis context "zegarek" --budget 1200 --workspace library
-genesis ask "Kto nosi zegarek i co się z nim dzieje?" --workspace library
-genesis research "Porównaj oba zegarki i sprawdź, do kogo należą." --workspace library --trace
-```
-
-- [Pytania z cytatami](docs/ask.md) · [Porównanie trzech książek w demo1](docs/demo1-queries.md)
-- [Od źródeł do interaktywnej sceny w demo1](docs/demo1-scene.md)
-- [Nawigacja po wiedzy, budżet kontekstu i projekcje w Go](docs/navigation.md)
-- [Walidacja odbudowy z Git i pomiary dla demo1](docs/validation.md)
-- [Analiza artefaktów, kontrola i zatwierdzanie](docs/knowledge.md)
-- [Indeks implementacji](docs/README.md#co-działa) · [Składnia, opcje i przykłady CLI](docs/cli.md)
-- [Historia Git, migracja i przywracanie](docs/git.md)
-- [Skille i integracja z przyciskami](docs/agents.md)
-- [Genesis Knowledge Schema v1](docs/GenesisSchemas/README.md)
-- [Historia zmian](CHANGELOG.md)
+- [Documentation index](docs/README.md) · [Full CLI reference](docs/cli.md) · [Installation](docs/installation.md) · [Releases](docs/releases.md)
+- [Feature guide](docs/features.md) · [Workspace registry](docs/workspaces.md) · [Git history](docs/git.md) · [Images](docs/media.md) · [TeX](docs/tex.md)
+- [Workflow and terminal](docs/process.md) · [AI models](docs/models.md) · [Profiles](docs/profiles.md) · [Review decisions](docs/knowledge.md) · [Knowledge Schema v1](docs/GenesisSchemas/README.md)
+- [Relation Discovery](docs/GenesisSchemas/discovery/README.md) · [Temporal](docs/GenesisSchemas/temporal/README.md) · [Temporal Discovery](docs/GenesisSchemas/temporal-discovery/README.md)
+- [Indexes](docs/indexes.md) · [Graph](docs/graph.md) · [Context](docs/navigation.md) · [Cited answers](docs/ask.md) · [Research](docs/research.md)
+- [Agents](docs/agents.md) · [Projection design](docs/projection-designer.md) · [Projection SDK and Runtime](docs/projection-sdk.md) · [Validation](docs/validation.md) · [HTTP and SSE](docs/serve.md)
+- [Comparing three books](docs/demo1-queries.md) · [Interactive scene](docs/demo1-scene.md) · [Grant application example](docs/grantoza.md)
+- [Roadmap](docs/roadmap.md) · [Open tasks](docs/TODO.md) · [Changelog](CHANGELOG.md)

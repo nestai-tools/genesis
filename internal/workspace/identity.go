@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/platform"
 )
 
 const markerFile = ".genesis/instance.json"
@@ -141,15 +141,7 @@ func canonical(directory string) (string, error) {
 
 // An inode is only a move hint together with the local UUID and a missing
 // prior location. It is never a database key or a permanent project ID.
-func directoryKey(root string) string {
-	info, err := os.Stat(root)
-	if err == nil {
-		if st, ok := info.Sys().(*syscall.Stat_t); ok {
-			return fmt.Sprintf("%d:%d", st.Dev, st.Ino)
-		}
-	}
-	return ""
-}
+func directoryKey(root string) string { return platform.DirectoryKey(root) }
 
 func legacySpace(root string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(root))) }
 

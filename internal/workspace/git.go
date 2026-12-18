@@ -25,11 +25,11 @@ type repository struct {
 
 // Do not inherit the directory or index of a Git process that invoked Genesis.
 func (r repository) command(args ...string) *exec.Cmd {
-	cmd := exec.Command("git", append([]string{"--literal-pathspecs", "-c", "core.autocrlf=false", "-c", "protocol.ext.allow=never"}, args...)...)
+	cmd := exec.Command("git", append([]string{"--literal-pathspecs", "-c", "core.autocrlf=false", "-c", "core.longpaths=true", "-c", "protocol.ext.allow=never"}, args...)...)
 	cmd.Dir = r.root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		switch key {
+		switch strings.ToUpper(key) {
 		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX", "GIT_NAMESPACE", "GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS":
 			continue
 		}
@@ -64,7 +64,7 @@ func (r repository) gitInput(input string, args ...string) ([]byte, error) {
 
 func (r repository) text(args ...string) (string, error) {
 	out, err := r.git(args...)
-	return strings.TrimSuffix(string(out), "\n"), err
+	return strings.TrimRight(string(out), "\r\n"), err
 }
 
 // Head pins the commit while a workspace operation holds the publication lock.
@@ -109,7 +109,7 @@ func openRepository(root string) (repository, error) {
 	if err != nil {
 		return r, err
 	}
-	if top != r.root {
+	if filepath.Clean(top) != r.root {
 		return r, fmt.Errorf("%s must have its own Git repository, run genesis init", r.root)
 	}
 	return r, nil

@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
+
+	"github.com/nestai-tools/genesis/internal/platform"
 )
 
 // Only the fields needed for local diagnostics and generation retention.
@@ -55,7 +56,7 @@ func processing(root string, now time.Time) bool {
 	if p.Phase == "paused" || p.Phase == "running" {
 		if f, err := d.Open(".genesis/run.lock"); err == nil {
 			defer f.Close()
-			if syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) == syscall.EWOULDBLOCK {
+			if platform.Lock(f, false, true) == platform.Busy {
 				return true
 			}
 		}
@@ -110,11 +111,7 @@ func ProjectionGuard(exclusive bool) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	mode := syscall.LOCK_SH
-	if exclusive {
-		mode = syscall.LOCK_EX | syscall.LOCK_NB
-	}
-	if err := syscall.Flock(int(f.Fd()), mode); err != nil {
+	if err := platform.Lock(f, exclusive, exclusive); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("active projection operation: %w", err)
 	}

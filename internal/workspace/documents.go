@@ -116,7 +116,7 @@ func Import(root, path, id string, tags []string, tex string, archive func(root,
 	if _, err := os.Stat(r.migrationPath(id)); !errors.Is(err, fs.ErrNotExist) {
 		return AddResult{}, errors.New("run genesis init to finish source migration")
 	}
-	meta := filepath.Join("sources", id, documentMetadata)
+	meta := "sources/" + id + "/" + documentMetadata
 	doc, err := readDocument(filepath.Join(r.root, meta), id)
 	if errors.Is(err, fs.ErrNotExist) {
 		doc = Document{ID: id}

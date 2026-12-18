@@ -1,5 +1,16 @@
 # Historia zmian
 
+## 2026-12-18 · Lokalne API i wydania
+
+- [`genesis serve`](docs/serve.md) udostępnia HTTP i SSE dla aplikacji takich jak Grantoza 2. Obsługuje filtrowanie workspace, tworzenie naborów, import, akcje, zadania w tle i sterowanie przebiegiem. Token jest wymagany, zapis i wywołania AI są opcjonalne.
+- [Workflow GitHub Actions](docs/releases.md) obsługuje ręczną próbę wydania i publikację archiwów z sumami SHA-256 po wypchnięciu tagu. `genesis version` pokazuje wersję binarki.
+
+## 2026-12-18 · Instalacja na Windowsie i Linuxie
+
+- [Pakiety x64 i ARM64](docs/installation.md) obejmują instalatory użytkownika, sumy SHA-256 i lokalny zestaw Compose. Genesis obsługuje blokady Windows, długie ścieżki Git i uruchamianie kolejnych kroków z terminala.
+- [`doctor`, `setup` i `services`](docs/cli.md#instalacja-i-usługi) diagnozują narzędzia, konfigurują Core, AI lub Full oraz sterują usługami z dowolnego katalogu.
+- Gdy bazy są niedostępne, zwykła analiza może działać na Markdown. `status` i `watch` sygnalizują zaległości. Po uruchomieniu usług Genesis ponawia synchronizację zarejestrowanych projektów.
+
 ## 2026-12-18 · Definicje przenośne i projektowanie z AI
 
 - [Biblioteki projekcji](docs/projection-designer.md) obejmują profilowe przypięcia, dziedziczenie, import i eksport z pełnym zestawem zależności oraz jawne migracje.

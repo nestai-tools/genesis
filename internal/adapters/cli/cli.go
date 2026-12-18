@@ -12,6 +12,11 @@ import (
 const usage = `Usage: genesis <command>
 
 Commands:
+  version            Show the release version.
+  serve              Start the local HTTP API with progress events.
+  doctor             Check local tools, AI logins and index capabilities.
+  setup              Configure Core, AI or Full for this user.
+  services           Start, stop, restart, inspect, log or sync local indexes.
   init [directory]   Initialize and register a workspace.
   add <file>         Import a document into the current or selected workspace.
   list               Show list options for documents and registered workspaces.
@@ -73,6 +78,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
+	case "serve":
+		return runServe(args[1:], stdout, stderr)
+	case "version", "--version":
+		fmt.Fprintln(stdout, "genesis", Version)
+		return 0
+	case "doctor", "setup", "services":
+		return runSystem(args[0], args[1:], stdout, stderr)
 	case "init":
 		return runInit(args[1:], stdout, stderr)
 	case "add":

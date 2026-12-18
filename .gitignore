@@ -8,3 +8,6 @@
 
 # Optional local Docker credentials
 indexes.env
+
+/bin/genesis.exe
+/dist/

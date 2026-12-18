@@ -11,9 +11,9 @@ import (
 	"os"
 	"path"
 	"strings"
-	"syscall"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/platform"
 )
 
 const releaseSchema = "genesis.release/v1"
@@ -133,7 +133,7 @@ func syncFolder(dir *os.Root, name string) error {
 		return err
 	}
 	defer f.Close()
-	return f.Sync()
+	return platform.SyncFolder(f)
 }
 
 // An interrupted write never truncates the previous checkpoint or pointer.
@@ -177,11 +177,14 @@ func lockStore(dir *os.Root, target string) (*os.File, error) {
 		return nil, err
 	}
 	lockName := storage + target + "/build.lock"
-	f, err := dir.OpenFile(lockName, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	if st, err := dir.Lstat(lockName); err == nil && !st.Mode().IsRegular() {
+		return nil, errors.New("invalid build lock")
+	}
+	f, err := dir.OpenFile(lockName, os.O_CREATE|os.O_RDWR|platform.NoFollow, 0600)
 	if err != nil {
 		return nil, err
 	}
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err = platform.Lock(f, true, true); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("another build owns %q: %w", target, err)
 	}

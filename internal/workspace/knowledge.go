@@ -64,7 +64,7 @@ func (r repository) generatedChanges(tmp, scope string, files, previous map[stri
 	}
 	var paths []string
 	for path := range files {
-		if !strings.HasPrefix(path, scope+"/") || !filepath.IsLocal(path) || filepath.Clean(path) != path {
+		if !strings.HasPrefix(path, scope+"/") || !filepath.IsLocal(path) || filepath.ToSlash(filepath.Clean(path)) != path {
 			return nil, fmt.Errorf("invalid knowledge path %q", path)
 		}
 		paths = append(paths, path)

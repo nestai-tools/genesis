@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/platform"
 )
 
 const registryVersion = 2
@@ -380,15 +381,8 @@ func findRoot() (string, error) {
 }
 
 func registryPath() (string, error) {
-	data := os.Getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(data) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		data = filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(data, "genesis", "workspaces.json"), nil
+	dir, err := platform.DataDir()
+	return filepath.Join(dir, "workspaces.json"), err
 }
 
 func lockRegistry() (string, *os.File, error) {

@@ -7,9 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-	"syscall"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/platform"
 	"github.com/nestai-tools/genesis/internal/watchui"
 )
 
@@ -63,7 +63,7 @@ func startWatchStep(root string, args ...string) error {
 	// A new session keeps the step alive after q or a terminal disconnect.
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = root
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	platform.Detach(cmd)
 	cmd.Stderr = log
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("Step failed · see %s", path)

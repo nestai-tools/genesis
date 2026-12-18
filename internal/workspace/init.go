@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/system"
 )
 
 const (
@@ -41,6 +42,9 @@ func DefaultAISettings() AISettings {
 
 // Init prepares a local workspace and returns its absolute root directory.
 func Init(directory string) (string, error) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return "", errors.New("Git is required to initialize a workspace. Install Git, reopen the terminal and run genesis doctor")
+	}
 	root, err := prepareWorkspace(directory)
 	if err != nil {
 		return root, err
@@ -121,6 +125,11 @@ func prepareWorkspace(directory string) (string, error) {
 		return "", err
 	}
 	metadata := config{Version: schemaVersion, AI: DefaultAISettings(), Git: &gitSettings{AutoCommit: !exists}}
+	defaults, err := system.Load()
+	if err != nil {
+		return root, err
+	}
+	metadata.AI.Provider, metadata.AI.Language = defaults.Provider, defaults.Language
 	metadata.Workspace.ID = uuid.NewString()
 	metadata.Workspace.Name = filepath.Base(root)
 	data, err := json.MarshalIndent(metadata, "", "  ")
@@ -183,7 +192,7 @@ func initRepository(root string) error {
 	}
 	defer os.RemoveAll(staging)
 	stagedGit := filepath.Join(staging, ".git")
-	command := exec.Command("git", "--git-dir", stagedGit, "--work-tree", staging, "init", "--quiet", "--initial-branch=main")
+	command := exec.Command("git", "-c", "core.longpaths=true", "--git-dir", stagedGit, "--work-tree", staging, "init", "--quiet", "--initial-branch=main")
 	command.Dir = staging
 	if output, err := command.CombinedOutput(); err != nil {
 		if message := strings.TrimSpace(string(output)); message != "" {
@@ -210,7 +219,7 @@ func repositoryReady(path string) (bool, error) {
 	}
 	if !info.IsDir() {
 		// Linked worktrees point to their Git directory from a .git file.
-		if output, err := exec.Command("git", "rev-parse", "--resolve-git-dir", path).CombinedOutput(); err != nil {
+		if output, err := exec.Command("git", "-c", "core.longpaths=true", "rev-parse", "--resolve-git-dir", path).CombinedOutput(); err != nil {
 			return false, fmt.Errorf("resolve %s: %w (%s)", path, err, strings.TrimSpace(string(output)))
 		}
 		return true, nil

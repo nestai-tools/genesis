@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_DB: genesis
       POSTGRES_USER: genesis
-      POSTGRES_PASSWORD: ${GENESIS_PG_PASSWORD:?Run deploy/start.sh}
+      POSTGRES_PASSWORD: ${GENESIS_PG_PASSWORD:?Run genesis services start}
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
@@ -23,7 +23,7 @@ services:
       - "127.0.0.1:17474:7474"
       - "127.0.0.1:17687:7687"
     environment:
-      NEO4J_AUTH: neo4j/${GENESIS_NEO_PASSWORD:?Run deploy/start.sh}
+      NEO4J_AUTH: neo4j/${GENESIS_NEO_PASSWORD:?Run genesis services start}
       NEO4J_server_bolt_advertised__address: localhost:17687
       NEO4J_server_memory_heap_initial__size: 256m
       NEO4J_server_memory_heap_max__size: 1g
@@ -41,7 +41,7 @@ services:
     ports:
       - "127.0.0.1:18091:8091"
     environment:
-      GENESIS_EMBED_TOKEN: ${GENESIS_EMBED_TOKEN:?Run deploy/start.sh}
+      GENESIS_EMBED_TOKEN: ${GENESIS_EMBED_TOKEN:?Run genesis services start}
     read_only: true
     tmpfs: ["/tmp"]
     healthcheck:

@@ -7,7 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
+
+	"github.com/nestai-tools/genesis/internal/platform"
 )
 
 func lockFile(path string) (*os.File, error) {
@@ -23,7 +24,7 @@ func lockFile(path string) (*os.File, error) {
 }
 
 func acquireLock(file *os.File) error {
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+	if err := platform.Lock(file, true, false); err != nil {
 		return fmt.Errorf("lock %s: %w", file.Name(), err)
 	}
 	return nil

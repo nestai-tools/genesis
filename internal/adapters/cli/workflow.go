@@ -227,31 +227,7 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	if dry {
 		action = "plan"
 	} else if execute && !agent && !override && !in.Plan {
-		defaults, err := analysis.Defaults(root)
-		if err != nil {
-			return fail(stderr, command, err)
-		}
-		if in.Language == "" {
-			in.Language = defaults.Language
-		}
-		selection := in.Settings
-		if action == "process" {
-			in.Providers, err = processProviders(root, in.Settings, defaults)
-			// Process uses a non-nil callback to distinguish provider and agent mode.
-			primary := in.Providers["analyze.structure"]
-			in.Settings, generate = primary.Settings, primary.Generate
-		} else {
-			generate, err = localModel(root, action, &in.Settings, defaults)
-		}
-		if err == nil && in.DiscoveryFallback {
-			selection.Model = ""
-			var fallback analysis.Generate
-			fallback, err = localModel(root, "knowledge.verify", &selection, defaults)
-			if in.Providers == nil {
-				in.Providers = map[string]analysis.StageProvider{}
-			}
-			in.Providers["knowledge.discover.fallback"] = analysis.StageProvider{Settings: selection, Generate: fallback}
-		}
+		generate, err = prepareProvider(action, &in)
 		if err != nil {
 			return fail(stderr, command, err)
 		}
@@ -412,6 +388,9 @@ func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
 	}
 	if r.IndexPhase != "" {
 		fmt.Fprintf(out, "Indexes · %s · %s\n", r.IndexBackend, r.IndexPhase)
+		if r.IndexPhase == "deferred" || r.IndexPhase == "offline" {
+			fmt.Fprintln(out, "Using Markdown · run genesis services start to restore indexes.")
+		}
 	}
 	fmt.Fprintf(out, "Process cross-check · %s\n", r.CrosscheckMode)
 	reconcile := "off"
@@ -453,4 +432,36 @@ func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
 		}
 		fmt.Fprintf(out, "Next · %s · genesis plan%s or genesis process%s\n", strings.TrimSpace(r.Next.Action+" "+r.Next.ID), options, options)
 	}
+}
+
+// Both HTTP and CLI runs honor the same per-stage models and worker limits.
+func prepareProvider(action string, in *genesis.Input) (analysis.Generate, error) {
+	root := in.Root
+	var generate analysis.Generate
+	defaults, err := analysis.Defaults(root)
+	if err != nil {
+		return nil, err
+	}
+	if in.Language == "" {
+		in.Language = defaults.Language
+	}
+	selection := in.Settings
+	if action == "process" {
+		in.Providers, err = processProviders(root, in.Settings, defaults)
+		// Process uses a non-nil callback to distinguish provider and agent mode.
+		primary := in.Providers["analyze.structure"]
+		in.Settings, generate = primary.Settings, primary.Generate
+	} else {
+		generate, err = localModel(root, action, &in.Settings, defaults)
+	}
+	if err == nil && in.DiscoveryFallback {
+		selection.Model = ""
+		var fallback analysis.Generate
+		fallback, err = localModel(root, "knowledge.verify", &selection, defaults)
+		if in.Providers == nil {
+			in.Providers = map[string]analysis.StageProvider{}
+		}
+		in.Providers["knowledge.discover.fallback"] = analysis.StageProvider{Settings: selection, Generate: fallback}
+	}
+	return generate, err
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
+	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 type PlanOptions struct {
@@ -42,6 +43,10 @@ type WorkPlan struct {
 }
 
 func Plan(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
+	return planWorkspace(ctx, root, opt, false)
+}
+
+func planWorkspace(ctx context.Context, root string, opt PlanOptions, deferred bool) (WorkPlan, error) {
 	var p WorkPlan
 	if opt.Until != "" && opt.Until != "structure" && opt.Until != "knowledge" {
 		return p, fmt.Errorf("unknown process boundary %q, expected structure or knowledge", opt.Until)
@@ -64,7 +69,7 @@ func Plan(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
 		inv.Until = opt.Until
 		inv.CrosscheckMode = opt.Crosscheck
 		inv.ReconcileEnabled = opt.Reconcile
-		if err := p.build(ctx, dir, inv, lock); err != nil {
+		if err := p.build(ctx, dir, inv, lock, deferred); err != nil {
 			return err
 		}
 		p.WorkspaceStatus = inv.WorkspaceStatus
@@ -73,12 +78,19 @@ func Plan(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
 	return p, err
 }
 
-func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock) error {
+func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock, deferred bool) error {
 	idx, err := readIndex(dir)
 	if err != nil {
 		return err
 	}
-	enabled := idx.Generation != "" || inv.CrosscheckMode == "adaptive"
+	target, err := pendingBackend(dir)
+	if err != nil {
+		return err
+	}
+	if target != "" {
+		idx.Backend = target
+	}
+	enabled := target != "" || idx.Generation != "" || inv.CrosscheckMode == "adaptive"
 	audit := inv.CrosscheckMode != "off"
 	if audit {
 		p.GroupSize = checkGroupSize(inv.CrosscheckMode, p.GroupSize)
@@ -89,6 +101,15 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 			inv.IndexBackend = "both"
 		}
 		inv.IndexPhase = idx.Phase
+		if target != "" {
+			inv.IndexPhase = "pending"
+		}
+		if inv.CrosscheckMode != "adaptive" && (deferred || !indexes.Reachable(ctx, inv.IndexBackend)) {
+			inv.IndexPhase = "offline"
+			if target != "" {
+				inv.IndexPhase = "deferred"
+			}
+		}
 	}
 	var markdown, structure, knowledge, review, deltas []Step
 	known := map[string]bool{}
@@ -260,9 +281,13 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 		if err != nil {
 			return err
 		}
-		if cur.Snapshot != idx.Snapshot || cur.Head != idx.Head {
-			inv.IndexPhase = "pending"
-			p.Steps = append([]Step{{Action: "project.indexes"}}, p.Steps...)
+		if target != "" || cur.Snapshot != idx.Snapshot || cur.Head != idx.Head {
+			if inv.IndexPhase == "offline" || inv.IndexPhase == "deferred" {
+				inv.IndexPhase = "deferred"
+			} else {
+				inv.IndexPhase = "pending"
+				p.Steps = append([]Step{{Action: "project.indexes"}}, p.Steps...)
+			}
 		}
 	}
 	if inv.discoveryTokens > 0 {
