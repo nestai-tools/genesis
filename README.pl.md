@@ -2,15 +2,25 @@
 
 [English](README.md) · **Polski** · **[Pobierz binarki](https://github.com/nestai-tools/genesis/releases)**
 
-**Genesis to lokalny silnik, który zamienia zbiór dokumentów w przeszukiwalną bazę wiedzy z historią zmian.** Działa w terminalu i udostępnia lokalne API. Możesz porównać wydania, przejść od twierdzenia do konkretnego cytatu i wykorzystać wyniki we własnej aplikacji.
+**Genesis to Programmable Knowledge Framework** – środowisko do zaawansowanej analizy dużych zbiorów dokumentów z pomocą AI. Genesis tworzy z dokumentów uporządkowaną przestrzeń roboczą, w której agent AI może śledzić wątki rozproszone na tysiącach stron, porównywać źródła i sprawdzać, z jakich fragmentów wynikają poszczególne ustalenia.
 
 <p align="center">
   <img src="Genesis.png" width="330" alt="Sowa w logo Genesis">
 </p>
 
-W naborze grantowym termin może pojawić się w regulaminie, załączniku i kilku późniejszych zmianach. Genesis pomaga odnaleźć ten termin, wskazać dokument, który go określa, i sprawdzić, co zmieniło się w kolejnym wydaniu. W zbiorze książek możesz prześledzić losy postaci w kilku tomach i otworzyć fragmenty, z których wynikają jej powiązania.
+## Jak Genesis dobiera kontekst dla AI
 
-**Projekt** (`workspace`) to lokalne repozytorium Git. Przechowuje oryginalne pliki, czytelny Markdown, rekordy JSON i decyzje z przeglądów. AI może wyodrębnić osoby, wymagania, zdarzenia i relacje. Opcjonalny graf i indeks wektorowy pomagają odnaleźć źródła. Oba można odbudować z plików projektu.
+Nawet jeśli cały zbiór liczy tysiące stron, do odpowiedzi na pytanie może wystarczyć kilka akapitów z różnych dokumentów. Genesis indeksuje materiały i zapisuje powiązania między nimi w **lokalnym projekcie z historią zmian** (`workspace`). Dzięki temu agent może wrócić do wątku w kolejnej sesji, nawet gdy cały zbiór nie mieści się w oknie kontekstowym modelu.
+
+1. **Porządkowanie źródeł.** AI dzieli dokumenty na sekcje, rozpoznaje osoby, pojęcia i zdarzenia oraz wskazuje relacje między nimi. Genesis zapisuje wyniki w plikach Markdown i JSON obok oryginałów. Git przechowuje historię kolejnych wydań.
+2. **Śledzenie powiązań.** Agent może zacząć od tematu, przejść do powiązanych dokumentów i otworzyć fragmenty, na których opiera się dane twierdzenie. Opcjonalny graf i indeks wektorowy pomagają odnaleźć powiązane treści, nawet gdy autorzy używają różnych określeń.
+3. **Dobór kontekstu do pytania.** Genesis zbiera istotne fragmenty i cytaty w ramach ustalonego przez Ciebie limitu tokenów. W miarę postępów analizy agent może wracać do indeksu po kolejne materiały.
+
+## Co można programować w Genesis?
+
+Za pomocą **profili** określasz, czego AI ma szukać w dokumentach. **Projekcje** pozwalają przedstawić tę samą wiedzę na różne sposoby. Z kilku tomów powieści możesz zbudować chronologię wydarzeń i mapę relacji między postaciami. Z regulaminu naboru i jego kolejnych wersji możesz przygotować tabelę wymagań oraz zestawienie zmian.
+
+Genesis działa w terminalu. Własną aplikację możesz podłączyć przez lokalne API, a nowe projekcje tworzyć za pomocą SDK w Go.
 
 [Instalacja](#instalacja) · [Szybki start](#szybki-start) · [Analiza AI](#analiza-ai) · [Wyszukiwanie](#wyszukiwanie) · [Indeksy](#indeksy) · [Projekcje](#projekcje) · [Lokalne API](#lokalne-api) · [Budowanie ze źródeł](#budowanie-ze-źródeł)
 

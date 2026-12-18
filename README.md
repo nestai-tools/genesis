@@ -2,15 +2,25 @@
 
 **English** · [Polski](README.pl.md) · **[Download binaries](https://github.com/nestai-tools/genesis/releases)**
 
-**Genesis turns a collection of documents into a searchable, versioned knowledge base.** It runs on your computer as a command-line tool or a local API. You can compare editions, trace a claim to the exact passage that supports it, and use the results in your own application.
+**Genesis is an AI-powered Programmable Knowledge Framework for in-depth analysis of large document collections.** It turns a collection of files into a structured workspace where AI agents can follow a topic across thousands of pages, compare sources and trace each finding back to the original passage.
 
 <p align="center">
   <img src="Genesis.png" width="330" alt="Genesis owl logo">
 </p>
 
-Imagine a grant call with rules, annexes and several amendments. Genesis can help you find a deadline, see which document set it and check what changed in the next edition. With a collection of books, you can follow a character across volumes and open the passages behind each connection.
+## How Genesis manages context
 
-The **workspace** is a local Git repository. It keeps original files, readable Markdown, structured JSON records and review decisions together. AI can extract people, requirements, events and relationships. Optional graph and vector indexes help locate evidence. You can rebuild both from the workspace.
+A question about thousands of pages may come down to a few paragraphs scattered across several documents. Genesis indexes the sources and saves the connections between them in a **local, versioned workspace**. An agent can pick up a thread in a later session even when the collection is too large to fit in the model’s context window.
+
+1. **Organize the sources.** AI divides documents into sections and identifies people, concepts, events and relationships. Genesis saves the results in Markdown and JSON alongside the originals. Git tracks changes across editions.
+2. **Follow connections.** An agent can start with a topic, follow links across documents and open the exact passages behind a claim. Optional graph and vector indexes help it find related material even when the wording differs.
+3. **Select context for each question.** Genesis gathers relevant passages and citations within a token budget you set. The agent can return to the index for more evidence as the investigation develops.
+
+## What makes Genesis programmable?
+
+**Profiles** let you define what the AI should look for in your documents. **Projections** turn the same knowledge into different views. From a series of novels, you can build both a timeline of events and a map of character relationships. From successive editions of a grant call, you can produce a table of requirements and a report on what changed.
+
+You can work in the terminal, connect an application through the local API or build custom projections with the Go SDK.
 
 [Installation](#installation) · [Quick start](#quick-start) · [AI analysis](#ai-analysis) · [Search](#search) · [Indexes](#indexes) · [Projections](#projections) · [Local API](#local-api) · [Build from source](#build-from-source)
 
