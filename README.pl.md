@@ -67,37 +67,56 @@ Instalator zapisuje program `genesis` w `~/.local/bin`. Windows i WSL mają osob
 
 ## Szybki start
 
-Porównaj dwa wydania dokumentu **bez konta AI i Dockera**. W pustym katalogu poza repozytorium Git zapisz poniższe zdanie jako `manual.md`. Jeśli nazwa `library` jest już zajęta, wybierz inną.
+**Pięć PDF-ów, jeden zbiór, jedno pytanie.** W bibliotece zepsuła się drukarka. Zgłoszenie, instrukcja, katalog części, stan magazynu i przydział serwisantów są w osobnych plikach. Sprawdź, jak Genesis łączy te informacje.
 
-```text
-Sprawdzaj filtr co 30 dni.
-```
+**[Pobierz pięć PDF-ów (ZIP)](docs/examples/library-pl.zip?raw=true)**, rozpakuj archiwum i otwórz terminal w katalogu z PDF-ami. Przykład wymaga Gita, Popplera i [skonfigurowanego dostawcy AI](#analiza-ai). Sprawdzisz je przez `genesis doctor`. Docker jest opcjonalny.
+
+### 1. Utwórz zbiór i dodaj dokumenty
 
 ```bash
-genesis doctor
 genesis init library
-genesis add manual.md --workspace library --id manual --tag printer,service
-genesis list --workspace library --tag service
-genesis plan --workspace library
+genesis add ticket.pdf --id ticket --workspace library
+genesis add manual.pdf --id manual --workspace library
+genesis add parts.pdf --id parts --workspace library
+genesis add stock.pdf --id stock --workspace library
+genesis add team.pdf --id team --workspace library
+genesis list --workspace library
 ```
 
-W pliku `library/sources/manual/content.md` znajdziesz tekst pierwszego wydania. W swoim pierwotnym pliku `manual.md` zmień `30` na `45`, zapisz plik i dodaj go ponownie z tym samym identyfikatorem.
+Ostatnie polecenie pokaże pięć dokumentów w zbiorze `library`. Wszystkie swoje zbiory wyświetlisz przez `genesis list --workspaces`.
+
+### 2. Uruchom analizę całego zbioru
+
+Polecenia `process` i `ask` wysyłają wybrane fragmenty do dostawcy AI i mogą zużyć limit konta. Pełny przebieg `process` automatycznie zatwierdza propozycje wiedzy.
 
 ```bash
-genesis add manual.md --workspace library --id manual
-genesis history manual --workspace library
-genesis diff manual --from 1 --to 2 --workspace library
-genesis show manual --revision 1 --workspace library
+genesis process --workspace library --language pl
 ```
 
-`diff` pokaże zmianę z 30 na 45 dni. `show` nadal zwróci pierwotne zalecenie kontroli co 30 dni. Aby później porównać **znaczenie** zmian, przeprowadź [analizę AI](#analiza-ai) każdego wydania przed dodaniem następnego.
+W trakcie analizy możesz śledzić postęp w drugim terminalu przez `genesis status --workspace library --watch`.
 
-### Projekty i wersje
+**Efekt analizy** to jeden indeks wiedzy dla pięciu dokumentów. Otwórz `library/knowledge/index.md`. Genesis dzieli dokumenty na sekcje i łączy wzmianki o tych samych obiektach. Na karcie drukarki Orion P4 możesz przejść do cytatów ze zgłoszenia, instrukcji i katalogu części.
+
+### 3. Zadaj pytanie do zbioru
+
+```bash
+genesis ask "Zgłoszenie 204. Co trzeba wymienić, gdzie jest ta część i kto ma się tym zająć?" --workspace library --language pl
+```
+
+**Oczekiwany wynik z przykładowych dokumentów**
+
+> Drukarka Orion P4 w czytelni zgłasza błąd E17. Trzeba wymienić filtr powietrza F-08. W magazynie są trzy sztuki na półce B3. Zgłoszenie należy przekazać Marcie Lis.
+
+Sprawdź cytaty w odpowiedzi. Samo zgłoszenie podaje tylko miejsce, model i kod błędu. Pozostałe informacje pochodzą z czterech innych PDF-ów.
+
+## Projekty i wersje
 
 - `--workspace library` wybiera zarejestrowany katalog z dowolnego miejsca. W projekcie i jego podkatalogach możesz pominąć tę flagę. Ścieżki do dodawanych plików są względne wobec miejsca wywołania.
 - `--id` wskazuje dokument we wszystkich jego wydaniach. Każdemu osobnemu dokumentowi nadaj własny identyfikator. Ponowny import tej samej treści zachowuje numer wydania.
 - `--tag` przyjmuje listę po przecinkach. Możesz też powtarzać flagę. `list` wymaga wszystkich podanych tagów. Opcja `--json` w obsługujących ją poleceniach zwraca dane dla aplikacji.
 - Nowy samodzielny projekt automatycznie zapisuje zmiany w Git. Projekt założony w istniejącym repozytorium zaczyna w trybie ręcznym. Historię sprawdzisz przez `git -C library log --oneline`. Genesis nie wysyła projektu na serwer Git. Przed udostępnieniem historii sprawdź, czy zawiera oryginały i cytaty.
+
+Gdy dodasz kolejne wydanie instrukcji z tym samym `--id manual`, zobaczysz historię przez `genesis history manual --workspace library`. Polecenia `show` i `diff` opisuje [przewodnik po historii dokumentów](docs/git.md).
 
 Rejestr sprawdzisz przez `genesis list --workspaces --all`. Po przeniesieniu, skopiowaniu lub aktualizacji projektu wykonaj w nim `genesis init`. Kopia zachowuje UUID projektu w `genesis.init.json`, dostaje osobny identyfikator lokalny i może współdzielić zgodne indeksy do czasu zmiany danych. `genesis workspace register .` rejestruje katalog, `genesis workspace unregister <alias>` usuwa alias, a `genesis gc` pokazuje nieużywane projekcje.
 
@@ -201,7 +220,7 @@ Po zatwierdzeniu wiedzy zacznij od słowa kluczowego lub tematu. Te polecenia dz
 
 ```bash
 genesis search "filtr" --workspace library
-genesis retrieve "okresowa konserwacja" --workspace library
+genesis retrieve "części zamienne do drukarki" --workspace library
 genesis context "filtr" --workspace library --budget 1200
 ```
 
@@ -218,8 +237,8 @@ genesis timeline <uuid> --chronological
 Aby uzyskać **odpowiedź AI z cytatami**, użyj `ask`. Do porównań wymagających kilku rund wyszukiwania oraz osobnej weryfikacji twierdzeń służy `research`. Oba polecenia pozostawiają zatwierdzoną wiedzę bez zmian.
 
 ```bash
-genesis ask "Jak często sprawdzać filtr?" --workspace library --language pl
-genesis research "Które instrukcje podają różne terminy kontroli?" --workspace library --language pl --trace
+genesis ask "Co oznacza błąd E17 w drukarce Orion P4?" --workspace library --language pl
+genesis research "Porównaj filtry do drukarek Orion P4 i P2. Ile sztuk każdego z nich jest w magazynie?" --workspace library --language pl --trace
 ```
 
 ## Indeksy
@@ -238,7 +257,7 @@ genesis project indexes --workspace library --status
 Aby włączyć tylko jeden indeks, wybierz `--backend neo4j` lub `--backend pgvector`. Gdy indeks Neo4j jest aktualny, podstaw poniżej nazwę karty z `search`, aby zobaczyć drzewo relacji z cytatami.
 
 ```bash
-genesis graph "Filtr" --workspace library --depth 2 --quotes
+genesis graph "Orion P4" --workspace library --depth 2 --quotes
 ```
 
 - `process` odświeża włączone indeksy w miarę zmian wiedzy. W razie niedostępności usług możesz dalej pracować na plikach. Kiedy usługi wrócą, ponów zaległe aktualizacje przez `genesis services sync`.
