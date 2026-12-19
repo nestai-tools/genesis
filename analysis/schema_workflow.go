@@ -8,7 +8,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"strings"
 
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
@@ -135,38 +134,27 @@ func (j *schemaJob) addScan(doc DocumentStatus, st structure, blocks []InputBloc
 	j.proposed = append(j.proposed, nil)
 	j.batches = append(j.batches, workflowBatch{input: input, adaptive: true, apply: func(data []byte) error {
 		var response struct {
-			Proposals []struct {
-				Definition    SchemaType
-				Reason, Quote string
-				Block         int
-			}
+			Proposals []schemaCandidate
 		}
 		if err := json.Unmarshal(data, &response); err != nil {
 			return err
 		}
-		if len(response.Proposals) > 24 {
-			return errors.New("too many schema proposals in one batch")
+		if err := validateCandidates(blocks, response.Proposals); err != nil {
+			return err
 		}
-		var proposals []SchemaProposal
-		for _, p := range response.Proposals {
-			if err := p.Definition.check(); err != nil {
-				return err
-			}
-			if blank(p.Quote, p.Reason) || len(p.Reason) > 1600 || len(p.Quote) > 4096 {
-				return errors.New("schema proposal needs a concise reason and quote")
-			}
-			if !slices.ContainsFunc(blocks, func(b InputBlock) bool {
-				return b.ID == p.Block && strings.Index(b.Text, p.Quote) >= 0 && strings.Index(b.Text, p.Quote) == strings.LastIndex(b.Text, p.Quote)
-			}) {
-				return fmt.Errorf("expected a unique verbatim quote in assigned block %d", p.Block)
-			}
-			proof := SchemaProof{doc.ID, doc.Revision, doc.SHA, doc.StructureSHA, p.Block, p.Quote}
-			id := digest(schemaJSON([]any{j.state.Hash, p.Definition}))
-			proposals = append(proposals, SchemaProposal{ID: id, Base: j.state.Hash, Definition: p.Definition, Reason: p.Reason, Model: settings, Proofs: []SchemaProof{proof}})
-		}
-		j.proposed[i] = proposals
+		j.proposed[i] = j.proposals(doc, settings, response.Proposals)
 		return nil
 	}})
+}
+
+func (j *schemaJob) proposals(doc DocumentStatus, settings Settings, items []schemaCandidate) []SchemaProposal {
+	var proposals []SchemaProposal
+	for _, p := range items {
+		proof := SchemaProof{doc.ID, doc.Revision, doc.SHA, doc.StructureSHA, p.Block, p.Quote}
+		id := digest(schemaJSON([]any{j.state.Hash, p.Definition}))
+		proposals = append(proposals, SchemaProposal{ID: id, Base: j.state.Hash, Definition: p.Definition, Reason: p.Reason, Model: settings, Proofs: []SchemaProof{proof}})
+	}
+	return proposals
 }
 
 func (j *schemaJob) prepareScan(dir *os.Root, inv *inventory, settings Settings) error {
@@ -204,13 +192,22 @@ func (j *schemaJob) prepareScan(dir *os.Root, inv *inventory, settings Settings)
 				src.dir.Close()
 				return err
 			}
+			covered := map[int]bool{}
+			if scan && st.Run.DomainSHA == j.state.Hash {
+				for _, part := range st.Scans {
+					j.proposed = append(j.proposed, j.proposals(doc, st.Run.Settings, part.Candidates))
+					for i := part.First; i <= part.Last; i++ {
+						covered[i] = true
+					}
+				}
+			}
 			for start := 0; start < len(src.blocks); {
 				batch := src.batch(start, len(src.blocks), false)
 				start += len(batch)
 				var selected []block
 				var names []string
 				for _, b := range batch {
-					if scan || len(novel[b.ID]) > 0 {
+					if (scan && !covered[b.ID]) || len(novel[b.ID]) > 0 {
 						selected = append(selected, b)
 						names = append(names, novel[b.ID]...)
 					}
@@ -319,6 +316,10 @@ func (j *schemaJob) reconcile(inv *inventory) {
 // RunSchema reads under the shared lock, runs all agents outside it, then
 // compares the complete input snapshot before publishing any results.
 func RunSchema(ctx context.Context, root, action string, opt WorkflowOptions, generate Generate) (SchemaResult, error) {
+	return runSchema(ctx, root, action, opt, generate, false)
+}
+
+func runSchema(ctx context.Context, root, action string, opt WorkflowOptions, generate Generate, local bool) (SchemaResult, error) {
 	var j schemaJob
 	var out SchemaResult
 	if err := opt.defaults(root, generate); err != nil {
@@ -361,6 +362,9 @@ func RunSchema(ctx context.Context, root, action string, opt WorkflowOptions, ge
 	if err != nil || out.Status != "" {
 		return out, err
 	}
+	if local && len(j.batches) > 0 {
+		return out, errors.New("schema coverage changed before local collection, run again")
+	}
 	phase := "failed"
 	if _, nested := ctx.Value(taskKey{}).(taskReporter); !nested && generate != nil {
 		tracker, err := beginProgress(ctx, root, "step")
@@ -382,6 +386,10 @@ func RunSchema(ctx context.Context, root, action string, opt WorkflowOptions, ge
 	var task *Task
 	if action == "schema.review" {
 		task, err = j.review(ctx, root, opt, generate)
+	} else if action == "schema.discover" && len(j.batches) == 0 {
+		if opt.Ticket != "" {
+			return out, errors.New("stale schema ticket, prepare again")
+		}
 	} else {
 		task, err = exchanges(ctx, root, stage, j.snapshot, opt, generate, j.batches)
 	}

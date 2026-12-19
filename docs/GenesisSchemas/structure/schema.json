@@ -13,6 +13,32 @@
       "type": "string",
       "pattern": "\\S"
     },
+    "schema_scans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "first": {"type": "integer", "minimum": 1},
+          "last": {"type": "integer", "minimum": 1},
+          "candidates": {
+            "type": "array", "maxItems": 24,
+            "items": {
+              "type": "object",
+              "properties": {
+                "definition": {"$ref": "urn:genesis:v1:profile#/properties/types/additionalProperties"},
+                "block": {"type": "integer", "minimum": 1},
+                "quote": {"type": "string", "minLength": 1},
+                "reason": {"type": "string", "minLength": 1}
+              },
+              "required": ["definition", "block", "quote", "reason"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["first", "last", "candidates"],
+        "additionalProperties": false
+      }
+    },
     "blocks": {
       "type": "array",
       "items": {

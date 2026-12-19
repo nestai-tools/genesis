@@ -9,10 +9,8 @@ import (
 // together and the entire opposite side in BOTH children. Every possible
 // two-document bridge therefore remains visible with all its citations.
 func (g discoveryGroup) partition() (discoveryGroup, discoveryGroup, bool) {
-	if n := len(g.Hierarchy); n > 1 {
-		a, b := g, g
-		a.Hierarchy, b.Hierarchy = g.Hierarchy[:n/2:n/2], g.Hierarchy[n/2:]
-		return a, b, true
+	if n := len(g.parts); n > 1 {
+		return packComparisons(g.parts[:n/2]), packComparisons(g.parts[n/2:]), true
 	}
 	var docs []string
 	neighbors := map[string][]string{}
@@ -92,6 +90,9 @@ func discoveryBatch(root *discoveryGroup, snapshot string) workflowBatch {
 				}
 				return nil
 			},
+		}
+		if len(g.parts) > 0 {
+			b.response = "discovery-pack"
 		}
 		// At most four leaves per original group, even on persistent errors.
 		if len(path) < 2 {

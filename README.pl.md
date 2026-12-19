@@ -175,11 +175,11 @@ genesis process --workspace library --provider codex --language pl --workers 4 -
 
 | Etap | Co się dzieje | Gdzie sprawdzić wynik w projekcie |
 | --- | --- | --- |
-| 1. Struktura | AI dzieli tekst na sekcje. Genesis sprawdza pokrycie tekstu i odwołania. | `documents/<id>/index.md`, `documents/<id>/validation.json` |
-| 2. Schemat | Przy aktywnym profilu AI proponuje typy i pola, a potem ocenia je w partiach oraz w całym katalogu. | `schemas/index.md` |
+| 1. Struktura | AI dzieli tekst na sekcje i może od razu zaproponować rozszerzenia profilu. Genesis sprawdza pokrycie tekstu i odwołania. | `documents/<id>/index.md`, `documents/<id>/validation.json` |
+| 2. Schemat | Przy aktywnym profilu Genesis zbiera propozycje, zleca analizę pozostałych bloków i ocenę dowodów oraz całego katalogu. Mała recenzja mieści się w jednym zadaniu. | `schemas/index.md` |
 | 3. Ekstrakcja | AI proponuje artefakty, wzmianki, twierdzenia i relacje z odwołaniami do cytatów. | `knowledge/changes/`, `knowledge/reviews/` |
 | 4. Przegląd | Genesis uzgadnia tożsamości i aliasy. Każdy zatwierdzony obiekt dostaje kartę z UUID. | `knowledge/artifacts/<uuid>.md` |
-| 5. Relacje i czas | Relation Discovery szuka powiązań między dokumentami, w których występują te same obiekty. Temporal porządkuje zdarzenia. Relacje wywnioskowane mają oznaczenie `inferred`. | `projections/index.md`, `projections/chronology/index.md` |
+| 5. Relacje i czas | Relation Discovery szuka powiązań między dokumentami, w których występują te same obiekty. Structural Discovery uzupełnia hierarchię. Temporal porządkuje zdarzenia. Relacje wywnioskowane mają oznaczenie `inferred`. | `projections/index.md`, `projections/chronology/index.md` |
 | 6. Wydania i widoki | Genesis porównuje wydania z zatwierdzoną wiedzą i odświeża aktywne widoki w miarę zmian danych. | `knowledge/deltas/`, `projections/manifest.json` |
 
 Genesis pomija etapy, dla których nie ma pracy. Poniższe polecenia uruchamiają wybrane analizy z katalogu projektu. Każde może wywołać dostawcę AI.

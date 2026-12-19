@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -55,31 +54,20 @@ func TestHierarchyGapsAndEvidence(t *testing.T) {
 	f := Fact{Subject: "linked", Target: "form", Kind: "relation", Predicate: "part_of_form", Source: v.Rows["linked"][0].Source}
 	v.Rows["form"] = append(v.Rows["form"], f)
 	v.Rows["linked"] = append(v.Rows["linked"], f)
-	var group discoveryGroup
-	a := v.hierarchyGroups(b, true, func(g discoveryGroup) { group = g })
-	if a.Checked != 4 || a.Missing != 3 || a.Direct != 1 || a.NoCandidate != 1 || a.Groups != 1 || len(group.Hierarchy) != 2 {
+	a := v.hierarchyAudit(b)
+	if a.Checked != 4 || a.Missing != 3 || a.Direct != 1 || a.NoCandidate != 1 || a.Groups != 0 || len(a.Gaps) != 3 || len(a.Gaps[0].Candidates) != 1 || a.Gaps[0].Candidates[0] != "form" {
 		t.Fatal(a)
 	}
-	left, right, ok := group.partition()
-	if !ok || left.Hierarchy[0].Child.ID != "field" || right.Hierarchy[0].Child.ID != "second" || len(left.Hierarchy[0].Parents) != 1 || left.Hierarchy[0].Parents[0].ID != "form" {
-		t.Fatal(group)
-	}
+	// An old report can still be replayed and its citations must still match.
 	rel := PremiseRelation{Subject: "field", Target: "form", Predicate: "part_of_form", Reason: "scoped", Confidence: "high", Evidence: []string{"qform", "qfield"}}
-	submit := func(p PremiseRelation) error {
-		raw, _ := json.Marshal(map[string]any{"proposals": []PremiseRelation{p}})
-		return group.propose("base", raw)
-	}
-	if err := submit(rel); err != nil {
-		t.Fatal(err)
-	}
-	p := group.Proposals[0]
+	p := Inference{Kind: "hierarchy", PremiseRelation: rel}
 	if _, err := v.inferenceSources(b, p); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range [][]string{{"qform", "qform"}, {"qsecond", "qform"}, {"qfield", "qexternal"}, {"qfield", "qform", "qsecond"}} {
-		bad := rel
+		bad := p
 		bad.Evidence = e
-		if submit(bad) == nil {
+		if _, err := v.inferenceSources(b, bad); err == nil {
 			t.Fatal(e)
 		}
 	}

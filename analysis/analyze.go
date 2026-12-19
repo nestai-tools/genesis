@@ -244,12 +244,6 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 	if err != nil {
 		return Result{}, err
 	}
-	if opt.Stage == "structure" && generate != nil && (opt.Provider == "codex" || opt.Provider == "claude") {
-		schema, err = strictLayoutSchema(schema)
-		if err != nil {
-			return Result{}, err
-		}
-	}
 	skill, err := skills.Instructions("genesis-" + opt.Stage)
 	if err != nil {
 		return Result{}, err
@@ -269,6 +263,34 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 	s.index = signals(ctx)
 	result := Result{Stage: opt.Stage, ID: s.id, Revision: s.rev.Number}
 	r := run{Schema: "genesis.run/v1", DocumentID: s.id, Revision: s.rev.Number, SourceSHA: s.rev.SHA256, ExtractionSHA: s.extractionSHA, Stage: opt.Stage, Settings: opt.Settings, SkillSHA: digest([]byte(skill)), SchemaSHA: digest(schema)}
+	if opt.Stage == "structure" {
+		if process.collectSchema {
+			state, err := readSchema(s.dir)
+			if err != nil {
+				return Result{}, err
+			}
+			if state.Version > 0 && !state.needsReview() && len(schemaJSON(state.Active)) <= 24000 {
+				extra, err := schemaScanInstructions(state.Active)
+				if err != nil {
+					return Result{}, err
+				}
+				schema, err = schemas.Response("structure-scan")
+				if err != nil {
+					return Result{}, err
+				}
+				r.DomainSHA = state.Hash
+				r.SkillSHA = digest([]byte(skill + extra))
+				instructions += extra
+			}
+		}
+		if generate != nil && (opt.Provider == "codex" || opt.Provider == "claude") {
+			schema, err = strictLayoutSchema(schema)
+			if err != nil {
+				return Result{}, err
+			}
+		}
+		r.SchemaSHA = digest(schema)
+	}
 	if opt.Stage == "media" {
 		job := session{source: s, run: &r, schema: schema, instructions: instructions}
 		return job.media(ctx, opt, generate, result)
@@ -393,7 +415,7 @@ func (s *session) sequential(ctx context.Context, opt Options, generate Generate
 		task = withPages(task, s.pageOptions(in.Blocks))
 		pending, err := s.exchange(ctx, &opt, generate, task, func(answer []byte) error {
 			if s.delta == nil {
-				if err := s.structure.extend(answer, batch, false); err != nil {
+				if err := s.extendStructure(answer, batch, false); err != nil {
 					return err
 				}
 				for _, sec := range s.structure.Sections {
@@ -428,6 +450,10 @@ func (s *session) exchange(ctx context.Context, opt *Options, generate Generate,
 	var draft *structure
 	if opt.Stage == "structure" {
 		draft = s.structure
+		if s.run.DomainSHA != "" {
+			opt.Stage = "structure-scan"
+			defer func() { opt.Stage = "structure" }()
+		}
 	}
 	pending, err := exchangeBatch(ctx, s.dir, len(s.run.Batches)+1, opt, generate, task, draft, func(answer []byte) error {
 		if err := apply(answer); err != nil {
@@ -471,7 +497,7 @@ func exchangeBatch(ctx context.Context, dir *os.Root, number int, opt *Options, 
 	} else if err != nil {
 		return nil, err
 	}
-	if err := schemas.Validate(opt.Stage+".response", answer); err != nil {
+	if answer, err = checkedResponse(opt.Stage, answer); err != nil {
 		return nil, fmt.Errorf("batch %d: %w", number, err)
 	}
 	if err := apply(answer); err != nil {

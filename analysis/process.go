@@ -30,6 +30,7 @@ type ProcessOptions struct {
 	BatchSections     int
 	BatchBytes        int
 	AdaptiveBatching  bool
+	collectSchema     bool
 	knowledgeFallback *StageProvider
 }
 type CompletedStep struct {
@@ -160,7 +161,7 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 				reviews = p.Steps[:p.ReviewCount]
 				tracker.snapshot.ReviewTotal = len(reviews)
 			}
-		} else if opt.NextOnly && !(opt.ReviewSeries && continueReviews(previous, p.Next, reviews)) {
+		} else if opt.NextOnly && !collectStructureScans(previous, p.Next) && !(opt.ReviewSeries && continueReviews(previous, p.Next, reviews)) {
 			phase, result.Status, result.Next = "complete", "complete", p.Next
 			return result, nil
 		}
@@ -201,7 +202,7 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		}
 		done := make([]CompletedStep, count)
 		stageOpt, stageGenerate := opt, generate
-		if choice, ok := opt.Providers[first.Action]; ok && generate != nil {
+		if choice, ok := opt.Providers[first.Action]; ok && generate != nil && !first.Local {
 			if choice.Generate == nil {
 				return result, fmt.Errorf("missing provider for %s", first.Action)
 			}
@@ -210,6 +211,14 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 				return result, err
 			}
 			stageGenerate = slots.wrap(choice.Generate)
+		}
+		if first.Action == "analyze.structure" && opt.Until != "structure" {
+			// Only share a source read when the user chose the same model for both stages.
+			scan := opt.Settings
+			if choice, ok := opt.Providers["schema.discover"]; ok && generate != nil {
+				scan = choice.Settings
+			}
+			stageOpt.collectSchema = scan == stageOpt.Settings
 		}
 		// Both extraction models share one pool across all documents. A
 		// pinned model selects the same model for both and disables escalation.
@@ -231,7 +240,7 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		}
 		if tracker != nil && stageGenerate != nil {
 			tracker.nextModel = nil
-			if !strings.HasPrefix(first.Action, "project.") {
+			if !first.Local && !strings.HasPrefix(first.Action, "project.") {
 				tracker.model(stageOpt.Settings)
 			}
 		}
@@ -289,6 +298,10 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 	}
 }
 
+func collectStructureScans(previous Step, next *Step) bool {
+	return previous.Action == "analyze.structure" && next != nil && next.Action == "schema.discover" && next.Local
+}
+
 // Only follow an acceptance into its local refresh (including the last one)
 // or the next proposal the user selected. Never start discovery or a new draft.
 func continueReviews(previous Step, next *Step, remaining []Step) bool {
@@ -326,7 +339,7 @@ func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, ge
 		item.Index = r.Index
 		return item, r.Task, err
 	case "schema.discover", "schema.review", "schema.enrich":
-		r, err := RunSchema(ctx, root, step.Action, opt.WorkflowOptions, generate)
+		r, err := runSchema(ctx, root, step.Action, opt.WorkflowOptions, generate, step.Local)
 		item.Index = r.Index
 		return item, r.Task, err
 	case "knowledge.crosscheck":

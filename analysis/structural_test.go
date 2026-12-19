@@ -53,7 +53,7 @@ func TestStructuralPathValidation(t *testing.T) {
 		}
 	}
 	v.structural = layer
-	if audit := v.withStructure().hierarchyGroups(b, false, nil); audit.Missing != 0 || audit.Inferred != 4 {
+	if audit := v.withStructure().hierarchyAudit(b); audit.Missing != 0 || audit.Inferred != 4 {
 		t.Fatal(audit)
 	}
 	if len(v.Entities) != 2 || len(v.Inferred) != 0 || len(v.Sections[0].Entities) != 0 {

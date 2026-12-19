@@ -2,9 +2,22 @@ package analysis
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 )
+
+// makeTask binds the exact prompt, contract, instructions and model. Bind
+// the source addresses as well, without invalidating unrelated documents.
+func (g temporalGroup) scope() string {
+	var key strings.Builder
+	for _, block := range g.Blocks {
+		p := block.passage
+		fmt.Fprintf(&key, "%s/%d/%d/%d/%d\n", p.sha, p.revision, p.fragment, p.start, block.Block)
+	}
+	return "temporal/v1/" + g.Document + "/" + digest([]byte(key.String()))
+}
 
 // Each original group owns one slot in the progress map. Its leaves run in
 // the same worker, but a deferred retry can finish after its right siblings.
@@ -12,7 +25,7 @@ func temporalBatch(ctx context.Context, root *temporalGroup) workflowBatch {
 	pieces := map[string]temporalGroup{}
 	var window func(temporalGroup, string) workflowBatch
 	window = func(g temporalGroup, path string) workflowBatch {
-		b := workflowBatch{input: g, adaptive: true, partID: path, apply: func(raw []byte) error {
+		b := workflowBatch{input: g, cacheScope: g.scope(), adaptive: true, partID: path, apply: func(raw []byte) error {
 			if err := g.extract(raw); err != nil {
 				return err
 			}
@@ -118,7 +131,7 @@ func temporalReviewBatch(ctx context.Context, root *temporalGroup) workflowBatch
 	}
 	var window func(temporalGroup, string) workflowBatch
 	window = func(g temporalGroup, path string) workflowBatch {
-		b := workflowBatch{input: g, adaptive: true, partID: path, apply: func(raw []byte) error {
+		b := workflowBatch{input: g, cacheScope: g.scope(), adaptive: true, partID: path, apply: func(raw []byte) error {
 			if err := g.review(raw); err != nil {
 				return err
 			}

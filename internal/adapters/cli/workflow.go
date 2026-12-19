@@ -279,6 +279,9 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 			if s.Action == "knowledge.crosscheck" && r.CrosscheckMode == "adaptive" {
 				fmt.Fprintf(stdout, " (full scan estimate, preview selection with knowledge crosscheck --mode adaptive --group-size %d --plan)", r.GroupSize)
 			}
+			if s.Local {
+				fmt.Fprint(stdout, " (local · reuse structure scans)")
+			}
 			if s.Tokens > 0 {
 				fmt.Fprintf(stdout, " (~%d tokens)", s.Tokens)
 			}
@@ -347,10 +350,10 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, r.Index)
 	case analysis.DiscoveryResult:
 		if r.Status == "planned" {
-			fmt.Fprintf(stdout, "Relation discovery · %d pending groups\n", r.PendingGroups)
+			fmt.Fprintf(stdout, "Relation discovery · %d comparisons · %d pending groups\n", r.Comparisons, r.PendingGroups)
 		}
 		if h := r.Hierarchy; h != nil {
-			fmt.Fprintf(stdout, "Hierarchy · %d checked · %d direct · %d inferred · %d missing · %d without candidates · %d pending groups\n", h.Checked, h.Direct, h.Inferred, h.Missing, h.NoCandidate, h.Groups)
+			fmt.Fprintf(stdout, "Hierarchy audit · %d checked · %d direct · %d inferred · %d missing · %d without candidates · see knowledge structural-discovery --plan\n", h.Checked, h.Direct, h.Inferred, h.Missing, h.NoCandidate)
 		}
 		if r.Status == "planned" {
 			break

@@ -242,3 +242,39 @@ func TestTemporalSchemaDiagnostic(t *testing.T) {
 		}
 	}
 }
+
+func TestTemporalReusesOnlyUnchangedInput(t *testing.T) {
+	root := t.TempDir()
+	calls := 0
+	gen := func(_ context.Context, task Task) (json.RawMessage, error) {
+		calls++
+		_, raw, _ := strings.Cut(task.Prompt, "Input JSON\n")
+		var g temporalGroup
+		if err := json.Unmarshal([]byte(raw), &g); err != nil {
+			return nil, err
+		}
+		if g.Stage == "temporal-review" {
+			return temporalDecisions(g), nil
+		}
+		return temporalAnswer(1), nil
+	}
+	opt := WorkflowOptions{Settings: Settings{Model: "model", Provider: "host"}, Workers: 1}
+	run := func(snapshot string, g temporalGroup, want int) {
+		t.Helper()
+		report, _, err := runSynthesis(t.Context(), root, "temporal", SynthesisHeader{Snapshot: snapshot, Groups: 1}, []temporalGroup{g}, nil, opt, gen)
+		if err != nil || calls != want || len(report.(*TemporalReport).Events) != 1 {
+			t.Fatal(err, calls, want)
+		}
+	}
+	g := temporalFixture(1)
+	run("first", g, 2)
+	run("book added", g, 2)
+	g.Blocks[0].passage.revision++
+	run("new edition", g, 4)
+	g.Blocks[0].Artifacts["a"] = "Renamed"
+	run("label changed", g, 6)
+	g.Context = []string{"more context"}
+	run("related concepts changed", g, 8)
+	opt.Model = "updated"
+	run("model changed", g, 10)
+}

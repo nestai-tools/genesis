@@ -19,35 +19,8 @@ type hierItem struct {
 	Evidence struct{ ID, Quote string }
 }
 
-func answerHierarchy(_ context.Context, t analysis.Task) (json.RawMessage, error) {
-	_, input, _ := strings.Cut(t.Prompt, "Input JSON\n")
-	var batch struct {
-		Stage     string
-		Hierarchy []struct {
-			Child     hierItem
-			Predicate string
-			Parents   []hierItem
-		}
-		Proposals []analysis.Inference
-	}
-	if err := json.Unmarshal([]byte(input), &batch); err != nil {
-		return nil, err
-	}
-	if len(batch.Hierarchy) == 0 || len(batch.Hierarchy[0].Parents) != 1 {
-		return nil, fmt.Errorf("unexpected group %s", input)
-	}
-	if batch.Stage == "discovery-review" {
-		if len(batch.Proposals) != 1 || batch.Proposals[0].Kind != "hierarchy" {
-			return nil, fmt.Errorf("expected a single proposed parent")
-		}
-		return json.Marshal(map[string]any{"verdicts": []map[string]string{{"id": batch.Proposals[0].ID, "decision": "accept", "reason": "Confirmed within this form."}}})
-	}
-	h := batch.Hierarchy[0]
-	p := h.Parents[0]
-	if p.Evidence.Quote == "" || h.Child.Evidence.Quote == "" {
-		return nil, fmt.Errorf("missing quotes")
-	}
-	return json.Marshal(map[string]any{"proposals": []analysis.PremiseRelation{{Subject: h.Child.ID, Target: p.ID, Predicate: h.Predicate, Evidence: []string{h.Child.Evidence.ID, p.Evidence.ID}, Reason: "The field belongs to this form.", Confidence: "high"}}})
+func noHierarchyCalls(context.Context, analysis.Task) (json.RawMessage, error) {
+	return nil, fmt.Errorf("duplicate hierarchy AI pass in Relation Discovery")
 }
 
 func TestHierarchySingleDocumentDiscovery(t *testing.T) {
@@ -75,37 +48,20 @@ func TestHierarchySingleDocumentDiscovery(t *testing.T) {
 		return v.(analysis.DiscoveryResult)
 	}
 	start := plan()
-	if start.PendingGroups != 1 || start.Hierarchy.Missing != 1 || start.Hierarchy.Checked != 1 || len(start.Hierarchy.Gaps[0].Candidates) != 1 {
+	if start.PendingGroups != 0 || start.Hierarchy.Missing != 1 || start.Hierarchy.Checked != 1 || len(start.Hierarchy.Gaps[0].Candidates) != 1 {
 		t.Fatal(start)
 	}
-	before, _ := analysis.KnowledgeView(ctx, root)
-	result, err := analysis.Discover(ctx, root, analysis.DiscoveryOptions{}, answerHierarchy)
-	if err != nil {
-		t.Fatal(err)
+	result, err := analysis.Discover(ctx, root, analysis.DiscoveryOptions{}, noHierarchyCalls)
+	if err != nil || result.Status != "no_candidates" || result.Hierarchy.Missing != 1 {
+		t.Fatal(result, err)
 	}
-	if result.Inferred != 1 || result.Hierarchy.Inferred != 1 || result.Hierarchy.Missing != 0 {
-		t.Fatal(result)
-	}
-	p := result.Report.Proposals[0]
-	view, err := analysis.KnowledgeView(ctx, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if view.Snapshot == before.Snapshot || len(view.Inferred[p.Subject]) != 1 || len(view.Inferred[p.Target]) != 1 || len(view.Inferred[p.Subject][0].Sources) != 2 || len(view.Rows[p.Subject]) != 1 {
-		t.Fatal("missing inferred link or changed the source facts")
-	}
-	if again := plan(); again.PendingGroups != 0 || again.Hierarchy.Inferred != 1 {
-		t.Fatal(again)
-	}
-	if _, err := analysis.Discover(ctx, root, analysis.DiscoveryOptions{Override: map[string]string{p.ID: "reject"}, Reason: "Needs clarification"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if after := plan(); after.PendingGroups != 0 || after.Hierarchy.Missing != 1 {
-		t.Fatal(after)
+	next, err := analysis.StructuralDiscovery(ctx, root, analysis.SynthesisOptions{Plan: true}, nil)
+	if err != nil || next.Counts["subjects"] != 1 {
+		t.Fatal(next, err)
 	}
 }
 
-func TestHierarchyExtendsExistingDiscovery(t *testing.T) {
+func TestHierarchyPreservesExistingDiscovery(t *testing.T) {
 	ctx := t.Context()
 	root := sample(t, volumeOne)
 	addText(t, root, "second", volumeTwo)
@@ -121,14 +77,14 @@ func TestHierarchyExtendsExistingDiscovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, err := analysis.Discover(ctx, root, analysis.DiscoveryOptions{Plan: true}, nil)
-	if err != nil || plan.Hierarchy.Missing != 2 || plan.PendingGroups != 2 {
+	if err != nil || plan.Hierarchy.Missing != 2 || plan.PendingGroups != 0 {
 		t.Fatal(plan, err)
 	}
-	result, err := analysis.Discover(ctx, root, analysis.DiscoveryOptions{}, answerHierarchy)
+	result, err := analysis.Discover(ctx, root, analysis.DiscoveryOptions{}, noHierarchyCalls)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Report.Groups != prev.Report.Groups+2 || result.Inferred != prev.Inferred+2 || result.Report.Proposals[0].ID != prev.Report.Proposals[0].ID {
+	if result.Report.Groups != prev.Report.Groups || result.Inferred != prev.Inferred || result.Report.Proposals[0].ID != prev.Report.Proposals[0].ID {
 		t.Fatal(result)
 	}
 	again, err := analysis.Discover(ctx, root, analysis.DiscoveryOptions{}, nil)

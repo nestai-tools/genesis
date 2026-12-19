@@ -15,6 +15,39 @@ var files embed.FS
 
 func Response(stage string) (json.RawMessage, error) {
 	switch stage {
+	case "schema-combined-review":
+		local, err := Response("schema-review")
+		if err != nil {
+			return nil, err
+		}
+		global, err := Response("schema-global-review")
+		if err != nil {
+			return nil, err
+		}
+		return extendResponse(local, "global", global, true)
+	case "structure-scan":
+		layout, err := Response("structure")
+		if err != nil {
+			return nil, err
+		}
+		scan, err := Response("schema-discovery")
+		if err != nil {
+			return nil, err
+		}
+		var def struct {
+			Properties struct{ Proposals json.RawMessage }
+		}
+		if err := json.Unmarshal(scan, &def); err != nil {
+			return nil, err
+		}
+		nested := json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"complete":{"type":"boolean"},"candidates":%s},"required":["complete","candidates"],"additionalProperties":false}`, def.Properties.Proposals))
+		return extendResponse(layout, "schema_scan", nested, false)
+	case "discovery-pack":
+		one, err := Response("discovery")
+		if err != nil {
+			return nil, err
+		}
+		return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"comparisons":{"type":"array","minItems":2,"maxItems":4,"items":{"type":"object","properties":{"id":{"type":"integer"},"answer":%s},"required":["id","answer"],"additionalProperties":false}}},"required":["comparisons"],"additionalProperties":false}`, one)), nil
 	case "projection-enhance":
 		return files.ReadFile("projection-design/response.schema.json")
 	case "structural-global-review", "structural-discovery", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "projection-design", "projection-review":
@@ -34,6 +67,19 @@ func Response(stage string) (json.RawMessage, error) {
 	default:
 		return nil, fmt.Errorf("unknown stage %q", stage)
 	}
+}
+
+// Compose optional extensions from the same contracts used by standalone tasks.
+func extendResponse(base json.RawMessage, key string, nested json.RawMessage, required bool) (json.RawMessage, error) {
+	var v map[string]any
+	if err := json.Unmarshal(base, &v); err != nil {
+		return nil, err
+	}
+	v["properties"].(map[string]any)[key] = nested
+	if required {
+		v["required"] = append(v["required"].([]any), key)
+	}
+	return json.Marshal(v)
 }
 
 var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
@@ -56,7 +102,7 @@ var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 		}
 		out[name] = schema
 	}
-	for _, stage := range []string{"structural-global-review", "structural-global-verify", "structural-discovery", "structural-discovery-review", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "projection-design", "projection-enhance", "projection-review", "schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
+	for _, stage := range []string{"schema-combined-review", "structure-scan", "discovery-pack", "structural-global-review", "structural-global-verify", "structural-discovery", "structural-discovery-review", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "projection-design", "projection-enhance", "projection-review", "schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
 		data, err := Response(stage)
 		if err != nil {
 			return nil, err

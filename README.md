@@ -175,11 +175,11 @@ genesis process --workspace library --provider codex --language en --workers 4 -
 
 | Stage | What happens | Where to look in the workspace |
 | --- | --- | --- |
-| 1. Structure | AI groups the text into sections. Genesis checks coverage and references. | `documents/<id>/index.md`, `documents/<id>/validation.json` |
-| 2. Schema | With a profile enabled, AI proposes types and fields, then reviews them in batches and across the whole catalog. | `schemas/index.md` |
+| 1. Structure | AI groups the text into sections and can propose profile extensions in the same pass. Genesis checks coverage and references. | `documents/<id>/index.md`, `documents/<id>/validation.json` |
+| 2. Schema | With a profile enabled, Genesis collects proposals, scans any remaining blocks and reviews the evidence and the whole catalog. Small reviews can use a single request. | `schemas/index.md` |
 | 3. Extraction | AI proposes artifacts, mentions, claims and relationships linked to quotations. | `knowledge/changes/`, `knowledge/reviews/` |
 | 4. Review | Genesis resolves identities and aliases. Each accepted entity gets a card with a UUID. | `knowledge/artifacts/<uuid>.md` |
-| 5. Relations and time | Relation Discovery looks for links across documents that share entities. Temporal orders events. Inferred relations carry the `inferred` label. | `projections/index.md`, `projections/chronology/index.md` |
+| 5. Relations and time | Relation Discovery looks for links across documents that share entities. Structural Discovery fills gaps in the hierarchy. Temporal orders events. Inferred relations carry the `inferred` label. | `projections/index.md`, `projections/chronology/index.md` |
 | 6. Revisions and views | Genesis compares editions with accepted knowledge and refreshes enabled views as inputs change. | `knowledge/deltas/`, `projections/manifest.json` |
 
 Genesis skips stages that have no work to do. To run a specific analysis from the workspace directory, use the commands below. Each can call the AI provider.

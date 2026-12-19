@@ -14,6 +14,7 @@ import (
 )
 
 func TestOfflineProcessingKeepsReceiptAndDefersSync(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // independent of the installed full-mode configuration
 	ctx := t.Context()
 	t.Setenv("GENESIS_INDEX_ENV", filepath.Join(t.TempDir(), "absent"))
 	root := sample(t, example)

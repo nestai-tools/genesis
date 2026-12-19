@@ -42,11 +42,13 @@ genesis schema show --workspace proba-grants --json
 
 ## Kiedy powstaje nowa wersja
 
-1. `analyze.structure` dzieli dokument na sekcje. `schema.discover` czyta bloki nowych lub zmienionych struktur w partiach. Wszystkie równoległe zadania tej rundy otrzymują tę samą wersję profilu. Tytuły i streszczenia pomagają odnaleźć kontekst. Dowód wymaga jednoznacznego cytatu z przydzielonego bloku.
+1. W `process` przy zgodnych ustawieniach modelu dla struktury i wykrywania schematu AI od razu dzieli tekst na sekcje i proponuje rozszerzenia profilu. Obowiązuje limit 24 000 bajtów zapisanego katalogu i 24 propozycji na partię. Wymagany jest jednoznaczny cytat z przydzielonego bloku. `schema.discover` zbiera kompletne wyniki z [analizy struktury](GenesisSchemas/structure/README.md#wspólny-odczyt-struktury-i-schematu). Ponownie sprawdza tylko niepokryte zakresy i nowe wskazówki ze szkiców. Zmiana profilu unieważnia użycie wyników poprzedniej wersji.
 2. Genesis łączy identyczne definicje zaproponowane na tej samej wersji i zachowuje ich źródła. `schema.review` najpierw sprawdza dowody w partiach do 20 propozycji, a następnie wykonuje [globalny przegląd](#globalny-przegląd-w-schema-review). Może przyjąć propozycję, scalić nazwy przez alias, odrzucić propozycję lub oznaczyć ją jako niejednoznaczną. Genesis sprawdza poprawność typów, dziedziczenia, pól i zgodność z bieżącymi szkicami. Konflikt zachowuje decyzję AI oraz przyczynę wstrzymania zmiany.
 3. Po zmianie aktywnych definicji rośnie numer wersji. `analyze.knowledge` otrzymuje aktualne typy i zapisuje skrót wersji w wyniku. Nieznane typy i predykaty mogą uruchomić dodatkową rundę wykrywania. Obejmuje ona bloki z dowodami nowego szkicu, najwyżej raz na dany szkic.
 4. `schema.enrich` wybiera z wcześniej zatwierdzonych dokumentów sekcje powiązane z rozszerzeniem. Korzysta z nazw, fraz, treści sekcji i wyników lokalnego wyszukiwania. Trafienia są wskazówkami. Uzupełnienia wymagają cytatów i przechodzą zwykły [przegląd wiedzy](knowledge.md). Selekcja może pominąć istotną sekcję, szczególnie gdy źródła używają różnych określeń.
 5. `genesis plan` aktualizuje kolejkę po każdym etapie. Przewidywana liczba kroków i koszt wejścia mogą się zmieniać. `genesis status --watch` pokazuje etap, partie i pracowników.
+
+Osobne `analyze --stage structure`, `process --until structure`, różne ustawienia modeli, duży profil lub oczekująca recenzja zachowują osobne wykrywanie. Starsze struktury nadal działają. Przy pełnym pokryciu i braku szkiców `plan --json` oznacza zbieranie propozycji przez `local: true`, a `process --next` wykonuje je razem ze strukturą.
 
 ## Globalny przegląd w schema review
 
@@ -55,7 +57,9 @@ genesis schema review --workspace proba-grants --workers 8
 genesis schema show --workspace proba-grants
 ```
 
-Pierwsze polecenie wysyła zadania do skonfigurowanego dostawcy. Po ocenach poszczególnych partii Genesis przekazuje modelowi w jednym zadaniu cały roboczy katalog. Model widzi również nazwy chronionych typów oraz definicje i cele wcześniej zablokowanych scaleń z tej rundy. Zadanie globalne pomija cytaty, oryginały, identyfikatory źródeł i historię uzasadnień. Same definicje i frazy mogą zawierać słowa pochodzące z dokumentów.
+Pierwsze polecenie wysyła zadania do skonfigurowanego dostawcy. Dla Codex i Claude pojedyncza partia do 20 propozycji razem z katalogiem i kontekstem ochrony może zmieścić się w 24 000 bajtów. Wtedy jedno zadanie obejmuje decyzje o propozycjach i ocenę całego katalogu po tych decyzjach. Genesis odtwarza wynik i sprawdza listę wszystkich typów. Jeśli lista jest błędna lub Genesis wstrzymał scalenie, uruchamia osobno ocenę globalną i zachowuje decyzje lokalne.
+
+Przy większym zakresie, otwartych szkicach, zaległym przeglądzie lub w trybie agentowym i przy domyślnym dostawcy `host` przegląd globalny pozostaje osobnym zadaniem. Po ocenach poszczególnych partii Genesis przekazuje modelowi cały roboczy katalog. Model widzi również nazwy chronionych typów oraz definicje i cele wcześniej zablokowanych scaleń z tej rundy. Zadanie globalne pomija cytaty, oryginały, identyfikatory źródeł i historię uzasadnień. Same definicje i frazy mogą zawierać słowa pochodzące z dokumentów.
 
 Przy 256 propozycjach powstaje 13 partii lokalnych i jedno zadanie globalne. W projekcie po starszym `schema review` z zachowanymi decyzjami wystarczy ponownie wykonać tę samą komendę. `genesis schema show --json` pokaże `global_pending: true` nawet przy zerowej liczbie nieocenionych propozycji. W takim przypadku Genesis wykonuje wyłącznie przegląd globalny. Osiem workerów przyspiesza niezależne partie. W końcowym zadaniu pracuje jeden model z ustawieniami `schema.review`.
 

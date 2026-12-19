@@ -172,12 +172,55 @@ func (s *SchemaState) globalBatch(inv *inventory, in globalInput, settings Setti
 	}}
 }
 
+// Combine only a complete small queue with a stable catalog. A separate
+// global pass is still needed for cross-batch decisions, legacy checkpoints,
+// draft protections, or an unexpected result of reconciling local decisions.
+func (j *schemaJob) combinedReview() (workflowBatch, bool) {
+	if len(j.batches) != 1 || len(j.pending) == 0 || len(j.inventory.pending) > 0 || j.state.needsGlobalReview() {
+		return workflowBatch{}, false
+	}
+	in := struct {
+		globalInput
+		Proposals []SchemaProposal `json:"proposals"`
+	}{globalInput: j.state.globalInput(j.state.Active, j.inventory)}
+	in.Phase = "schema-combined-review"
+	for _, i := range j.pending {
+		in.Proposals = append(in.Proposals, j.state.Proposals[i])
+	}
+	if len(schemaJSON(in)) > 24000 {
+		return workflowBatch{}, false
+	}
+	batch := j.batches[0]
+	batch.input = in
+	return batch, true
+}
+
 // Both calls share the schema.review provider, progress and transaction.
 // Agent submissions replay validated local answers before consuming the
 // global ticket. No catalog is published in between the two phases.
 func (j *schemaJob) review(ctx context.Context, root string, opt WorkflowOptions, generate Generate) (*Task, error) {
+	var global json.RawMessage
 	if len(j.batches) > 0 {
-		task, err := exchangePhase(ctx, root, "schema-review", j.snapshot, &opt, generate, j.batches, 0)
+		stage, batches := "schema-review", j.batches
+		// Agent tickets and third-party host callbacks retain their standalone contracts.
+		if generate != nil && (opt.Provider == "codex" || opt.Provider == "claude") {
+			if batch, ok := j.combinedReview(); ok {
+				local := batch.apply
+				batch.apply = func(raw []byte) error {
+					var answer struct{ Global json.RawMessage }
+					if err := json.Unmarshal(raw, &answer); err != nil {
+						return err
+					}
+					if err := local(raw); err != nil {
+						return err
+					}
+					global = answer.Global
+					return nil
+				}
+				stage, batches = "schema-combined-review", []workflowBatch{batch}
+			}
+		}
+		task, err := exchangePhase(ctx, root, stage, j.snapshot, &opt, generate, batches, 0)
 		if err != nil || task != nil {
 			return task, err
 		}
@@ -191,6 +234,19 @@ func (j *schemaJob) review(ctx context.Context, root string, opt WorkflowOptions
 		in := j.state.globalInput(b, j.inventory)
 		reportTask(ctx, func(t *TaskProgress) { t.GlobalTypes = len(b.Types) })
 		batch := j.state.globalBatch(j.inventory, in, opt.Settings)
+		// Validate against the actual reconciled vocabulary. This also catches
+		// an omitted type or an AI acceptance that Genesis had to overrule.
+		if global != nil && len(in.Blocked) == 0 {
+			for _, i := range j.pending {
+				if len(j.state.Proposals[i].History) != 1 {
+					global = nil
+					break
+				}
+			}
+			if global != nil && batch.apply(global) == nil {
+				return nil, nil
+			}
+		}
 		task, err := exchangePhase(ctx, root, "schema-global-review", j.snapshot, &opt, generate, []workflowBatch{batch}, len(j.batches))
 		if err != nil || task != nil {
 			return task, err

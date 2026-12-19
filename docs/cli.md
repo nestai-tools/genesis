@@ -294,7 +294,7 @@ Bez ograniczeń uruchamia albo wznawia pełny przebieg. **Automatycznie zatwierd
 | Tylko `process` | Jak używać |
 | --- | --- |
 | `--dry-run` | Podgląd bez uruchamiania analizy. |
-| `--next` | Wykonuje pierwszy dostępny krok i kończy pracę. Jeden krok struktury lub ekstrakcji może objąć wiele dokumentów. Krok `knowledge.review` może zatwierdzić propozycję. Opcja wyklucza `--dry-run`, `--until` i tryb agentowy. |
+| `--next` | Wykonuje pierwszy dostępny krok i kończy pracę. Jeden krok struktury lub ekstrakcji może objąć wiele dokumentów. Po strukturze automatycznie zbiera kompletne wyniki lokalnego wykrywania schematu (`local: true`). Krok `knowledge.review` może zatwierdzić propozycję. Opcja wyklucza `--dry-run`, `--until` i tryb agentowy. |
 | `--expect-step <token>` | Tylko z `--next`. Sprawdza token wybranego kroku z pulpitu i odmawia startu po zmianie kolejki. Dla integracji Go token wylicza `WorkspaceStatus.NextToken()`. |
 | `--review-series` | Tylko z `--next`, gdy plan zaczyna się od `knowledge.review`. Ocenia i automatycznie zatwierdza serię kolejnych propozycji ze startowego planu. Odświeża włączone indeksy po każdej akceptacji. Zatrzymuje się przed innym etapem. |
 | `--workers <n>` | Limit jednoczesnych wywołań AI, 1–32, domyślnie 1. Obejmuje wszystkie dokumenty w tym przebiegu. |
@@ -399,8 +399,8 @@ genesis schema enrich [--workers <n>]
 
 Dostępne są [opcje AI](#wspólne-opcje-ai) lub [tryb agentowy](#tryb-agentowy). Limit `--workers` wynosi 1–32, domyślnie 1. Sprawdź najbliższy etap przez `genesis plan`.
 
-1. `discover` szuka typów, relacji i pól w opracowanych źródłach lub w dowodach z propozycji.
-2. `review` ocenia partie do 20 propozycji, a następnie [cały katalog](profiles.md#globalny-przegląd-w-schema-review). Etap globalny wykonuje jedno zadanie. Wyniki znajdują się w `schemas/index.md` i `schemas/global-reviews/`.
+1. `discover` zbiera propozycje z analizy struktury. AI sprawdza brakujące zakresy i nowe pojęcia ze szkiców. [Warunki wspólnego odczytu](profiles.md#kiedy-powstaje-nowa-wersja).
+2. `review` ocenia partie do 20 propozycji, a następnie [cały katalog](profiles.md#globalny-przegląd-w-schema-review). Przy małym katalogu i jednej partii Codex lub Claude może wykonać obie oceny w jednym zadaniu. Wyniki znajdują się w `schemas/index.md` i `schemas/global-reviews/`.
 3. `enrich` po rozszerzeniu schematu wyszukuje istotne sekcje wcześniejszych dokumentów. Uzupełnienia przechodzą przegląd wiedzy.
 
 ### `genesis schema override`, `genesis schema export` i `genesis schema import`
@@ -495,9 +495,9 @@ Te polecenia, `knowledge temporal-discovery` i `knowledge delta` obsługują [op
 
 | Polecenie | Wynik |
 | --- | --- |
-| [discover](GenesisSchemas/discovery/README.md) | Relacje między dokumentami i brakujące powiązania w hierarchii obiektów. Przyjęte wyniki są oznaczone `inferred`. `--plan --json` pokazuje lokalnie liczbę grup, braki i UUID kandydatów na rodziców. `--discovery-fallback` pozwala ponowić najtrudniejsze grupy modelem weryfikującym. |
+| [discover](GenesisSchemas/discovery/README.md) | Relacje między dokumentami. Podgląd pokazuje liczbę porównań i zadań po ich połączeniu. Braki w hierarchii wykrywa lokalnie, a przypisania uzupełnia `structural-discovery`. Przyjęte wyniki są oznaczone `inferred`. `--plan --json` pokazuje lokalnie liczbę grup, braki i UUID kandydatów na rodziców. `--discovery-fallback` pozwala ponowić najtrudniejsze grupy modelem weryfikującym. |
 | [structural-discovery](GenesisSchemas/structural-discovery/README.md) | Analizuje karty bez rodzica na podstawie układu dokumentu, proponuje brakujące sekcje i grupy oraz poddaje ścieżki niezależnej recenzji. [Globalna recenzja](GenesisSchemas/structural-global-review/README.md) porównuje wynik wszystkich partii i sprawdza proponowane korekty. `--plan` rozróżnia brak pracy i globalną ocenę wcześniejszego raportu bez ponawiania partii. |
-| [temporal](GenesisSchemas/temporal/README.md) | Zdarzenia, przedziały i kolejność z dowodami. Odczyt przez `timeline` i `projections/chronology/index.md`. |
+| [temporal](GenesisSchemas/temporal/README.md) | Zdarzenia, przedziały i kolejność z dowodami. Po zmianie zbioru Genesis wykorzystuje ponownie poprawne wyniki niezmienionych partii. Odczyt przez `timeline` i `projections/chronology/index.md`. |
 | [reconcile](GenesisSchemas/reconcile/README.md) | Opcjonalne porównanie twierdzeń, relacji i dat dotyczących wspólnego obiektu w różnych źródłach. Zakres oszacujesz przez `genesis plan --reconcile`. |
 
 **Ręczna korekta** jest dostępna dla czterech powyższych poleceń oraz `knowledge temporal-discovery`. Dodaj `--override <uuid>=<decyzja> --reason <tekst>`. Możesz powtórzyć `--override` dla różnych UUID. Użyj identyfikatorów z właściwego raportu, bez dostawcy, zadania agenta i opcji naprawy.

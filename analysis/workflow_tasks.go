@@ -97,6 +97,7 @@ func workers(ctx context.Context, n, limit int, work func(context.Context, int) 
 }
 
 type workflowBatch struct {
+	response   string // optional transport schema for a group of independent jobs
 	pages      []PageRef
 	partID     string
 	onFallback func()
@@ -257,8 +258,11 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			return nil, errors.New("missing global review instructions")
 		}
 		instructions = local
-		if stage == "schema-global-review" {
+		switch stage {
+		case "schema-global-review":
 			instructions = global
+		case "schema-combined-review":
+			instructions = local + "\n" + global + "\nFor this combined review, first decide all proposals in order. Then return global for the resulting catalog. In reviewed_types list every original active type plus any new accepted names exactly once, excluding rejected, ambiguous and merged aliases. Apply global operations only after these local decisions.\n"
 		}
 	}
 	r := run{Stage: stage, Settings: opt.Settings, SkillSHA: digest([]byte(skill)), SchemaSHA: digest(schema)}
@@ -278,13 +282,28 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			p.Cells += strings.Repeat("q", len(batches))
 		})
 	}
+	// A packed request may split into ordinary, separately cached tasks.
+	makeBatchTask := func(b workflowBatch, scope string) (Task, string, error) {
+		contract, stageName, run := schema, stage, r
+		if b.response != "" {
+			var err error
+			stageName = b.response
+			contract, err = schemas.Response(stageName)
+			if err != nil {
+				return Task{}, "", err
+			}
+			run.SchemaSHA = digest(contract)
+		}
+		t, err := makeTask(b.input, run, contract, instructions, scope)
+		return withPages(t, b.pages), stageName, err
+	}
 	runOne := func(ctx context.Context, i int, o *Options) (*Task, error) {
 		scope := fmt.Sprintf("%s/%d", snapshot, i)
 		if generate != nil && batches[i].cacheScope != "" {
 			scope = batches[i].cacheScope
 		}
-		task, err := makeTask(batches[i].input, r, schema, instructions, scope)
-		task = withPages(task, batches[i].pages)
+		task, contract, err := makeBatchTask(batches[i], scope)
+		o.Stage = contract
 		if err != nil {
 			return nil, err
 		}
@@ -307,12 +326,19 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			if b.cacheScope != "" {
 				scope = b.cacheScope
 			}
+			legacyScope := snapshot
+			localTime := b.cacheScope != "" && (stage == "temporal" || stage == "temporal-review")
 			if b.partID != "" {
 				i, _ := ctx.Value(batchKey{}).(int)
-				scope += fmt.Sprintf("/part/%d/%s", i, b.partID)
+				suffix := fmt.Sprintf("/part/%d/%s", i, b.partID)
+				legacyScope += suffix
+				if localTime {
+					scope += "/part/" + b.partID
+				} else {
+					scope += suffix
+				}
 			}
-			task, err := makeTask(b.input, r, schema, instructions, scope)
-			task = withPages(task, b.pages)
+			task, contract, err := makeBatchTask(b, scope)
 			if err != nil {
 				return false, err
 			}
@@ -320,6 +346,14 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 				task = guideTimeReview(task, b.input.(timeGroup))
 			}
 			var prior []string
+			if localTime {
+				// Resume checkpoints created before source-local temporal caching.
+				previous, _, err := makeBatchTask(b, legacyScope)
+				if err != nil {
+					return false, err
+				}
+				prior = append(prior, previous.Ticket)
+			}
 			if stage == "crosscheck" {
 				for _, settings := range opt.checkPrior {
 					prev := r
@@ -352,7 +386,8 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 				}
 			}
 			cached, err := runner.runRecoverable(ctx, task, prior, b.split != nil, func(_ string, raw []byte) error {
-				if err := schemas.Validate(stage+".response", raw); err != nil {
+				raw, err := checkedResponse(contract, raw)
+				if err != nil {
 					if recovery != nil && !json.Valid(raw) {
 						return validationIssue("invalid JSON")
 					}

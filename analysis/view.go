@@ -172,6 +172,16 @@ func makeView(ctx context.Context, dir *os.Root, g delta, pending *DecisionLog, 
 	add := func(id string, f Fact) {
 		v.Rows[id] = append(v.Rows[id], f)
 		if p := f.Source.Path; p != "" {
+			// Bind participants while visiting the accepted evidence. This includes
+			// both ends of a relation and excludes obsolete editions.
+			section := v.passages[p]
+			if !f.Source.Archived && len(section) > 0 {
+				b := &section[f.Source.Block-section[0].Block]
+				if b.participants == nil {
+					b.participants = map[string]string{}
+				}
+				b.participants[id] = v.ByID[id].Label
+			}
 			if related[p] == nil {
 				related[p] = map[string]bool{}
 			}

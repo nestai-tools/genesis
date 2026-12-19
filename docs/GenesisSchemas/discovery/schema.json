@@ -17,6 +17,7 @@
     },
     "fallback": {"$ref": "#/properties/model"},
     "fallback_groups": {"type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
+    "comparisons": {"type": "integer", "minimum": 1},
     "groups": {"type": "integer", "minimum": 1},
     "hierarchy": {
       "type":"object","additionalProperties":false,

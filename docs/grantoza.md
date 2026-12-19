@@ -46,6 +46,21 @@ Obie próby dały 17 rozdziałów, 200 specyfikacji, 6 grup i 4 kontrole. Wszyst
 
 Q-096 ma klucz `summary`, typ `opis`, powiązanie z Q-090 i wymagania 3, 9, 12, 15. Wchodzi w zakres K-P01 „Istota projektu”. Takie powiązania wymagają osobnego sprawdzenia przy niezależnym generowaniu. Próba potwierdza zgodność generatora dla podstawionych danych. Pełne wygenerowanie 200 pól z samej wiedzy Genesis pozostaje do przetestowania.
 
+## Porównanie planów po połączeniu etapów
+
+19 grudnia 2026 odtworzono plan dla tej samej zatwierdzonej wiedzy `innostart-2` z 19 dokumentów. W pamięci pominięto wynik starej dodatkowej analizy rodziców, aby sprawdzić, ile zadań powstałoby przy pierwszym uruchomieniu. Istniejące raporty pozostały bez zmian.
+
+| Pierwsza analiza grup | Poprzedni plan | Nowy plan |
+| --- | ---: | ---: |
+| Zadania Relation Discovery dla 1160 porównań | 1160 | 908 |
+| Dodatkowe grupy hierarchii w Relation Discovery | 18 | 0 |
+| Structural Discovery | 37 | 37 |
+| Łącznie | 1215 | 945 |
+
+Nowy plan ma o 270 zadań mniej (22,2%). Zachował wszystkie 1160 porównań i przesłanki potrzebne do odtworzenia 792 wcześniejszych propozycji relacji między dokumentami. Wszystkie 114 kart bez bezpośredniego rodzica trafia do Structural Discovery. W starym przebiegu jedna otrzymała przypisanie wcześniej, więc do tego etapu trafiało 113.
+
+To pomiar planowania lokalnego. Pomija recenzje AI, ponowienia i podziały. Liczba bajtów JSON wejścia dla samych porównań między dokumentami spadła z 4 197 152 do 3 966 894. Zmiana liczby zadań nie określa oszczędności czasu ani tokenów. Trafność nowych decyzji wymaga osobnego przebiegu AI.
+
 ## Kontrola przynależności pól
 
 Lokalny podgląd `genesis knowledge discover --workspace innostart-2 --plan --json` sprawdza [reguły hierarchii](GenesisSchemas/profile/README.md#hierarchia). W przebiegu kontrolnym z 18 grudnia spośród 227 kart `ApplicationField` bezpośredni rodzic był zapisany dla 113 kart. 64 wskazywały wniosek, 49 oświadczenia lub ich części. Pozostałe 114 kart utworzyło 18 grup. W badanej migawce 1160 wcześniej przetworzonych grup międzydokumentowych nie wymagało ponowienia.

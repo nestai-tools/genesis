@@ -108,7 +108,7 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 		line("HIERARCHY", number(h.Direct+h.Inferred)+"/"+number(h.Checked)+" linked", number(h.Missing)+" missing", number(h.Groups)+" pending groups")
 	}
 	if s.DiscoveryGroups > 0 && s.Discovery == "" {
-		line("DISCOVERY", number(s.DiscoveryGroups)+" candidate groups")
+		line("DISCOVERY", number(s.DiscoveryComparisons)+" comparisons", number(s.DiscoveryGroups)+" candidate groups")
 	}
 	if s.Discovery != "" {
 		line("DISCOVERY", number(s.Inferred)+" inferred", number(s.AmbiguousRelations)+" ambiguous")

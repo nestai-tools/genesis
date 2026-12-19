@@ -2,6 +2,10 @@
 
 [Raport](schema.json) · [Zdarzenie](../event/README.md) · [Ekstrakcja](response.schema.json) · [Recenzja](../temporal-review/response.schema.json) · [Skill](../../../skills/genesis-temporal/SKILL.md)
 
+Podczas odczytu zatwierdzonej wiedzy Genesis przypisuje artefakty do bloków źródłowych. Wykorzystuje wzmianki, twierdzenia i oba końce relacji. Pomija archiwalne wydania. Temporal otrzymuje te przypisania po rozstrzygnięciu tożsamości.
+
+W trybie dostawcy Genesis zapisuje oddzielnie wyniki ekstrakcji i recenzji dla danego zakresu wydania. Dodanie innego dokumentu pozwala zachować wyniki, jeśli adresy źródłowe, tekst, powiązane artefakty, podpowiedzi indeksu, model, instrukcje i format odpowiedzi są identyczne. Odczytane wyniki przechodzą ponowną walidację. Raport nadal obejmuje całą bieżącą migawkę.
+
 ```bash
 genesis knowledge temporal --workspace demo2 --workers 8
 genesis timeline --workspace demo2 --from 1750 --to 1800

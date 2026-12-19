@@ -65,6 +65,7 @@ type WorkspaceStatus struct {
 	Comparisons                        int              `json:"comparisons"`
 	Conflicts                          int              `json:"conflicts"`
 	Unresolved                         int              `json:"unresolved"`
+	DiscoveryComparisons               int              `json:"discovery_comparisons,omitempty"`
 	DiscoveryGroups                    int              `json:"discovery_groups,omitempty"`
 	Hierarchy                          *HierarchyAudit  `json:"hierarchy,omitempty"`
 	Discovery                          string           `json:"discovery,omitempty"`
@@ -81,6 +82,7 @@ type WorkspaceStatus struct {
 }
 type inventory struct {
 	WorkspaceStatus
+	scanned         map[string]string // document -> schema fingerprint for complete structure scans
 	indexView       *View
 	discoveryTokens int
 	synthesisSteps  []Step
@@ -163,6 +165,16 @@ func readInventory(ctx context.Context, dir *os.Root) (*inventory, error) {
 		if err == nil {
 			inv.structureBatches += len(st.Run.Batches)
 			inv.knowledgeBatches += s.sequentialBatches(st.Sections)
+			covered := 0
+			for _, scan := range st.Scans {
+				covered += scan.Last - scan.First + 1
+			}
+			if covered > 0 && covered == len(st.Blocks) {
+				if inv.scanned == nil {
+					inv.scanned = map[string]string{}
+				}
+				inv.scanned[d.ID] = st.Run.DomainSHA
+			}
 			d.StructureSHA = v.StructureSHA
 			d.Sections = v.Sections
 			d.Markdown, err = checkMarkdown(dir, d)
@@ -300,6 +312,7 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root, schema Sche
 	if v.discovery != nil {
 		out := v.discovery.result()
 		inv.DiscoveryGroups = v.discovery.Groups
+		inv.DiscoveryComparisons = v.discovery.Comparisons
 		inv.Discovery, inv.Inferred, inv.AmbiguousRelations = out.Index, out.Inferred, out.Ambiguous
 	}
 	if v.Temporal != nil {
@@ -328,6 +341,7 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root, schema Sche
 		audit, err := v.discoveryWork(ctx, dir, inv.crosscheckID(), schema, func(group discoveryGroup) {
 			data, _ := json.Marshal(group)
 			inv.DiscoveryGroups++
+			inv.DiscoveryComparisons += group.comparisons()
 			inv.discoveryTokens += projection.Tokens(string(data))
 		})
 		if err != nil {
@@ -342,6 +356,7 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root, schema Sche
 		}
 		if audit.Missing > 0 && v.Structural == nil && inv.discoveryTokens == 0 {
 			counts := v.structuralInput(schema).plan()
+			inv.Hierarchy.Groups = counts["groups"]
 			if counts["groups"] > 0 {
 				inv.synthesisSteps = append(inv.synthesisSteps, Step{Action: "knowledge.structural-discovery", Tokens: counts["tokens"]})
 			}

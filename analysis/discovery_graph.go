@@ -120,7 +120,8 @@ type discoveryFinding struct {
 }
 type discoveryGroup struct {
 	usedFallback bool
-	Hierarchy    []hierarchyCase    `json:"hierarchy,omitempty"`
+	parts        []discoveryGroup
+	Comparisons  []comparisonWindow `json:"comparisons,omitempty"`
 	Context      []string           `json:"related_labels_not_evidence,omitempty"`
 	Stage        string             `json:"stage"`
 	Via          string             `json:"via,omitempty"`
@@ -324,6 +325,9 @@ func (g discoveryGroup) direct(p PremiseRelation) bool {
 }
 
 func (g *discoveryGroup) propose(snapshot string, raw []byte) error {
+	if len(g.parts) > 0 {
+		return g.proposePack(snapshot, raw)
+	}
 	var out struct{ Proposals []PremiseRelation }
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return err
@@ -331,16 +335,10 @@ func (g *discoveryGroup) propose(snapshot string, raw []byte) error {
 	var proposals []Inference
 	for _, p := range out.Proposals {
 		p.Predicate = strings.Join(strings.Fields(p.Predicate), " ")
-		kind := "inferred"
-		if len(g.Hierarchy) > 0 {
-			kind = "hierarchy"
-			if !slices.ContainsFunc(g.Hierarchy, func(h hierarchyCase) bool { return h.supports(p) }) {
-				return validationIssue("hierarchy requires a listed child, predicate, parent and exactly their two evidence IDs")
-			}
-		} else if _, err := p.support(g.Via, g.Premises); err != nil {
+		if _, err := p.support(g.Via, g.Premises); err != nil {
 			return err
 		}
-		proposals = append(proposals, Inference{PremiseRelation: p, ID: p.id(snapshot), Via: g.Via, Kind: kind})
+		proposals = append(proposals, Inference{PremiseRelation: p, ID: p.id(snapshot), Via: g.Via, Kind: "inferred"})
 	}
 	g.Proposals = proposals
 	return nil

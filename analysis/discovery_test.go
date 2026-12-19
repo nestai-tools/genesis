@@ -92,6 +92,16 @@ func todhunterReply(ctx context.Context, task analysis.Task, audit bool) (json.R
 		uncertain.Confidence = "medium"
 		uncertain.Reason = "Series unspecified."
 		return json.Marshal(map[string]any{"proposals": []analysis.PremiseRelation{p, bad, uncertain, p}})
+	case strings.Contains(input, `"stage":"crosscheck-review"`):
+		var in struct{ Items []struct{ Number int } }
+		if err := json.Unmarshal([]byte(input), &in); err != nil {
+			return nil, err
+		}
+		var verdicts []map[string]any
+		for _, it := range in.Items {
+			verdicts = append(verdicts, map[string]any{"number": it.Number, "decision": "reject", "confidence": "high", "reason": "Retain as a discovery hint only."})
+		}
+		return json.Marshal(map[string]any{"verdicts": verdicts})
 	case strings.Contains(string(task.Schema), `"verdicts"`):
 		var group struct{ Proposals []analysis.Inference }
 		if err := json.Unmarshal([]byte(input), &group); err != nil {

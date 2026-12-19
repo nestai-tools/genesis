@@ -109,11 +109,12 @@ type section struct {
 	Topics  []string     `json:"topics"`
 }
 type structure struct {
-	Schema       string    `json:"schema"`
-	Run          run       `json:"run"`
-	DocumentType string    `json:"document_type"`
-	Blocks       []block   `json:"blocks"`
-	Sections     []section `json:"sections"`
+	Scans        []schemaScan `json:"schema_scans,omitempty"`
+	Schema       string       `json:"schema"`
+	Run          run          `json:"run"`
+	DocumentType string       `json:"document_type"`
+	Blocks       []block      `json:"blocks"`
+	Sections     []section    `json:"sections"`
 }
 
 type artifact struct {

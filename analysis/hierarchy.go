@@ -275,7 +275,7 @@ func (v *View) hierarchyCase(idx parentIndex, id string, r HierarchyRule) hierar
 	return h
 }
 
-func (v *View) hierarchyGroups(b SchemaBundle, pending bool, yield func(discoveryGroup)) HierarchyAudit {
+func (v *View) hierarchyAudit(b SchemaBundle) HierarchyAudit {
 	var a HierarchyAudit
 	rules := map[string]HierarchyRule{}
 	parents := map[string]bool{}
@@ -302,7 +302,6 @@ func (v *View) hierarchyGroups(b SchemaBundle, pending bool, yield func(discover
 		return a
 	}
 	idx := v.parentIndex(b, parents)
-	byDoc := map[string][]hierarchyCase{}
 	for _, n := range v.Entities {
 		r, ok := rules[n.ID]
 		if !ok {
@@ -316,44 +315,9 @@ func (v *View) hierarchyGroups(b SchemaBundle, pending bool, yield func(discover
 		a.Gaps = append(a.Gaps, gap)
 		if len(h.Parents) == 0 {
 			a.NoCandidate++
-			continue
-		}
-		if pending {
-			doc := h.Child.Evidence.Document
-			byDoc[doc] = append(byDoc[doc], h)
-		}
-	}
-	for _, doc := range slices.Sorted(maps.Keys(byDoc)) {
-		cases := byDoc[doc]
-		slices.SortStableFunc(cases, func(x, y hierarchyCase) int { return cmp.Compare(x.Child.Evidence.Block, y.Child.Evidence.Block) })
-		for len(cases) > 0 {
-			n, size := 0, 0
-			for n < min(8, len(cases)) {
-				raw, _ := json.Marshal(cases[n])
-				if n > 0 && size+len(raw) > 24000 {
-					break
-				}
-				size += len(raw)
-				n++
-			}
-			a.Groups++
-			yield(discoveryGroup{Stage: "discovery", Hierarchy: cases[:n:n]})
-			cases = cases[n:]
 		}
 	}
 	return a
-}
-
-func (h hierarchyCase) supports(p PremiseRelation) bool {
-	if p.Subject != h.Child.ID || p.Target == p.Subject || p.Predicate != h.Predicate || blank(p.Reason) || len(p.Evidence) != 2 || p.Evidence[0] == p.Evidence[1] || !slices.Contains(p.Evidence, h.Child.Evidence.ID) {
-		return false
-	}
-	for _, candidate := range h.Parents {
-		if p.Target == candidate.ID && slices.Contains(p.Evidence, candidate.Evidence.ID) {
-			return true
-		}
-	}
-	return false
 }
 
 // Recheck the original identities, not the ranking heuristic, when reading a

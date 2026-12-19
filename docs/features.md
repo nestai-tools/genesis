@@ -148,8 +148,8 @@ Poniżej podano składnię po słowie `genesis` oraz identyfikator przekazywany 
 | --- | --- | --- |
 | `schema use <profiles>` | `schema.use` | Włącza [profile](profiles.md), np. `grants,legal` lub `auto`. |
 | `schema show` | `schema.show` | Pokazuje aktywne typy i identyfikatory propozycji. `--json` zwraca także historię. |
-| `schema discover` | `schema.discover` | Szuka nowych typów, relacji i pól w źródłach lub w dowodach ze szkicu. |
-| `schema review` | `schema.review` | Ocenia partie propozycji i [cały katalog](profiles.md#globalny-przegląd-w-schema-review), zachowuje uzasadnienia oraz aliasy. |
+| `schema discover` | `schema.discover` | Zbiera propozycje z analizy struktury. AI sprawdza pozostałe bloki i dowody ze szkicu. |
+| `schema review` | `schema.review` | Ocenia propozycje i [cały katalog](profiles.md#globalny-przegląd-w-schema-review), przy małym zakresie w jednym zadaniu. Zachowuje uzasadnienia i aliasy. |
 | `schema override <id>=<decision> --reason <text>` | `schema.override` | Zapisuje ręczną korektę. |
 | `schema enrich` | `schema.enrich` | Sprawdza wybrane sekcje wcześniejszego dokumentu i proponuje uzupełnienia. |
 | `schema export` | `schema.export` | Wypisuje przenośny profil JSON bez historii i dowodów. |

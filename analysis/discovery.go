@@ -40,11 +40,13 @@ type DiscoveryReport struct {
 	Model          Settings       `json:"model"`
 	Fallback       *Settings      `json:"fallback,omitempty"`
 	FallbackGroups []int          `json:"fallback_groups,omitempty"`
+	Comparisons    int            `json:"comparisons,omitempty"`
 	Groups         int            `json:"groups"`
 	Hierarchy      *HierarchyPass `json:"hierarchy,omitempty"`
 	Proposals      []Inference    `json:"proposals"`
 }
 type DiscoveryResult struct {
+	Comparisons   int              `json:"comparisons,omitempty"`
 	PendingGroups int              `json:"pending_groups"`
 	Hierarchy     *HierarchyAudit  `json:"hierarchy,omitempty"`
 	Status        string           `json:"status"`
@@ -56,7 +58,7 @@ type DiscoveryResult struct {
 }
 
 func (r *DiscoveryReport) result() DiscoveryResult {
-	out := DiscoveryResult{Status: "complete", Report: r, Index: discoveryPath(r.Snapshot) + "index.md"}
+	out := DiscoveryResult{Comparisons: r.Comparisons, Status: "complete", Report: r, Index: discoveryPath(r.Snapshot) + "index.md"}
 	for _, p := range r.Proposals {
 		switch p.verdict() {
 		case "accept":
@@ -94,15 +96,17 @@ func discoveryView(ctx context.Context, dir *os.Root, inv *inventory) (*View, er
 	return makeView(ctx, dir, inv.graph, nil, edition{}, nil)
 }
 
-// Missing containment can be evaluated independently of existing bridges.
-// Older workspaces keep their original decisions and only schedule the gaps.
+// Inspect membership locally. Only Structural Discovery asks a model about
+// missing parents, including those with no suitable existing container.
 func (v *View) discoveryWork(ctx context.Context, dir *os.Root, check string, b SchemaBundle, yield func(discoveryGroup)) (HierarchyAudit, error) {
 	if v.discovery == nil {
-		if err := v.eachDiscoveryGroup(ctx, dir, check, yield); err != nil {
+		pack := discoveryPacker{yield: yield}
+		if err := v.eachDiscoveryGroup(ctx, dir, check, pack.push); err != nil {
 			return HierarchyAudit{}, err
 		}
+		pack.flush()
 	}
-	return v.withStructure().hierarchyGroups(b, v.Structural == nil && (v.discovery == nil || v.discovery.Hierarchy == nil), yield), nil
+	return v.withStructure().hierarchyAudit(b), nil
 }
 
 // Discover proposes bridges, then submits them to a separate reviewer.
@@ -127,7 +131,7 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 	}
 	var groups []discoveryGroup
 	var report DiscoveryReport
-	var prior, schemaHash string
+	var schemaHash string
 	err := inspect(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock, inv *inventory) error {
 		v, err := discoveryView(ctx, dir, inv)
 		if err != nil {
@@ -165,6 +169,9 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 		if err != nil {
 			return err
 		}
+		for _, g := range groups {
+			out.Comparisons += g.comparisons()
+		}
 		if opt.Plan {
 			out.Status = "planned"
 			out.PendingGroups = len(groups)
@@ -174,7 +181,7 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 			}
 			return nil
 		}
-		if v.discovery != nil && len(groups) == 0 {
+		if v.discovery != nil {
 			if opt.Ticket != "" {
 				return errors.New("stale ticket, discovery already published")
 			}
@@ -195,14 +202,7 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 			return nil
 		}
 		report = DiscoveryReport{Schema: "genesis.discovery/v1", Snapshot: v.base, Crosscheck: inv.crosscheckID(), Model: opt.Settings, Groups: len(groups), Proposals: []Inference{}}
-		if v.discovery != nil {
-			prior = v.relationSnapshot
-			report = *v.discovery
-			report.Groups += len(groups)
-		}
-		if audit.Groups > 0 {
-			report.Hierarchy = &HierarchyPass{SchemaSHA: schemaHash, Groups: audit.Groups, Model: opt.Settings}
-		}
+		report.Comparisons = out.Comparisons
 		return nil
 	})
 	if err != nil || out.Status != "" {
@@ -251,23 +251,18 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 		if err != nil {
 			return err
 		}
-		if schema.Hash != schemaHash || v.base != report.Snapshot || prior == "" && inv.crosscheckID() != report.Crosscheck {
+		if schema.Hash != schemaHash || v.base != report.Snapshot || inv.crosscheckID() != report.Crosscheck {
 			return errors.New("knowledge or cross-check changed during discovery, prepare again")
 		}
-		if prior != v.relationSnapshot {
+		if v.discovery != nil {
 			return errors.New("discovery decisions changed, prepare again")
-		}
-		if report.Hierarchy != nil {
-			if err := v.guardHierarchy(schema.Active, &report, true); err != nil {
-				return err
-			}
 		}
 		if err := publishDiscovery(ctx, dir, lock, v, &report); err != nil {
 			return err
 		}
 		out = report.result()
-		if report.Hierarchy != nil {
-			a := v.hierarchyGroups(schema.Active, false, nil)
+		a := v.withStructure().hierarchyAudit(schema.Active)
+		if a.Checked > 0 {
 			out.Hierarchy = &a
 		}
 		return nil
@@ -281,9 +276,6 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 
 func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups []discoveryGroup, opt WorkflowOptions, generate Generate) (*Task, error) {
 	key := r.Snapshot + "/" + r.Crosscheck
-	if r.Hierarchy != nil {
-		key += "/hierarchy/" + r.Hierarchy.SchemaSHA
-	}
 	batches := make([]workflowBatch, len(groups))
 	for i := range groups {
 		g := &groups[i]
@@ -372,6 +364,9 @@ func (v *View) loadDiscovery(dir *os.Root) error {
 func (v *View) applyDiscovery(dir *os.Root, r *DiscoveryReport, raw []byte) error {
 	if r.Snapshot != v.base {
 		return errors.New("invalid discovery snapshot")
+	}
+	if r.Comparisons != 0 && (r.Comparisons < r.Groups || r.Comparisons > 4*r.Groups) {
+		return errors.New("invalid discovery comparison count")
 	}
 	findings, err := v.findings(dir, r.Crosscheck)
 	if err != nil {

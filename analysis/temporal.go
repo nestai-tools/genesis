@@ -69,26 +69,16 @@ type blockID struct {
 	block int
 }
 
+func (p passage) timeBlock() *temporalBlock {
+	return &temporalBlock{Block: p.Block, Text: p.Text, Artifacts: p.participants, passage: p}
+}
+
 func (v *View) timeBlocks() map[blockID]*temporalBlock {
 	blocks := map[blockID]*temporalBlock{}
-	for _, n := range v.Entities {
-		for _, f := range v.Rows[n.ID] {
-			c := f.Source
-			if c.Archived {
-				continue
-			}
-			k := blockID{c.DocumentID, c.Block}
-			if blocks[k] == nil {
-				blocks[k] = &temporalBlock{Block: c.Block, Artifacts: map[string]string{}}
-			}
-			blocks[k].Artifacts[n.ID] = n.Label
-		}
-	}
 	for _, section := range v.passages {
 		for _, p := range section {
-			if b := blocks[blockID{p.Document, p.Block}]; b != nil {
-				b.Text = p.Text
-				b.passage = p
+			if len(p.participants) > 0 {
+				blocks[blockID{p.Document, p.Block}] = p.timeBlock()
 			}
 		}
 	}
@@ -96,15 +86,14 @@ func (v *View) timeBlocks() map[blockID]*temporalBlock {
 }
 
 func (v *View) temporalGroups() []temporalGroup {
-	blocks := v.timeBlocks()
 	var groups []temporalGroup
 	size := 0
 	for _, s := range v.Sections {
 		for _, p := range v.passages[s.Path] {
-			b := blocks[blockID{p.Document, p.Block}]
-			if b == nil {
+			if len(p.participants) == 0 {
 				continue
 			}
+			b := p.timeBlock()
 			if len(groups) == 0 || groups[len(groups)-1].Document != p.Document || len(groups[len(groups)-1].Blocks) >= 24 || size+len(b.Text) > 16000 {
 				groups = append(groups, temporalGroup{Stage: "temporal", Document: p.Document})
 				size = 0

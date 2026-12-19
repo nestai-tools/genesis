@@ -15,6 +15,7 @@ import (
 )
 
 func TestPreviousEncoderIsStaleOffline(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // independent of the installed full-mode configuration
 	root := sample(t, example)
 	t.Setenv("GENESIS_INDEX_ENV", filepath.Join(t.TempDir(), "absent"))
 	space, err := indexes.Space(root)

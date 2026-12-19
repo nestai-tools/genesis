@@ -1,5 +1,11 @@
 # Historia zmian
 
+## 2026-12-19 · Łączenie etapów analizy
+
+- [Struktura i schemat](docs/profiles.md) mogą powstać podczas jednej lektury. Przy małym katalogu Codex i Claude łączą ocenę propozycji i przegląd globalny. Pozostają osobne zapisy decyzji.
+- [Relation Discovery](docs/GenesisSchemas/discovery/README.md) łączy małe porównania. [Structural Discovery](docs/GenesisSchemas/structural-discovery/README.md) przejmuje uzupełnianie brakujących rodziców. Indeksy mogą odświeżyć się raz po obu etapach.
+- [Temporal](docs/GenesisSchemas/temporal/README.md) korzysta z powiązań zebranych przy odczycie zatwierdzonej wiedzy i ponownie wykorzystuje niezmienione partie po dodaniu źródła.
+
 ## 2026-12-18 · Recenzja hierarchii i układ PDF
 
 - [Globalna recenzja](docs/GenesisSchemas/structural-global-review/README.md) ponownie wykorzystuje istniejące decyzje, weryfikuje korekty w osobnym przebiegu i pozwala je wycofać.

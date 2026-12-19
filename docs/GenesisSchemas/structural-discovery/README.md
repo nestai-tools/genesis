@@ -13,7 +13,7 @@ genesis status --workspace innostart-2 --watch
 
 Pierwszy plan pokazuje ogólny bilans hierarchii i braki. Drugi podaje liczbę kart, dokumentów, grup i szacunkową liczbę tokenów danych wejściowych pierwszego przebiegu. Każda grupa wymaga jeszcze recenzji. Oba plany działają lokalnie. Trzecie polecenie wysyła partie do skonfigurowanego dostawcy AI. Podgląd można uruchomić w drugim terminalu.
 
-Pełny `genesis process` sam dodaje ten krok po [Relation Discovery](../discovery/README.md), gdy pozostały karty bez rodzica. Plan jest przeliczany po publikacji relacji. Profil bez reguł hierarchii nie tworzy zadań. Ręczne odrzucenie lub oznaczenie niepewności w poprzednim etapie wyłącza kartę z automatycznej analizy.
+Pełny `genesis process` sam dodaje ten krok po [Relation Discovery](../discovery/README.md), gdy pozostały karty bez rodzica. Plan jest przeliczany po publikacji relacji. Profil bez reguł hierarchii nie tworzy zadań. Ręczne odrzucenie lub oznaczenie niepewności w starszym raporcie hierarchii z Relation Discovery wyłącza kartę z automatycznej analizy.
 
 ## Dane i decyzje
 

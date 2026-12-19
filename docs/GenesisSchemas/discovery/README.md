@@ -2,7 +2,7 @@
 
 [Raport](schema.json) · [Odpowiedź analityka](response.schema.json) · [Odpowiedź recenzenta](../discovery-review/response.schema.json) · [Skill](../../../skills/genesis-discover/SKILL.md)
 
-Genesis sprawdza [hierarchię obiektów](#hierarchia-obiektów) w jednym dokumencie oraz wnioski wymagające zestawienia co najmniej dwóch dokumentów. W [przykładzie z Todhuntera](../../demo2-tex.md#relation-discovery) tom I podaje okres publikacji trzech pierwszych rozpraw, a tom II podaje rok publikacji czwartej. Można porównać daty. Same daty nie dowodzą wpływu wcześniejszych prac na późniejszą.
+Genesis lokalnie wykrywa [braki w hierarchii](#hierarchia-obiektów). AI analizuje tutaj wnioski wymagające zestawienia co najmniej dwóch dokumentów. W [przykładzie z Todhuntera](../../demo2-tex.md#relation-discovery) tom I podaje okres publikacji trzech pierwszych rozpraw, a tom II podaje rok publikacji czwartej. Można porównać daty. Same daty nie dowodzą wpływu wcześniejszych prac na późniejszą.
 
 Pole `model` wskazuje podstawowy profil przebiegu. Jeśli Genesis wykorzystał odpowiedź modelu zapasowego przy tworzeniu lub recenzji wniosków, raport podaje też `fallback` oraz `fallback_groups` z numerami pierwotnych grup od 1. Dotyczy to również wyników odtworzonych z pamięci podręcznej. [Podział grup i ponawianie](../../process.md#wznowienie-relation-discovery).
 
@@ -25,14 +25,21 @@ genesis knowledge discover --workspace innostart-2 --plan
 genesis knowledge discover --workspace innostart-2 --plan --json
 ```
 
-Oba polecenia działają lokalnie bez modelu, Neo4j i pgvector. `pending_groups` obejmuje wszystkie oczekujące grupy, a `hierarchy.pending_groups` tylko hierarchię. `hierarchy.gaps` wylicza brakujące powiązania z nazwą, typem, UUID dziecka, predykatem i listą UUID kandydatów. Użyj `genesis artifact <uuid>`, aby przeczytać kartę. W `status --watch` wiersz HIERARCHY pokazuje liczbę połączonych kart, braków i oczekujących grup.
+Oba polecenia działają lokalnie. `hierarchy.gaps` wylicza brakujące powiązania z nazwą, typem, UUID dziecka, predykatem i listą UUID kandydatów. Audyt uwzględnia bezpośrednie i zatwierdzone powiązania. Wskaźnik `no_candidate` obejmuje karty bez znanego kandydata. [Structural Discovery](../structural-discovery/README.md) analizuje wszystkie luki, także takie, które wymagają utworzenia nowego kontenera. Liczbę zadań tego etapu pokazuje `genesis knowledge structural-discovery --plan`.
 
-1. Dla każdej [reguły profilu](../profile/README.md#hierarchia) Genesis sprawdza aktywne karty z własnymi wzmiankami lub twierdzeniami. Uwzględnia bezpośrednią relację do dozwolonego typu oraz przyjęte wnioski. Kilka relacji jednej karty liczy się raz.
-2. Dla pozostałych kart program dobiera maksymalnie pięciu kandydatów w jednym wydaniu tego samego dokumentu. Bierze pod uwagę wzmianki, sekcję, pozycję i inne pola ze wskazanym rodzicem. W profilu grantowym ogranicza wskazania przypadkowo wymienionych dokumentów. Ranking służy wyłącznie do wyboru cytatów. Puste listy pozostają w `no_candidate` i nie uruchamiają AI.
-3. Grupa obejmuje do ośmiu kart z jednego dokumentu. Analityk może pominąć przypadek. Wskazuje dziecko, dokładny predykat, rodzica i dwa różne dowody. Niezależny recenzent ocenia cytaty i konkurencyjne interpretacje. Sama bliskość bloków lub ta sama nazwa nie wystarcza do akceptacji. Sprzeczne przypisania i cykle otrzymują dodatkowy wpis `genesis / ambiguous`. Korekta ręczna również podlega kontroli cykli i konkurencyjnych rodziców.
-4. Raport zapisuje `hierarchy.schema_sha256`, liczbę grup i ustawienia modelu. Propozycja `kind=hierarchy` zawiera dwa UUID dowodów zamiast mostu `via`. Po akceptacji jest dostępna w nawigacji jako `inferred` z dwoma źródłami. Pierwotne relacje źródłowe pozostają bez zmian.
+Starsze raporty mogą zawierać `hierarchy.schema_sha256` i propozycje `kind=hierarchy`. Genesis nadal sprawdza je względem zapisanej wersji schematu, respektuje ręczne decyzje i pozwala je korygować.
 
-W istniejącym raporcie bez przebiegu hierarchii Genesis zachowuje wcześniejsze decyzje i dodaje tylko nowe grupy. Dla tej samej migawki zatwierdzonej wiedzy przebieg jest jednorazowy. Braki po odrzuceniu, pominięciu lub niejednoznacznej decyzji nadal są widoczne w planie, ale nie powodują zapętlenia procesu. Zmiana samego profilu po ukończonym przebiegu aktualizuje kontrolę braków. Kolejny automatyczny przebieg wymaga nowej migawki wiedzy.
+## Grupowanie porównań
+
+W `--plan --json` pole `comparisons` oznacza liczbę porównań, a `pending_groups` liczbę zadań pierwszego przebiegu. W nowym raporcie odpowiadają im `comparisons` i `groups`. Genesis łączy od dwóch do czterech kolejnych porównań z tym samym `via`, po maksymalnie cztery przesłanki. Limit wynosi 24 000 bajtów JSON przed usunięciem powtórzeń, z pominięciem opcjonalnych podpowiedzi indeksu.
+
+W połączonym zadaniu `comparisons[].premise_indices` wskazują pozycje w `premises` numerowane od 1. Przykład poprawnej odpowiedzi dla dwóch porównań bez nowych wniosków wygląda tak.
+
+```json
+{"comparisons":[{"id":1,"answer":{"proposals":[]}},{"id":2,"answer":{"proposals":[]}}]}
+```
+
+Każde porównanie wymaga własnego wyniku. Genesis sprawdza cytaty wyłącznie w przypisanym zestawie, przywraca kolejność porównań i usuwa duplikaty przed osobną recenzją. Pojedyncze zadanie zachowuje dotychczasowy format.
 
 ## Relacje między dokumentami
 

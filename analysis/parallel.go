@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
 )
 
 // Workers only draft. The host reconciles boundaries and submits one ordered
@@ -80,12 +78,16 @@ func (s *session) parallel(ctx context.Context, opt Options) (*Task, error) {
 	for _, a := range known {
 		ids[a.ID] = a.ID
 	}
+	contractName := s.run.Stage
+	if s.run.Stage == "structure" && s.run.DomainSHA != "" {
+		contractName = "structure-scan"
+	}
 	for i, p := range parts {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		answer := replies[i]
-		if err := schemas.Validate(s.run.Stage+".response", answer); err != nil {
+		answer, err := checkedResponse(contractName, replies[i])
+		if err != nil {
 			return nil, fmt.Errorf("part %d: %w", p.Number, err)
 		}
 		batch := s.blocks[p.First-1 : p.Last]
@@ -96,7 +98,7 @@ func (s *session) parallel(ctx context.Context, opt Options) (*Task, error) {
 				reportExtracted(ctx, s.delta, before)
 			}
 		} else {
-			err = s.structure.extend(answer, batch, true)
+			err = s.extendStructure(answer, batch, true)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("part %d: %w", p.Number, err)

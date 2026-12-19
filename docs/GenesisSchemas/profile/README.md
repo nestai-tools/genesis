@@ -37,7 +37,7 @@ Wymień typy w `types` i zadeklaruj predykat w `relations` dziecka lub jego nadk
 
 W profilu `grants` Genesis domyślnie szuka relacji `part_of_form` od `ApplicationField` do grupy, sekcji, formularza lub dokumentu. `FieldGroup` i `RepeatingGroup` mogą wskazać sekcję, formularz lub dokument, a `FormSection` formularz lub dokument. Reguła z profilu ma pierwszeństwo przed domyślną dla tego typu. Wbudowane ustawienia działają również w starszych projektach bez zmiany zapisanych wersji.
 
-Ekstrakcja sprawdza kierunek deklaracji dziecka, typ rodzica i cykle w partii. Brak cytatu pozostawia lukę do sprawdzenia podczas [Relation Discovery](../discovery/README.md#hierarchia-obiektów). Relacje między kartami, np. krokiem i procedurą, są niezależne od dziedziczenia typów w schemacie.
+Ekstrakcja sprawdza kierunek deklaracji dziecka, typ rodzica i cykle w partii. Brak cytatu pozostawia lukę do sprawdzenia podczas [Structural Discovery](../structural-discovery/README.md). Relacje między kartami, np. krokiem i procedurą, są niezależne od dziedziczenia typów w schemacie.
 
 ## Dane i walidacja
 

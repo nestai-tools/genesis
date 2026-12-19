@@ -25,13 +25,6 @@ func structuralFixture(t *testing.T) string {
 	if _, err := analysis.ReviewChange(t.Context(), root, proposalID(d), true, nil); err != nil {
 		t.Fatal(err)
 	}
-	// The first pass finds no acceptable relationship between the two quotations.
-	_, err := analysis.Discover(t.Context(), root, analysis.DiscoveryOptions{}, func(context.Context, analysis.Task) (json.RawMessage, error) {
-		return []byte(`{"proposals":[]}`), nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return root
 }
 

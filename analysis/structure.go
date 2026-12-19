@@ -76,6 +76,16 @@ func (s *source) checkStructure(st structure, sha string) (*Validation, error) {
 	if r.Stage != "structure" || r.DocumentID != s.id || r.Revision != s.rev.Number || r.SourceSHA != s.rev.SHA256 || r.ExtractionSHA != s.extractionSHA || !slices.Equal(st.Blocks, s.blocks) {
 		return nil, fmt.Errorf("structure does not match the current source")
 	}
+	prev := 0
+	for _, scan := range st.Scans {
+		if r.DomainSHA == "" || scan.First <= prev || scan.Last < scan.First || scan.Last > len(s.blocks) {
+			return nil, fmt.Errorf("invalid schema scan range")
+		}
+		if err := validateCandidates(s.inputBlocks(s.blocks[scan.First-1:scan.Last]), scan.Candidates); err != nil {
+			return nil, err
+		}
+		prev = scan.Last
+	}
 	report := &Validation{StructureSHA: sha, Fragments: len(s.fragments), Blocks: len(s.blocks), Sections: len(st.Sections)}
 	for _, f := range s.fragments {
 		report.SourceBytes += len(f.Text)
@@ -161,6 +171,14 @@ func strictLayoutSchema(schema json.RawMessage) (json.RawMessage, error) {
 	var root map[string]any
 	if err := json.Unmarshal(schema, &root); err != nil {
 		return nil, err
+	}
+	props, _ := root["properties"].(map[string]any)
+	if _, ok := props["schema_scan"]; ok {
+		keys, ok := root["required"].([]any)
+		if !ok {
+			return nil, fmt.Errorf("structure schema missing required keys")
+		}
+		root["required"] = append(keys, "schema_scan")
 	}
 	items := root
 	for _, key := range []string{"properties", "sections", "items"} {

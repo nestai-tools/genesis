@@ -9,6 +9,7 @@ import (
 )
 
 func TestGraphCommand(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // independent of the installed full-mode configuration
 	for _, args := range [][]string{{}, {"x", "y"}, {" "}, {"x", "--depth", "0"}, {"x", "--depth", "6"}, {"x", "--branches", "-1"}, {"x", "--limit", "201"}, {"x", "--kind", "draft"}, {"x", "--direction", "left"}} {
 		if code := Run(append([]string{"graph"}, args...), io.Discard, io.Discard); code != 2 {
 			t.Fatal(args, code)

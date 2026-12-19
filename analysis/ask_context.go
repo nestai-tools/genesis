@@ -13,12 +13,13 @@ import (
 // Only the numbered text and its context are sent to the model. The address
 // used in the answer always comes from the same verified source revision.
 type passage struct {
-	Number                    int      `json:"number"`
-	Document                  string   `json:"document_id"`
-	Section                   string   `json:"section"`
-	Block                     int      `json:"block"`
-	Text                      string   `json:"text"`
-	Facts                     []string `json:"facts,omitempty"`
+	Number                    int               `json:"number"`
+	Document                  string            `json:"document_id"`
+	Section                   string            `json:"section"`
+	Block                     int               `json:"block"`
+	Text                      string            `json:"text"`
+	Facts                     []string          `json:"facts,omitempty"`
+	participants              map[string]string // approved artifact IDs and labels in this source block
 	page                      int
 	path, sha                 string
 	revision, fragment, start int

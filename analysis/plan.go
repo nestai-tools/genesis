@@ -23,6 +23,7 @@ type PlanOptions struct {
 	Reconcile  bool
 }
 type Step struct {
+	Local  bool   `json:"local,omitempty"`
 	Report string `json:"report,omitempty"`
 	Action string `json:"action"`
 	ID     string `json:"document_id,omitempty"`
@@ -76,6 +77,16 @@ func planWorkspace(ctx context.Context, root string, opt PlanOptions, deferred b
 		return nil
 	})
 	return p, err
+}
+
+// Local scan collection and structural synthesis read the validated files
+// directly. Publish once after them, before any consumer of index signals.
+func scheduleIndexRefresh(steps []Step) []Step {
+	i := 0
+	for i < len(steps) && (steps[i].Action == "knowledge.structural-discovery" || (steps[i].Action == "schema.discover" && steps[i].Local)) {
+		i++
+	}
+	return slices.Insert(steps, i, Step{Action: "project.indexes"})
 }
 
 func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock, deferred bool) error {
@@ -223,8 +234,10 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 		}
 		if next.Action != "" {
 			if next.Action == "schema.discover" {
+				next.Local = len(inv.pending) == 0
 				for _, doc := range inv.Documents {
-					if schema.needsScan(doc) || doc.StructureSHA == "" {
+					if doc.Blocks > 0 && (schema.needsScan(doc) || doc.StructureSHA == "") && inv.scanned[doc.ID] != schema.Hash {
+						next.Local = false
 						next.Tokens += projection.Tokens(inv.text[doc.ID])
 					}
 				}
@@ -269,6 +282,7 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 			return err
 		}
 	}
+	refreshIndexes := false
 	if enabled && textDocs > 0 && len(structure)+len(markdown) == 0 {
 		v := inv.indexView
 		if v == nil {
@@ -286,7 +300,7 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 				inv.IndexPhase = "deferred"
 			} else {
 				inv.IndexPhase = "pending"
-				p.Steps = append([]Step{{Action: "project.indexes"}}, p.Steps...)
+				refreshIndexes = true
 			}
 		}
 	}
@@ -294,6 +308,9 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 		p.Steps = append(p.Steps, Step{Action: "knowledge.discover", Tokens: inv.discoveryTokens})
 	}
 	p.Steps = append(p.Steps, inv.synthesisSteps...)
+	if refreshIndexes {
+		p.Steps = scheduleIndexRefresh(p.Steps)
+	}
 	p.Steps = append(p.Steps, deltas...)
 	if refresh || len(review) > 0 {
 		p.Steps = append(p.Steps, Step{Action: "project.knowledge"})
