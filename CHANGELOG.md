@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 2026-12-19 · Odporność analizy struktury
+
+- [Analiza struktury](docs/process.md#ponawianie-analizy-struktury) ponawia błędną partię z dokładniejszą wskazówką. Trwały błąd układu dokumentu pozwala pozostałym dokumentom dokończyć pracę.
+
 ## 2026-12-19 · Łączenie etapów analizy
 
 - [Struktura i schemat](docs/profiles.md) mogą powstać podczas jednej lektury. Przy małym katalogu Codex i Claude łączą ocenę propozycji i przegląd globalny. Pozostają osobne zapisy decyzji.

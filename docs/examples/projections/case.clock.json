@@ -1,0 +1,21 @@
+{
+  "schema": "genesis.projection/v1",
+  "id": "case.clock",
+  "version": "1.0.0",
+  "description": "Dosłowne wzmianki o godzinach do sprawdzenia przy każdym zdarzeniu.",
+  "auto": false,
+  "depends_on": ["case.timeline@1.0.0"],
+  "outputs": [
+    {
+      "source": "case.timeline/timeline.json",
+      "path": "clock.json",
+      "markdown": "clock.md",
+      "fields": ["id", "label", "axis", "source"],
+      "required": ["id", "label", "axis", "source"],
+      "unique_by": "id",
+      "min_rows": 1,
+      "enrich": ["time_mention"],
+      "instructions": "Rozpatruj każdy wiersz oddzielnie. W time_mention przepisz z source.quote dosłowny fragment określający godzinę opisanego zdarzenia, wraz z przybliżeniem lub zakresem. Zachowaj oryginalną pisownię. Nie obliczaj godzin i nie koryguj zegarów. Jeśli brak godziny, są różne możliwe odniesienia albo godzina dotyczy innego zdarzenia, zwróć pusty tekst."
+    }
+  ]
+}

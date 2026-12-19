@@ -68,9 +68,21 @@ func schemaScanInstructions(active SchemaBundle) (string, error) {
 }
 
 func (s *session) extendStructure(answer []byte, batch []block, parallel bool) error {
-	if err := s.structure.extend(answer, batch, parallel); err != nil {
+	// A continuation may replace the previous section. Isolate that write
+	// until the entire batch, including literal layout labels, is valid.
+	draft := *s.structure
+	draft.Sections = slices.Clone(draft.Sections)
+	if err := draft.extend(answer, batch, parallel); err != nil {
 		return err
 	}
+	for _, sec := range draft.Sections {
+		if sec.Last >= batch[0].ID {
+			if err := sec.validateLayout(s.source); err != nil {
+				return err
+			}
+		}
+	}
+	*s.structure = draft
 	if s.run.DomainSHA == "" {
 		return nil
 	}

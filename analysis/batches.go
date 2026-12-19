@@ -308,6 +308,9 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 			if recovery.stage == "analyze.knowledge" {
 				task.Prompt = knowledgeRepairInstructions + task.Prompt
 			}
+			if recovery.stage == "analyze.structure" {
+				task.Prompt = "Check every section separately. The first layout item of EACH section must have depth 0, even on a new page or continuation. Keep block numbers nondecreasing inside the current section range. Copy short labels literally from that exact text block, including whitespace. Omit unsupported layout items. Cover all blocks once, in order, and return the entire batch.\n" + task.Prompt
+			}
 			if recovery.stage == "discovery" {
 				task.Prompt = "Check each proposal. Neither endpoint may be via. For evidence copy only distinct premises[].source.id values linking the outer endpoints to via across different document_id values. Omit unsupported proposals.\n" + task.Prompt
 			}

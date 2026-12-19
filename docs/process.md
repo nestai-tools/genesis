@@ -233,7 +233,13 @@ Po włączeniu [projekcji lokalnych](indexes.md) `add` rejestruje w grafie impor
 6. [Temporal](GenesisSchemas/temporal/README.md) korzysta z przypisania artefaktów do bloków zbudowanego podczas odczytu zatwierdzonej wiedzy. Analizuje zdarzenia i zleca osobną recenzję. Po dodaniu dokumentu może ponownie wykorzystać oba wyniki dla niezmienionych partii. `genesis timeline --workspace library` pokazuje wynik.
 7. Genesis porównuje wydania tylko dla dokumentów z wcześniejszą zatwierdzoną rewizją i weryfikuje aktualność projekcji. Pierwsze zatwierdzenie tworzy punkt odniesienia.
 
-`--workers` ogranicza równoległość do 1–32 wywołań, domyślnie jednego. Równolegle mogą pracować analizy różnych dokumentów oraz niezależne partie kontroli i porównania. Po przerwaniu ponów komendę z tymi samymi ustawieniami. Genesis odtwarza plan z zapisanych wyników. Poprawne partie analizy, kontroli i porównania pozostają w lokalnym `.genesis/analysis/`. Błędne cytaty lub odpowiedzi zatrzymują dany etap. Przy kilku otwartych propozycjach tego samego wydania sprawdź je osobno przez `knowledge review`. Lokalne zmiany w generowanych plikach wymagają zachowania lub przywrócenia przed przebudową.
+`--workers` ogranicza równoległość do 1–32 wywołań, domyślnie jednego. Równolegle mogą pracować analizy różnych dokumentów oraz niezależne partie kontroli i porównania. Po przerwaniu ponów komendę z tymi samymi ustawieniami. Genesis odtwarza plan z zapisanych wyników. Poprawne partie analizy, kontroli i porównania pozostają w lokalnym `.genesis/analysis/`. W razie blokady sprawdź przyczynę w `status --watch` pod klawiszem `b`. Przy kilku otwartych propozycjach tego samego wydania sprawdź je osobno przez `knowledge review`. Lokalne zmiany w generowanych plikach wymagają zachowania lub przywrócenia przed przebudową.
+
+### Ponawianie analizy struktury
+
+Podczas `analyze.structure` w trybie dostawcy Genesis sprawdza każdą partię przed zapisem. Po błędzie walidacji lub przekroczeniu czasu ponawia tylko tę partię, najwyżej raz. Przy ponowieniu model dostaje opis naruszonej reguły, np. dopuszczalny zakres poziomów nagłówka w konkretnym bloku. Odrzucona odpowiedź nie zmienia poprzedniej sekcji ani zebranych propozycji schematu.
+
+Jeśli druga próba też się nie powiedzie, Genesis oznacza partię jako `BLOCKED`. Dalsze partie tego dokumentu czekają, bo mogą kontynuować niedokończoną sekcję. Pozostałe dokumenty kończą pracę. Po wznowieniu `genesis process` korzysta z zapisanych poprawnych partii i pomija gotowe struktury. Błąd dostępu do plików, błąd połączenia inny niż przekroczenie czasu lub uszkodzona pamięć podręczna nadal mogą przerwać przebieg.
 
 ### Opcjonalny Temporal Discovery
 

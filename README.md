@@ -268,6 +268,8 @@ genesis graph "Orion P4" --workspace library --depth 2 --quotes
 
 A **projection** is a view built from workspace data for a particular reader or application. For example, a grant application can use the same accepted requirements to display a Markdown checklist and load a JSON table of fields.
 
+The [step-by-step guide in Polish](docs/projections.md) shows how to publish a [timeline with source quotes](docs/examples/projections/case.timeline.json) from reviewed events. You can optionally [extract time expressions with AI](docs/examples/projections/case.clock.json) or ask an assistant to compare the sources on demand.
+
 ### Rebuild or publish
 
 To regenerate the standard Markdown from saved inputs, run `genesis project markdown manual --workspace library` for one structured document or `genesis project knowledge --workspace library` for the workspace. `genesis project media manual --workspace library` extracts embedded images from the current revision.

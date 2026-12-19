@@ -1,6 +1,6 @@
 # Od rozmowy z AI do projekcji dla wielu naborów
 
-[Komendy](cli.md#definicje-i-biblioteki) · [Format JSON](GenesisSchemas/projection-definition/README.md) · [SDK i publikacja](projection-sdk.md) · [Grantoza](grantoza.md)
+[Wybór rodzaju projekcji i przykład z akt](projections.md) · [Komendy](cli.md#definicje-i-biblioteki) · [Format JSON](GenesisSchemas/projection-definition/README.md) · [SDK i publikacja](projection-sdk.md) · [Grantoza](grantoza.md)
 
 Wynik dla jednego naboru powstaje z jego zatwierdzonej wiedzy. Wspólna biblioteka przechowuje sposób przygotowania wyników. Każdy nabór ma lokalną kopię wybranych definicji, ich rodziców i zależności.
 

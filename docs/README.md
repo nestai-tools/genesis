@@ -16,7 +16,7 @@ Integrację aplikacji obsługują [polecenie serve](../internal/adapters/cli/ser
 
 Obsługę instalacji znajdziesz w [CLI](../internal/adapters/cli/system.go) i [warstwie usług](../system.go). [Konfiguracja](../internal/system/config.go), [Compose](../internal/system/services.go) i [kolejka indeksów](../analysis/offline.go) są niezależne od dostawcy AI.
 
-[Projektowanie projekcji z AI](projection-designer.md) · [Projection SDK i Runtime](projection-sdk.md) · [Grantoza i Genesis · projekt integracji i próba na INNOSTART](grantoza.md)
+**[Projekcje krok po kroku](projections.md)** · [Projektowanie z AI](projection-designer.md) · [Projection SDK i Runtime](projection-sdk.md) · [Grantoza i Genesis · projekt integracji i próba na INNOSTART](grantoza.md)
 
 | Cel | Gdzie zajrzeć |
 | --- | --- |
@@ -29,6 +29,7 @@ Obsługę instalacji znajdziesz w [CLI](../internal/adapters/cli/system.go) i [w
 | Sprawdzić wynik analizy | [Artefakty, audyt i decyzje](knowledge.md), [Discovery](GenesisSchemas/discovery/README.md), [hierarchię](GenesisSchemas/structural-discovery/README.md), [globalną recenzję i strony PDF](GenesisSchemas/structural-global-review/README.md), [Temporal](GenesisSchemas/temporal/README.md), [wątki i zależności czasowe](GenesisSchemas/temporal-discovery/README.md), [Reconcile](GenesisSchemas/reconcile/README.md), [delta wydań](GenesisSchemas/knowledge-delta/README.md) |
 | Wznowić zatrzymaną analizę | [Pauza i limit workerów](process.md#sterowanie-przebiegiem), [odzyskiwanie ekstrakcji](process.md#wznowienie-ekstrakcji-artefaktów), [blokady Temporal Discovery](GenesisSchemas/temporal-discovery/README.md#ponowienie-zablokowanych-partii) |
 | Znaleźć fragment lub uzyskać odpowiedź | [Nawigacja](navigation.md), [drzewo relacji i cytaty](graph.md), [opcjonalne indeksy](indexes.md), [odpowiedzi z cytatami](ask.md), [badanie wielu źródeł](research.md) |
+| Przygotować widok dla aplikacji | [Chronologia z akt](projections.md#chronologia-z-akt), [godziny z cytatów](projections.md#godziny-z-cytatów), [odczyt publikacji](projections.md#odczyt-w-aplikacji), [przenoszenie między projektami](projections.md#aktualizacja-i-przenoszenie) |
 | Zintegrować aplikację lub agenta | [Katalog CLI i akcji Go](features.md#katalog-akcji), [skille i przyciski](agents.md), [Genesis Knowledge Schema v1](GenesisSchemas/README.md), [dane przykładowe](GenesisSchemas/example/README.md), [mapa kodu](#co-działa) |
 | Ocenić wyniki prób | [Walidacja odbudowy](validation.md), [trzy książki w demo1](demo1-queries.md), [karta sceny i test w czacie](demo1-scene.md), [koszt Cross-check](crosscheck-cost.md), [dwa tomy w demo2](demo2-tex.md) |
 

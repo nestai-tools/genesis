@@ -121,7 +121,7 @@ func (st *structure) extend(data []byte, batch []block, requireSameType bool) er
 		return err
 	}
 	if strings.TrimSpace(reply.DocumentType) == "" {
-		return fmt.Errorf("document_type is empty")
+		return validationIssue("document_type is empty")
 	}
 	if st.DocumentType == "" {
 		st.DocumentType = reply.DocumentType
@@ -131,10 +131,10 @@ func (st *structure) extend(data []byte, batch []block, requireSameType bool) er
 	first, last := batch[0].ID, batch[len(batch)-1].ID
 	for i, next := range reply.Sections {
 		if next.First != first || next.Last < first || next.Last > last {
-			return fmt.Errorf("expected a section starting at block %d and ending by %d", first, last)
+			return validationIssue(fmt.Sprintf("expected a section starting at block %d and ending by %d", first, last))
 		}
 		if blank(next.Title, next.Kind, next.Summary) || blank(next.Topics...) {
-			return fmt.Errorf("empty section metadata at block %d", first)
+			return validationIssue(fmt.Sprintf("empty section metadata at block %d", first))
 		}
 		if err := next.section.validateLayout(nil); err != nil {
 			return err
@@ -142,7 +142,7 @@ func (st *structure) extend(data []byte, batch []block, requireSameType bool) er
 		first = next.Last + 1
 		if next.Continues {
 			if i != 0 || len(st.Sections) == 0 {
-				return fmt.Errorf("invalid continuation at block %d", next.First)
+				return validationIssue(fmt.Sprintf("invalid continuation at block %d", next.First))
 			}
 			prev := len(st.Sections) - 1
 			next.First = st.Sections[prev].First
@@ -153,7 +153,7 @@ func (st *structure) extend(data []byte, batch []block, requireSameType bool) er
 		}
 	}
 	if first != last+1 {
-		return fmt.Errorf("missing coverage from block %d to %d", first, last)
+		return validationIssue(fmt.Sprintf("missing coverage from block %d to %d", first, last))
 	}
 	return nil
 }
@@ -198,15 +198,20 @@ func strictLayoutSchema(schema json.RawMessage) (json.RawMessage, error) {
 
 func (sec section) validateLayout(s *source) error {
 	if len(sec.Layout) > 256 {
-		return fmt.Errorf("too many layout entries in section at block %d", sec.First)
+		return validationIssue(fmt.Sprintf("too many layout entries in section at block %d", sec.First))
 	}
 	depth, block := -1, sec.First
 	for _, item := range sec.Layout {
-		if item.Block < block || item.Block > sec.Last || item.Depth < 0 || item.Depth > 8 || item.Depth > depth+1 || blank(item.Label) || len(item.Label) > 500 {
-			return fmt.Errorf("invalid layout heading or depth at block %d", item.Block)
+		switch {
+		case item.Block < block || item.Block > sec.Last:
+			return validationIssue(fmt.Sprintf("layout block %d must be in %d..%d in source order", item.Block, block, sec.Last))
+		case item.Depth < 0 || item.Depth > min(8, depth+1):
+			return validationIssue(fmt.Sprintf("layout depth %d at block %d must be in 0..%d", item.Depth, item.Block, min(8, depth+1)))
+		case blank(item.Label) || len(item.Label) > 500:
+			return validationIssue(fmt.Sprintf("layout label at block %d must be nonempty and at most 500 bytes", item.Block))
 		}
 		if s != nil && !strings.Contains(s.text(s.blocks[item.Block-1]), item.Label) {
-			return fmt.Errorf("layout label must occur literally in block %d", item.Block)
+			return validationIssue(fmt.Sprintf("layout label must occur literally in block %d", item.Block))
 		}
 		depth, block = item.Depth, item.Block
 	}

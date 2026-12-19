@@ -1,0 +1,25 @@
+{
+  "schema": "genesis.projection/v1",
+  "id": "case.timeline",
+  "version": "1.0.0",
+  "description": "Zatwierdzone zdarzenia z cytatami oraz powiązania czasowe między zdarzeniami.",
+  "auto": false,
+  "outputs": [
+    {
+      "source": "events",
+      "path": "timeline.json",
+      "markdown": "timeline.md",
+      "fields": ["id", "artifact", "label", "axis", "start", "end", "approximate", "confidence", "reason", "source"],
+      "required": ["id", "artifact", "label", "axis", "source"],
+      "unique_by": "id",
+      "min_rows": 1
+    },
+    {
+      "source": "time_links",
+      "path": "time-links.json",
+      "fields": ["id", "from", "to", "kind", "reason", "source"],
+      "required": ["id", "from", "to", "kind", "source"],
+      "unique_by": "id"
+    }
+  ]
+}

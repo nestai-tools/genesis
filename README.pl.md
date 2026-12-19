@@ -268,6 +268,8 @@ genesis graph "Orion P4" --workspace library --depth 2 --quotes
 
 **Projekcja** to widok danych projektu przygotowany dla czytelnika lub aplikacji. Przykładowo aplikacja do obsługi naborów może z tych samych zatwierdzonych wymagań przygotować listę kontrolną w Markdown i tabelę pól w JSON.
 
+[Przewodnik krok po kroku](docs/projections.md) pokazuje, jak z zatwierdzonych zdarzeń opublikować [chronologię z cytatami](docs/examples/projections/case.timeline.json). Możesz dodatkowo [wyodrębnić godziny przez AI](docs/examples/projections/case.clock.json) lub zlecić asystentowi porównanie źródeł przy konkretnym pytaniu.
+
 ### Odbudowa i publikacja
 
 Aby odtworzyć standardowy Markdown z zapisanych danych, wykonaj `genesis project markdown manual --workspace library` dla dokumentu z gotową strukturą lub `genesis project knowledge --workspace library` dla całego projektu. `genesis project media manual --workspace library` wyodrębnia obrazy z bieżącego wydania.

@@ -2,7 +2,7 @@
 
 Do budowania tablic JSON i Markdown z zatwierdzonych danych służą również [deklaratywne definicje projekcji](projection-designer.md). Kompilator zamienia je na definicje Go tego samego Runtime. `process` obsługuje przypięte cele `auto`. Wbudowane zestawy opisane niżej nadal publikuje się jawnie.
 
-[Składnia CLI](cli.md#publikowanie-zestawów-projekcji) · [Plan MVP](roadmap.md) · [Projekt integracji z Grantozą](grantoza.md)
+[Przewodnik po projekcjach](projections.md) · [Składnia CLI](cli.md#publikowanie-zestawów-projekcji) · [Plan MVP](roadmap.md) · [Projekt integracji z Grantozą](grantoza.md)
 
 Od 18 grudnia 2026 r. aplikacja może zbudować kilka powiązanych plików i indeksów, sprawdzić je i opublikować jako jedną generację. SDK to publiczny pakiet Go [`projection`](../projection/sdk.go). [Runtime](../projection/runtime.go) wykonuje definicje i obsługuje wznowienia. [Integracja z workspace](../analysis/sdk.go) udostępnia zatwierdzoną wiedzę i sprawdza aktualność wejść w Git.
 

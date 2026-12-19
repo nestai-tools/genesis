@@ -415,17 +415,7 @@ func (s *session) sequential(ctx context.Context, opt Options, generate Generate
 		task = withPages(task, s.pageOptions(in.Blocks))
 		pending, err := s.exchange(ctx, &opt, generate, task, func(answer []byte) error {
 			if s.delta == nil {
-				if err := s.extendStructure(answer, batch, false); err != nil {
-					return err
-				}
-				for _, sec := range s.structure.Sections {
-					if sec.Last >= batch[0].ID {
-						if err := sec.validateLayout(s.source); err != nil {
-							return err
-						}
-					}
-				}
-				return nil
+				return s.extendStructure(answer, batch, false)
 			}
 			before := s.delta.counts()
 			if err := s.delta.extend(s.source, batch, in.Known, task.Ticket, answer, nil); err != nil {
@@ -455,14 +445,41 @@ func (s *session) exchange(ctx context.Context, opt *Options, generate Generate,
 			defer func() { opt.Stage = "structure" }()
 		}
 	}
-	pending, err := exchangeBatch(ctx, s.dir, len(s.run.Batches)+1, opt, generate, task, draft, func(answer []byte) error {
+	accept := func(answer []byte) error {
 		if err := apply(answer); err != nil {
 			return err
 		}
 		s.run.Batches = append(s.run.Batches, digest(append([]byte(task.Ticket), answer...)))
 		return nil
-	})
-	return pending, err
+	}
+	if draft != nil && generate != nil {
+		// Adjacent batches depend on the previous section. Drain the retry
+		// here, without cancelling workers processing unrelated documents.
+		if err := s.dir.MkdirAll(".genesis/analysis", 0700); err != nil {
+			return nil, err
+		}
+		offset := len(s.run.Batches)
+		recovery := &batchRecovery{stage: "analyze.structure", document: s.id, model: s.run.Model, retryTimeout: true}
+		runner := batchRunner{s.dir, generate}
+		err := runBatches(ctx, 1, 1, offset, func(ctx context.Context, _ int) (bool, error) {
+			return runner.runRecoverable(ctx, task, nil, false, func(_ string, raw []byte) error {
+				answer, err := checkedResponse(opt.Stage, raw)
+				if err != nil {
+					return err
+				}
+				if err := accept(answer); err != nil {
+					return err
+				}
+				reportTask(ctx, func(p *TaskProgress) { p.Sections = len(draft.Sections) })
+				return nil
+			}, recovery)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("batch %d: %w", offset+1, err)
+		}
+		return nil, nil
+	}
+	return exchangeBatch(ctx, s.dir, len(s.run.Batches)+1, opt, generate, task, draft, accept)
 }
 
 func exchangeBatch(ctx context.Context, dir *os.Root, number int, opt *Options, generate Generate, task Task, draft *structure, apply func([]byte) error) (pending *Task, failure error) {

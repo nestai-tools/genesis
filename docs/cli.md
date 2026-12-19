@@ -534,6 +534,8 @@ Odpowiednik `genesis diff <id> --knowledge`. Porównuje zatwierdzoną wiedzę te
 
 ## Projekcje i indeksy
 
+[Przewodnik po projekcjach](projections.md) pokazuje na przykładzie chronologii, jak zainstalować definicję, zbudować pliki, opcjonalnie dodać adnotacje AI i odczytać spójny wynik w aplikacji.
+
 ### Definicje i biblioteki
 
 [Projektowanie, dziedziczenie i wdrożenie](projection-designer.md) · [Format i przykład JSON](GenesisSchemas/projection-definition/README.md)
