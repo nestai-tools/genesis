@@ -81,7 +81,7 @@ func fake(_ context.Context, t analysis.Task) (json.RawMessage, error) {
 func TestSynthesisCounters(t *testing.T) {
 	s := fixture(1)
 	s.Progress.Stage = "knowledge.temporal"
-	s.Progress.Tasks[0].Synthesis = analysis.SynthesisProgress{Events: 24, Links: 8, Reviewed: 19}
+	s.Progress.Tasks[0].Synthesis = analysis.SynthesisProgress{Events: 24, Links: 8, Reviewed: 19, Ambiguous: 3}
 	check := func(parts ...string) {
 		t.Helper()
 		for _, width := range []int{55, 100} {
@@ -93,7 +93,7 @@ func TestSynthesisCounters(t *testing.T) {
 			}
 		}
 	}
-	check("TEMPORAL", "24 events", "8 links", "19 reviewed")
+	check("TEMPORAL", "24 events", "8 links", "19 reviewed", "3 ambiguous")
 	s.Progress.Stage = "knowledge.reconcile"
 	s.Progress.Tasks[0].Synthesis = analysis.SynthesisProgress{Cases: 18, Conflicts: 3, Ambiguous: 2}
 	check("RECONCILE", "18 comparisons", "3 conflicts", "2 ambiguous")

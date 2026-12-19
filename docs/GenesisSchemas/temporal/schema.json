@@ -90,6 +90,7 @@
                   "type": "string",
                   "enum": [
                     "ai",
+                    "validator",
                     "manual"
                   ]
                 },

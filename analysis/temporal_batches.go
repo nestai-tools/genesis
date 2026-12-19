@@ -2,11 +2,55 @@ package analysis
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 )
+
+// Guide the provider and host agent after computing the ticket. All previously
+// valid decisions remain valid, including those from an interrupted run.
+func guideTemporalReview(task Task, g temporalGroup) Task {
+	var restricted []string
+	high := make(map[string]bool, len(g.Events))
+	for _, e := range g.Events {
+		high[e.ID] = e.Confidence == "high"
+		if !high[e.ID] {
+			restricted = append(restricted, e.ID)
+		}
+	}
+	for _, l := range g.Links {
+		if !high[l.From] || !high[l.To] {
+			restricted = append(restricted, l.ID)
+		}
+	}
+	guide := "Copy every event ID and every link ID exactly once, including rejected items. Decide events first using their ORIGINAL confidence. Only high-confidence events may be accepted. Accept a link only when you accept BOTH endpoint events in this response. Otherwise use ambiguous or reject for the link.\n"
+	if len(restricted) > 0 {
+		guide += "For the following event and link IDs the only permitted decisions are ambiguous or reject: " + strings.Join(restricted, ", ") + ".\n"
+		if len(restricted) == len(g.Events)+len(g.Links) {
+			task = restrictTimeDecisions(task)
+		}
+	}
+	task.Prompt = guide + task.Prompt
+	return task
+}
+
+// Both Temporal and Temporal Discovery use the same verdict envelope.
+func restrictTimeDecisions(task Task) Task {
+	var schema map[string]any
+	if json.Unmarshal(task.Schema, &schema) == nil {
+		decision := schema
+		for _, key := range []string{"properties", "verdicts", "items", "properties", "decision"} {
+			decision, _ = decision[key].(map[string]any)
+		}
+		if decision != nil {
+			decision["enum"] = []string{"reject", "ambiguous"}
+			task.Schema, _ = json.Marshal(schema)
+		}
+	}
+	return task
+}
 
 // makeTask binds the exact prompt, contract, instructions and model. Bind
 // the source addresses as well, without invalidating unrelated documents.
@@ -131,19 +175,39 @@ func temporalReviewBatch(ctx context.Context, root *temporalGroup) workflowBatch
 	}
 	var window func(temporalGroup, string) workflowBatch
 	window = func(g temporalGroup, path string) workflowBatch {
-		b := workflowBatch{input: g, cacheScope: g.scope(), adaptive: true, partID: path, apply: func(raw []byte) error {
-			if err := g.review(raw); err != nil {
+		apply := func(err error) error {
+			if err != nil {
 				return err
 			}
+			ambiguous := 0
 			for _, e := range g.Events {
 				*histories[e.ID] = e.History
+				if current(e.History).Decision == "ambiguous" {
+					ambiguous++
+				}
 			}
 			for _, l := range g.Links {
 				*histories[l.ID] = l.History
+				if current(l.History).Decision == "ambiguous" {
+					ambiguous++
+				}
 			}
-			reportTask(ctx, func(p *TaskProgress) { p.Synthesis.Reviewed += len(g.Events) + len(g.Links) })
+			reportTask(ctx, func(p *TaskProgress) {
+				p.Synthesis.Reviewed += len(g.Events) + len(g.Links)
+				p.Synthesis.Ambiguous += ambiguous
+			})
 			return nil
-		}}
+		}
+		b := workflowBatch{input: g, cacheScope: g.scope(), adaptive: true, partID: path,
+			apply: func(raw []byte) error { return apply(g.review(raw)) },
+			recoverInvalid: func(raw []byte) error {
+				checked, err := checkedResponse("temporal-review", raw)
+				if err != nil {
+					return temporalSchemaIssue(err)
+				}
+				return apply(g.reviewVerdicts(checked, true))
+			},
+		}
 		if left, right, ok := g.reviewPartition(); ok {
 			b.split = func() (workflowBatch, workflowBatch) {
 				return window(left, path+"L"), window(right, path+"R")

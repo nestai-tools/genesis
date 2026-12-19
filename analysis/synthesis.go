@@ -172,6 +172,7 @@ func (v *View) checkEvents(r *TemporalReport) error {
 	}
 	seen := map[string]bool{}
 	events := map[string]string{}
+	initial := map[string]bool{}
 	for _, e := range r.Events {
 		b, err := check(e.Source)
 		if err != nil {
@@ -180,17 +181,18 @@ func (v *View) checkEvents(r *TemporalReport) error {
 		if _, _, err = e.bounds(); err != nil {
 			return err
 		}
-		if e.ID != e.key() || seen[e.ID] || b.Artifacts[e.Artifact] == "" || !validHistory(e.History) || e.History[0].Decision == "accept" && e.Confidence != "high" {
+		if e.ID != e.key() || seen[e.ID] || b.Artifacts[e.Artifact] == "" || !validTemporalHistory(e.History, e.Confidence == "high") {
 			return fmt.Errorf("invalid event %s", e.ID)
 		}
 		seen[e.ID] = true
 		events[e.ID] = e.Source.DocumentID
+		initial[e.ID] = e.Confidence == "high" && e.History[0].Decision == "accept"
 	}
 	for _, l := range r.Links {
 		if _, err := check(l.Source); err != nil {
 			return err
 		}
-		if l.ID != l.key() || seen[l.ID] || l.From == l.To || events[l.From] != l.Source.DocumentID || events[l.To] != l.Source.DocumentID || !validHistory(l.History) {
+		if l.ID != l.key() || seen[l.ID] || l.From == l.To || events[l.From] != l.Source.DocumentID || events[l.To] != l.Source.DocumentID || !validTemporalHistory(l.History, initial[l.From] && initial[l.To]) {
 			return fmt.Errorf("invalid temporal link %s", l.ID)
 		}
 		seen[l.ID] = true

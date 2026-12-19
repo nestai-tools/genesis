@@ -80,7 +80,7 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 			}
 		case "knowledge.temporal":
 			d := task.Synthesis
-			line("TEMPORAL", number(d.Events)+" events", number(d.Links)+" links", number(d.Reviewed)+" reviewed")
+			line("TEMPORAL", number(d.Events)+" events", number(d.Links)+" links", number(d.Reviewed)+" reviewed", number(d.Ambiguous)+" ambiguous")
 		case "knowledge.reconcile":
 			d := task.Synthesis
 			line("RECONCILE", number(d.Cases)+" comparisons", number(d.Conflicts)+" conflicts", number(d.Ambiguous)+" ambiguous")

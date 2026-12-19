@@ -314,3 +314,53 @@ func TestProcessContinuesAfterTemporalRepair(t *testing.T) {
 		t.Fatal(attempts, children, reviews, progress)
 	}
 }
+
+func TestTemporalReviewRecoveryPublishesAudit(t *testing.T) {
+	ctx := t.Context()
+	root := sample(t, lateSource)
+	reviews := 0
+	model := func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
+		_, input, _ := strings.Cut(task.Prompt, "Input JSON\n")
+		var group struct {
+			Stage  string
+			Events []analysis.Event
+		}
+		if err := json.Unmarshal([]byte(input), &group); err != nil {
+			return nil, err
+		}
+		if group.Stage == "temporal-review" {
+			reviews++
+			if strings.Contains(string(task.Schema), `"accept"`) || !strings.Contains(task.Prompt, "BOTH endpoint events") {
+				return nil, fmt.Errorf("unrestricted review")
+			}
+			// The provider consistently omits the second event and link.
+			return json.Marshal(map[string]any{"verdicts": []any{map[string]string{
+				"id": group.Events[0].ID, "decision": "ambiguous", "reason": "Niepewne.",
+			}}})
+		}
+		raw, err := synthesisModel(ctx, task)
+		if group.Stage == "temporal" {
+			raw = []byte(strings.ReplaceAll(string(raw), `"high"`, `"medium"`))
+		}
+		return raw, err
+	}
+	run, err := analysis.Process(ctx, root, analysis.ProcessOptions{}, model)
+	if err != nil || run.Status != "complete" || run.State.Pending != 0 || run.State.Temporal == "" || reviews != 2 || run.State.TimeLinks != 0 || run.State.Events != 0 {
+		t.Fatal(err, run.Status, run.State.Pending, reviews)
+	}
+	v, err := analysis.KnowledgeView(ctx, root)
+	if err != nil || v.Temporal == nil || len(v.Temporal.Events) != 2 || len(v.Temporal.Links) != 1 {
+		t.Fatal(err)
+	}
+	e, l := v.Temporal.Events, v.Temporal.Links[0]
+	if e[0].History[0].Actor != "ai" || e[1].History[0].Actor != "validator" || l.History[0].Actor != "validator" ||
+		!strings.Contains(string(read(t, filepath.Join(root, run.State.Temporal))), "validator · ambiguous") {
+		t.Fatal(e, l)
+	}
+	// The validator never promotes a claim, but a manual correction remains possible.
+	decisions := map[string]string{e[0].ID: "accept", e[1].ID: "accept", l.ID: "accept"}
+	updated, err := analysis.Temporal(ctx, root, analysis.SynthesisOptions{Override: decisions, Reason: "Zweryfikowano źródło."}, nil)
+	if err != nil || updated.Counts["events"] != 2 || updated.Counts["links"] != 1 || updated.Temporal.Links[0].History[1].Actor != "manual" {
+		t.Fatal(err, updated.Counts)
+	}
+}

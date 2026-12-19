@@ -296,13 +296,20 @@ func (g *temporalGroup) extract(raw []byte) error {
 }
 
 func (g *temporalGroup) review(raw []byte) error {
+	return g.reviewVerdicts(raw, false)
+}
+
+// An omitted verdict can be recovered only when acceptance was impossible
+// independently of the reviewer. Keep the missing verdict distinct from an AI
+// decision and require a complete, valid chronology before publishing.
+func (g *temporalGroup) reviewVerdicts(raw []byte, exhausted bool) error {
 	var reply struct {
 		Verdicts []struct{ ID, Decision, Reason string }
 	}
 	if err := json.Unmarshal(raw, &reply); err != nil {
 		return err
 	}
-	if want := len(g.Events) + len(g.Links); len(reply.Verdicts) != want {
+	if want := len(g.Events) + len(g.Links); !exhausted && len(reply.Verdicts) != want {
 		return validationIssue(fmt.Sprintf("expected %d verdicts, received %d", want, len(reply.Verdicts)))
 	}
 	decisions := map[string][]Judgment{}
@@ -316,27 +323,81 @@ func (g *temporalGroup) review(raw []byte) error {
 		decisions[d.ID] = []Judgment{judgment("ai", d.Decision, d.Reason)}
 	}
 	events, links := slices.Clone(g.Events), slices.Clone(g.Links)
+	active := make(map[string]bool, len(events))
 	for i, e := range events {
 		h := decisions[e.ID]
+		delete(decisions, e.ID)
 		if h == nil {
-			return temporalIssue("events", i, "missing event verdict")
+			if !exhausted || e.Confidence == "high" {
+				return temporalIssue("events", i, "missing event verdict")
+			}
+			h = []Judgment{judgment("validator", "ambiguous", "Missing verdict after retries. Event confidence is below high.")}
 		}
 		if accepted(h) && e.Confidence != "high" {
-			return temporalIssue("events", i, "only high-confidence events may be accepted")
+			if !exhausted {
+				return temporalIssue("events", i, "only high-confidence events may be accepted")
+			}
+			h = append(h, judgment("validator", "ambiguous", "AI acceptance withheld after retries. Event confidence is below high."))
 		}
 		events[i].History = h
+		active[e.ID] = accepted(h)
 	}
 	for i, l := range links {
-		if decisions[l.ID] == nil {
-			return temporalIssue("links", i, "missing temporal link verdict")
+		from, hasFrom := active[l.From]
+		to, hasTo := active[l.To]
+		if !hasFrom || !hasTo {
+			return temporalIssue("links", i, "unknown endpoint")
 		}
-		links[i].History = decisions[l.ID]
+		h := decisions[l.ID]
+		delete(decisions, l.ID)
+		if h == nil {
+			if !exhausted || from && to {
+				return temporalIssue("links", i, "missing temporal link verdict")
+			}
+			h = []Judgment{judgment("validator", "ambiguous", "Missing link verdict after retries. Both events must be accepted.")}
+		} else if accepted(h) && (!from || !to) {
+			h = append(h, judgment("validator", "ambiguous", "AI link acceptance withheld. Both events must be accepted."))
+		}
+		links[i].History = h
+	}
+	if len(decisions) != 0 {
+		return validationIssue("unknown temporal decision ID")
 	}
 	if _, _, err := chronology(events, links, true); err != nil {
 		return err
 	}
 	g.Events, g.Links = events, links
 	return nil
+}
+
+// Only Temporal may start with a validator decision after a missing verdict.
+// The validator can withhold an acceptance but can never grant one.
+func validTemporalHistory(h []Judgment, eligible bool) bool {
+	if len(h) == 0 {
+		return false
+	}
+	for i, j := range h {
+		if blank(j.Reason) || j.At.IsZero() {
+			return false
+		}
+		switch j.Actor {
+		case "ai":
+			if i != 0 || !eligible && j.Decision == "accept" && (len(h) < 2 || h[1].Actor != "validator") {
+				return false
+			}
+		case "validator":
+			if eligible || j.Decision != "ambiguous" || i > 1 || i == 1 && (h[0].Actor != "ai" || h[0].Decision != "accept") {
+				return false
+			}
+		case "manual":
+			if i == 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Linearize only for display. Explicit precedence constrains the ordering,

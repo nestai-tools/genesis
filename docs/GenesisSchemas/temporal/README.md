@@ -34,7 +34,23 @@ W trybie z dostawcą AI zarówno `process`, jak i `knowledge temporal` ponawiaj�
 - **Ekstrakcja** dzieli listę bloków na połowy, najdalej do pojedynczego bloku. Każda część zachowuje oryginalną numerację bloków i własne klucze zdarzeń. Model może proponować powiązania tylko wewnątrz tej części. Po scaleniu w kolejności tekstu cała pierwotna grupa trafia do recenzji, o ile zawiera zdarzenia.
 - **Recenzja** rozdziela wyłącznie niezależne grupy zdarzeń. Każde powiązanie pozostaje z oboma końcami, całym łańcuchem zależności i cytowanymi blokami. Genesis przypisuje decyzje według UUID i waliduje chronologię przed publikacją.
 
-Każda część ma dwie próby. Genesis zapisuje podział w `.genesis/analysis/<ticket>.split`, a poprawne odpowiedzi w osobnych plikach `.json`. Kafelek partii oznacza całą grupę. Po powodzeniu wszystkich części Genesis sam przechodzi do następnej fazy. Jeśli zawiedzie pojedynczy blok lub nierozdzielny zestaw zdarzeń, kończy pozostałe niezależne zadania i zgłasza `blocked`. Raport czeka na komplet poprawnych wyników.
+Każda część ma dwie próby. Genesis zapisuje podział w `.genesis/analysis/<ticket>.split`, a poprawne odpowiedzi w osobnych plikach `.json`. Kafelek partii oznacza całą grupę. Po powodzeniu wszystkich części Genesis sam przechodzi do następnej fazy.
+
+### Kiedy niejednoznaczność pozwala kontynuować
+
+Recenzent otrzymuje reguły akceptacji i listę identyfikatorów, dla których dopuszczalne są tylko `ambiguous` i `reject`. Jeśli ograniczenie dotyczy całej grupy, Genesis usuwa `accept` także ze schematu odpowiedzi. Zasady dotyczą modelu i agenta korzystającego z `--prepare`. Poprzednie poprawne wyniki pozostają dostępne przy wznowieniu.
+
+| Sytuacja | Decyzja Genesis |
+| --- | --- |
+| AI akceptuje relację, choć jedno ze zdarzeń ma decyzję `reject` albo `ambiguous` | Walidator zachowuje decyzję AI w historii i dopisuje `ambiguous` z uzasadnieniem. Pozostałe poprawne decyzje zostają zachowane. |
+| Po dwóch błędach walidacji w nierozdzielnej grupie recenzent nadal pomija zdarzenie o pewności `low` lub `medium` albo próbuje je zaakceptować | W trybie dostawcy walidator oznacza takie zdarzenie jako `ambiguous`. Może też uzupełnić brakującą decyzję o relacji, której przynajmniej jeden koniec nie został zaakceptowany. |
+| Brakuje decyzji o zdarzeniu `high` albo relacji między dwoma zaakceptowanymi zdarzeniami | Genesis wymaga odpowiedzi recenzenta. Gdy ponowienia i bezpieczne podziały nie wystarczą, partia pozostaje `blocked`. |
+
+Przykładowo pytanie formularza o możliwość wdrożenia po zakończeniu prac wskazuje względną kolejność, ale nie potwierdza realizacji żadnego z tych zdarzeń. Obie propozycje oraz ich powiązanie mogą pozostać w raporcie jako niejednoznaczne. Do aktywnej chronologii trafią dopiero po akceptacji.
+
+Historia oznacza automatyczną decyzję jako `actor: validator`. Gdy brakuje decyzji AI, historia zaczyna się od wpisu walidatora. Zachowany wynik ostatniej częściowej odpowiedzi trafia do `.genesis/analysis/<ticket>.partial` i przechodzi ponowną kontrolę przy odczycie. W `status --watch` licznik `ambiguous` obejmuje zdarzenia i relacje. Decyzje można później skorygować przez `--override`.
+
+Nieznane lub powtórzone identyfikatory, niespójne daty, cykle, błędy cytatów, błędny format odpowiedzi i przekroczenia czasu nadal wymagają poprawnego wyniku. Po wyczerpaniu bezpiecznych prób Genesis kończy pozostałe niezależne zadania i zgłasza `blocked`.
 
 W `.genesis/analysis/<ticket>.failures` znajdziesz numer partii, etap, gałąź podziału, model, numer próby i powód błędu. Przykładowy wpis `events[2] quote is not verbatim in block 42` dotyczy trzeciego zdarzenia w odpowiedzi. Numeracja elementów odpowiedzi zaczyna się od zera. Log pomija cytaty i odrzuconą odpowiedź. [Wznowienie w CLI](../../process.md#wznowienie-temporal) korzysta z tych samych ustawień i zapisanych wyników.
 

@@ -97,17 +97,18 @@ func workers(ctx context.Context, n, limit int, work func(context.Context, int) 
 }
 
 type workflowBatch struct {
-	response   string // optional transport schema for a group of independent jobs
-	pages      []PageRef
-	partID     string
-	onFallback func()
-	cacheScope string
-	input      any
-	apply      func([]byte) error
-	adaptive   bool
-	block      int
-	part       *tablePart
-	split      func() (workflowBatch, workflowBatch)
+	response       string // optional transport schema for a group of independent jobs
+	pages          []PageRef
+	partID         string
+	onFallback     func()
+	cacheScope     string
+	input          any
+	apply          func([]byte) error
+	recoverInvalid func([]byte) error
+	adaptive       bool
+	block          int
+	part           *tablePart
+	split          func() (workflowBatch, workflowBatch)
 }
 
 // Each root owns one output slice. When a window is split, its children
@@ -295,6 +296,9 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			run.SchemaSHA = digest(contract)
 		}
 		t, err := makeTask(b.input, run, contract, instructions, scope)
+		if err == nil && stageName == "temporal-review" {
+			t = guideTemporalReview(t, b.input.(temporalGroup))
+		}
 		return withPages(t, b.pages), stageName, err
 	}
 	runOne := func(ctx context.Context, i int, o *Options) (*Task, error) {
@@ -369,6 +373,9 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			temporal := stage == "temporal" || strings.HasPrefix(stage, "temporal-")
 			if temporal || b.onFallback != nil {
 				recovery = &batchRecovery{stage: stage, part: b.partID, model: r.Settings.Model, used: b.onFallback, retryTimeout: temporal}
+				if b.split == nil {
+					recovery.recoverInvalid = b.recoverInvalid
+				}
 				if opt.retryCheck != nil {
 					recovery.inspectMissing = func(ticket string) error {
 						i, _ := ctx.Value(batchKey{}).(int)

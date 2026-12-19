@@ -162,6 +162,7 @@ func failureDetail(reason string, err error) string {
 
 type batchRecovery struct {
 	inspectMissing     func(ticket string) error
+	recoverInvalid     func([]byte) error
 	stage, part, model string
 	document           string
 	retryTimeout       bool
@@ -212,6 +213,20 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 		if !errors.Is(err, fs.ErrNotExist) {
 			return false, err
 		}
+		// A partial review is never a normal model checkpoint. Its own
+		// validator has to reconstruct every withheld decision on replay.
+		if !split && recovery != nil && recovery.recoverInvalid != nil {
+			raw, err := r.dir.ReadFile(base + ".partial")
+			if err == nil {
+				if err := recovery.recoverInvalid(raw); err != nil {
+					return false, fmt.Errorf("invalid cached partial review: %w", err)
+				}
+				return true, nil
+			}
+			if !errors.Is(err, fs.ErrNotExist) {
+				return false, err
+			}
+		}
 		if split {
 			if _, err := r.dir.Stat(base + ".split"); err == nil {
 				return false, errSplit
@@ -227,6 +242,7 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 	i, _ := ctx.Value(batchKey{}).(int)
 	// Only provider timeouts and rejected fresh answers are local to a
 	// request. Never retry a cancelled parent, corrupt cache or failed write.
+	var lastInvalid []byte
 	perform := func(ctx context.Context, provider Generate, request Task) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -242,6 +258,9 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 			return "", err
 		}
 		if err = validate(request.Ticket, answer); err != nil {
+			if recovery != nil && recovery.recoverInvalid != nil {
+				lastInvalid = answer
+			}
 			return "invalid response", err
 		}
 		return "", workspace.Publish(r.dir, ".genesis/analysis/"+request.Ticket+".json", answer, true)
@@ -328,6 +347,12 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 			}
 			if reason == "" {
 				return err
+			}
+			if recovery != nil && recovery.recoverInvalid != nil && len(failures) == 2 &&
+				failures[0].Reason == "invalid response" && reason == "invalid response" && ctx.Err() == nil {
+				if recovery.recoverInvalid(lastInvalid) == nil {
+					return workspace.Publish(r.dir, base+".partial", lastInvalid, true)
+				}
 			}
 			location.Attempts, location.Reason = 2, reason
 			if recovery != nil {

@@ -313,6 +313,8 @@ W `status --watch` sprawdź liczbę ponowień, podziałów i wywołań modelu za
 
 ### Wznowienie Temporal
 
+Relacja wymaga dwóch zaakceptowanych zdarzeń. Gdy AI próbuje ją zatwierdzić mimo odrzuconego lub niejednoznacznego zdarzenia, Genesis zapisuje korektę w historii i kontynuuje pracę. W `watch` wiersz `TEMPORAL` pokazuje liczbę niejednoznacznych decyzji. [Reguły walidatora](GenesisSchemas/temporal/README.md#kiedy-niejednoznaczność-pozwala-kontynuować) określają również, kiedy po dwóch próbach można bezpiecznie uzupełnić brakującą decyzję.
+
 Po dwóch błędach walidacji lub przekroczeniach czasu [Temporal](GenesisSchemas/temporal/README.md#automatyczna-naprawa-partii) dzieli partię automatycznie. Ekstrakcja dzieli tekst na granicach bloków. Recenzja zachowuje razem powiązane zdarzenia i ich dowody. Po naprawie `process` kontynuuje pracę w tym samym uruchomieniu. Mechanizm działa także bez `--adaptive-batching`.
 
 Jeśli poprzedni proces zakończył się statusem `blocked`, powtórz tę samą komendę z tym samym modelem i ustawieniami indeksów. Zachowaj sposób uruchomienia, ponieważ `process` może dodawać kontekst z indeksów. Podgląd uruchom w drugim terminalu.

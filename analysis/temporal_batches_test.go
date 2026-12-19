@@ -208,8 +208,8 @@ func TestTemporalReviewBlockedComponentResumesByID(t *testing.T) {
 		}
 		decisions := temporalDecisions(g)
 		if !resume && len(g.Links) > 0 {
-			// Reject an endpoint but accept the corresponding link.
-			return []byte(strings.Replace(string(decisions), `"accept"`, `"reject"`, len(g.Events))), nil
+			// Unknown IDs cannot be repaired, even if the group is indivisible.
+			return []byte(strings.Replace(string(decisions), g.Links[0].ID, "unknown", 1)), nil
 		}
 		return decisions, nil
 	}
@@ -218,7 +218,7 @@ func TestTemporalReviewBlockedComponentResumesByID(t *testing.T) {
 		t.Fatal(err, p, calls)
 	}
 	b := p.Blocked[0]
-	if b.Batch != 2 || b.Part != "R" || b.Attempts != 2 || !strings.Contains(b.Detail, "accepted link requires two accepted events") {
+	if b.Batch != 2 || b.Part != "R" || b.Attempts != 2 || !strings.Contains(b.Detail, "missing temporal link verdict") {
 		t.Fatal(b)
 	}
 	calls, resume = nil, true

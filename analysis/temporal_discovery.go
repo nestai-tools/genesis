@@ -363,19 +363,7 @@ func guideTimeReview(task Task, g timeGroup) Task {
 	}
 	task.Prompt = "Use each finding's ORIGINAL confidence, never your own confidence. For these finding IDs the only permitted decisions are ambiguous (plausible but uncertain) or reject (unsupported): " + strings.Join(restricted, ", ") + ". Never accept them. Copy finding IDs exactly.\n" + task.Prompt
 	if len(restricted) == len(g.Findings) {
-		// Isolated low/medium candidates cannot receive an accept even during
-		// constrained decoding. The regular validator also enforces this rule.
-		var schema map[string]any
-		if json.Unmarshal(task.Schema, &schema) == nil {
-			decision := schema
-			for _, key := range []string{"properties", "verdicts", "items", "properties", "decision"} {
-				decision, _ = decision[key].(map[string]any)
-			}
-			if decision != nil {
-				decision["enum"] = []string{"reject", "ambiguous"}
-				task.Schema, _ = json.Marshal(schema)
-			}
-		}
+		return restrictTimeDecisions(task)
 	}
 	return task
 }

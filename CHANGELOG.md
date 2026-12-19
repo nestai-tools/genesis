@@ -1,5 +1,9 @@
 # Historia zmian
 
+## v0.2.1 · 2026-12-19 · Recenzja Temporal
+
+- [Walidator Temporal](docs/GenesisSchemas/temporal/README.md#kiedy-niejednoznaczność-pozwala-kontynuować) zapisuje niejednoznaczne powiązania w historii i pozwala kontynuować analizę, gdy ich akceptacja jest wykluczona. Recenzent otrzymuje ograniczenia dla konkretnych identyfikatorów. `watch` pokazuje liczbę niejednoznacznych decyzji.
+
 ## 2026-12-19 · Odporność analizy struktury
 
 - [Analiza struktury](docs/process.md#ponawianie-analizy-struktury) ponawia błędną partię z dokładniejszą wskazówką. Trwały błąd układu dokumentu pozwala pozostałym dokumentom dokończyć pracę.
