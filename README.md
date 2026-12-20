@@ -366,3 +366,7 @@ Use `genesis help` to list commands and `genesis <command> --help` for flags. Th
 - [Agents](docs/agents.md) · [Projection design](docs/projection-designer.md) · [Projection SDK and Runtime](docs/projection-sdk.md) · [Validation](docs/validation.md) · [HTTP and SSE](docs/serve.md)
 - [Comparing three books](docs/demo1-queries.md) · [Interactive scene](docs/demo1-scene.md) · [Grant application example](docs/grantoza.md)
 - [Roadmap](docs/roadmap.md) · [Open tasks](docs/TODO.md) · [Changelog](CHANGELOG.md)
+
+## License
+
+Genesis, including the CLI and Go SDK, is licensed under the [Apache License 2.0](LICENSE). Third-party dependencies retain their own licenses.

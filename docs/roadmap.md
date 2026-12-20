@@ -88,7 +88,7 @@ Scenariusz łączy minimalną demonstrację z RFC z MVP-10. Część dotyczącą
 | Projekcje i integracje (Q-07–11) | Host może wywołać akcje w Go. Agent może korzystać ze skilli projektu. Są widoki Markdown i opcjonalne indeksy. SDK obsługuje deklaracje w kodzie hosta, wznowienie i publikację przez jeden manifest. [Definicje JSON](projection-designer.md) dodają biblioteki, wersje, przebudowę i współpracę z AI. Standardowe widoki w Git zachowują własny cykl. |
 | Koszt i bezpieczeństwo zmian (Q-12, Q-17–24, Q-26–27) | Są profile etapów, szacunki, limity kontekstu i ślad decyzji. Nadal trzeba ustalić progi jakości, benchmarki, zakres chronionych treści, uprawnienia do zapisu i budżet automatycznych poprawek. |
 | Rozszerzenia dziedzinowe (Q-06) | Działają [profile, odkrywanie pól, recenzja, wersje i uzupełnianie dokumentów](profiles.md). Do oceny pozostaje jakość ekstrakcji na większych zbiorach. |
-| Zakres produktu (Q-13–15, Q-25) | Nazewnictwo, licencjonowanie i dystrybucja wymagają odrębnych decyzji. |
+| Zakres produktu (Q-13–15, Q-25) | Kod Genesis, w tym CLI i SDK, jest dostępny na [licencji Apache 2.0](../LICENSE). Nazewnictwo i zasady dystrybucji wtyczek pozostają do ustalenia. |
 
 ### Poza podstawowym MVP
 

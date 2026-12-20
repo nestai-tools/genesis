@@ -37,7 +37,9 @@ def build(target):
         script.chmod(0o755)
     docs = out / "INSTALL.md"
     shutil.copyfile(ROOT / "docs" / "installation.md", docs)
-    files = [binary, script, docs]
+    license_file = out / "LICENSE"
+    shutil.copyfile(ROOT / "LICENSE", license_file)
+    files = [binary, script, docs, license_file]
     manifest = out / "SHA256SUMS"
     manifest.write_bytes("".join(map(checksum, files)).encode())
     files.append(manifest)

@@ -36,7 +36,7 @@ git push origin v0.1.0
 | `genesis-linux-arm64.tar.gz` | Linux ARM64 |
 | `SHA256SUMS` | Sumy SHA-256 czterech archiwów |
 
-Każde archiwum zawiera też `INSTALL.md` i własne `SHA256SUMS` dla rozpakowanych plików. Polecenie `genesis version` wyświetla tag wydania. Lokalne kompilacje mają wersję `dev`. Ręczne próby w Actions używają `dev-<commit>`.
+Każde archiwum zawiera też instrukcję `INSTALL.md`, plik [`LICENSE`](../LICENSE) z tekstem licencji Apache 2.0 oraz sumy kontrolne rozpakowanych plików w `SHA256SUMS`. Polecenie `genesis version` wyświetla tag wydania. Lokalne kompilacje mają wersję `dev`. Ręczne próby w Actions używają `dev-<commit>`.
 
 - Zwykłe wydanie ma tag `vX.Y.Z`. Przykładowo poprawka po `v0.1.0` może nosić numer `v0.1.1`.
 - Tagi `v0.2.0-alpha.1`, `v0.2.0-beta.1` i `v0.2.0-rc.1` publikują wersje testowe z flagami `--prerelease --latest=false`. Pozostawiają bieżący odnośnik do stabilnego wydania.

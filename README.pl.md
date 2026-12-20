@@ -366,3 +366,7 @@ Polecenie `genesis help` pokazuje listę komend, a `genesis <polecenie> --help` 
 - [Agenci](docs/agents.md) · [Projektowanie projekcji](docs/projection-designer.md) · [Projection SDK i Runtime](docs/projection-sdk.md) · [Walidacja](docs/validation.md) · [HTTP i SSE](docs/serve.md)
 - [Porównanie trzech książek](docs/demo1-queries.md) · [Interaktywna scena](docs/demo1-scene.md) · [Przykład naboru grantowego](docs/grantoza.md)
 - [Plan i stan realizacji](docs/roadmap.md) · [Otwarte zadania](docs/TODO.md) · [Historia zmian](CHANGELOG.md)
+
+## Licencja
+
+Kod Genesis, w tym CLI i SDK w Go, jest dostępny na [licencji Apache 2.0](LICENSE). Zewnętrzne zależności zachowują własne licencje.

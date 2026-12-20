@@ -1,5 +1,9 @@
 # Historia zmian
 
+## v0.2.2 · 2026-12-20 · Licencja Apache 2.0
+
+- Kod Genesis jest dostępny na [licencji Apache 2.0](LICENSE). Archiwa dla Linuksa i Windows zawierają plik `LICENSE`, a jego sumę kontrolną znajdziesz w `SHA256SUMS`.
+
 ## v0.2.1 · 2026-12-19 · Recenzja Temporal
 
 - [Walidator Temporal](docs/GenesisSchemas/temporal/README.md#kiedy-niejednoznaczność-pozwala-kontynuować) zapisuje niejednoznaczne powiązania w historii i pozwala kontynuować analizę, gdy ich akceptacja jest wykluczona. Recenzent otrzymuje ograniczenia dla konkretnych identyfikatorów. `watch` pokazuje liczbę niejednoznacznych decyzji.
