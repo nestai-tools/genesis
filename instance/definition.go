@@ -75,7 +75,14 @@ func definition(p projection.Published, supplied *Definition) (Definition, error
 			d.Fields[row.ID] = Field{Label: row.Label, Type: "string", Sources: []string{"fields.json#" + row.ID}}
 		}
 	default:
-		return d, errors.New("provide a definition or publish instance.json or fields.json")
+		base, err := PublishedGraph(p)
+		if err != nil {
+			return d, err
+		}
+		if len(base.Nodes) == 0 {
+			return d, errors.New("provide a definition or publish instance.json, fields.json or a graph")
+		}
+		d = Definition{Schema: Schema, GraphOnly: true, Extraction: "off", Fields: map[string]Field{}}
 	}
 	if err := d.Check(); err != nil {
 		return d, err
@@ -92,7 +99,10 @@ func definition(p projection.Published, supplied *Definition) (Definition, error
 }
 
 func (d Definition) Check() error {
-	if d.Schema != Schema || len(d.Fields) == 0 || len(d.Fields) > 4096 || len(d.Rules) > 4096 {
+	if d.GraphOnly && (len(d.Fields) != 0 || len(d.Rules) > 0 || d.Extraction != "" && d.Extraction != "off") {
+		return errors.New("graph-only instances have no form fields, rules or extraction")
+	}
+	if d.Schema != Schema || len(d.Fields) == 0 && !d.GraphOnly || len(d.Fields) > 4096 || len(d.Rules) > 4096 {
 		return errors.New("invalid or empty genesis.instance/v1 definition")
 	}
 	switch d.Extraction {

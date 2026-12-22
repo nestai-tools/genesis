@@ -4,11 +4,15 @@
   "type": "object",
   "required": ["schema", "fields"],
   "additionalProperties": false,
+  "if": {"required":["graph_only"],"properties":{"graph_only":{"const":true}}},
+  "then": {"properties":{"fields":{"maxProperties":0},"rules":{"maxItems":0},"extraction":{"const":"off"}}},
+  "else": {"properties":{"fields":{"minProperties":1}}},
   "properties": {
+    "graph_only": {"type":"boolean"},
     "schema": {"const": "genesis.instance/v1"},
     "extraction": {"enum": ["off", "on-demand", "on-complete", "background"]},
     "fields": {
-      "type": "object", "minProperties": 1, "maxProperties": 4096,
+      "type": "object", "maxProperties": 4096,
       "propertyNames": {"$ref": "#/definitions/id"},
       "additionalProperties": {"$ref": "#/definitions/field"}
     },

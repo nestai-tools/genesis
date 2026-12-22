@@ -4,6 +4,77 @@
 
 Projekcja opisuje wspólny wzór. Instancja przechowuje konkretny sposób jego użycia. Z jednej publikacji można utworzyć tysiące osobnych wniosków, sesji czytania lub rozwiązań zadań. Odpowiedzi pozostają w instancji. Zapis pola nie przebudowuje Markdown, Neo4j ani pgvector.
 
+## Graf rozszerzeń instancji
+
+Instancja może dopisywać obiekty, relacje i adnotacje do opublikowanego grafu. Każda zmiana zwiększa rewizję. Inne instancje tej samej projekcji mają osobny stan.
+
+### Osobne repozytorium instancji
+
+Dla własnej wersji projektu wybierz katalog przez `--instance-dir`. Przy tworzeniu Genesis inicjuje w nim lokalny Git, chyba że podasz `--no-git`. Zwykłe formularze bez tego parametru nadal trafiają do `.genesis/instances/` w swoim workspace. W aplikacji Go możesz wybrać własną implementację `Store`.
+
+Przykład w Bash zakłada [samodzielną publikację](projection-sdk.md#samodzielna-projekcja) o nazwie `katalog` i zarejestrowany workspace `demo`. Katalog instancji powinien być nowy lub pusty.
+
+```bash
+opcje=(--workspace demo --project-dir projections/katalog --instance-dir instances/szkic)
+genesis instance create szkic --projection katalog "${opcje[@]}"
+genesis instance graph read szkic --view base "${opcje[@]}"
+genesis instance graph add-node szkic --id uwaga --type Note --label "Do sprawdzenia" --revision 1 "${opcje[@]}"
+genesis instance graph export szkic --view merged --format html --out szkic.html "${opcje[@]}"
+git -C instances/szkic add .gitattributes .gitignore instance.json
+git -C instances/szkic commit -m "Zapisz prywatny szkic"
+```
+
+Przekazuj obie ścieżki także przy następnych operacjach. `instance.json` zawiera przypięty manifest publikacji, historię, formularz i dodatki. Pliki źródłowe pozostają w repozytorium projekcji. Udostępnienie prywatnego repozytorium ujawnia także wcześniejsze wersje danych. Genesis nie wykonuje automatycznych commitów ani wysyłki do zdalnego repozytorium instancji.
+
+`genesis instance migrate szkic "${opcje[@]}"` pokazuje plan przejścia na nowszą generację. Przejrzyj go, a następnie użyj `--apply --revision NUMER --migration TOKEN`. Publikacja nowej wersji sama nie zmienia instancji.
+
+| Widok | Treść |
+| --- | --- |
+| `base` · Projekcja | Obiekty i relacje przypiętej publikacji, wraz z opublikowanymi dowodami. |
+| `extension` · Rozszerzenia | Obiekty, relacje i adnotacje instancji. `base_refs` zawiera ID użytych obiektów bazowych. |
+| `merged` · Razem | Domyślny widok obu warstw. `origin` oznacza `base` lub `instance`. Dodatki mają autora `created_by` i rewizję utworzenia. |
+
+HTML działa offline. Eksport `merged` zawiera obie warstwy i przełącznik widoków. W zakładce rozszerzeń widać także nazwy połączonych obiektów źródłowych. Aby przekazać samą projekcję bez dodatków, wyeksportuj `--view base`. Plik HTML pokazuje stan z chwili eksportu.
+
+### Zmiany w grafie
+
+- Nowy element bez `--id` dostaje UUID zwracany jako `element_id`. Każde ID musi być unikalne w obu warstwach. Obowiązuje ten sam format co dla ID pola.
+- Relacja może łączyć dowolne dwa istniejące obiekty widoczne w instancji. Adnotacja dodaje osobny tekst do jednego obiektu, nawet jeśli jej klucz brzmi `description`. Usunięcie obiektu wymaga wcześniejszego usunięcia zależnych relacji i adnotacji. Historia zachowuje usunięte dodatki.
+- Zmiany grafu i formularza mają wspólną rewizję. Po konflikcie odczytaj najnowszy stan. `--actor ai` opisuje autora gotowego tekstu. Żadne z tych poleceń nie wywołuje modelu.
+- Przy migracji brak obiektu źródłowego albo kolizja ID blokuje przejście na nową publikację. Plan wskaże zależne elementy w `migration.blocked` jako `graph/<id>`. Usuń lub odtwórz je z poprawionymi odwołaniami i ponownie pobierz plan.
+
+### Skąd pochodzą dane
+
+Genesis sprawdza sumy kontrolne plików przypiętej publikacji. Pierwszeństwo ma `graph.json` lub `graf.json` z tablicami `nodes` i `edges`. Obiekt ma `id`, `label` i opcjonalnie `type`, `description` oraz `properties`. Pole `metadata` może zawierać dodatkowe dane JSON z projekcji. Relacja ma `from`, `to` i `predicate`. Przy braku takiego pliku Genesis łączy opublikowane wiersze z `id` i `label`, relacje, `facts` oraz `inferred`. Powtórzone ID łączą dane z kilku tabel. W grafie zostają relacje z oboma końcami w wybranym zakresie. Instancja nie doczytuje brakujących kart z aktualnej wiedzy projektu.
+
+Nowe publikacje receptur zapisują w manifeście zakres grafu oraz źródło i stały typ tabeli. Dla wcześniejszych publikacji dostępne są tylko informacje z plików. Aby wykorzystać nowe metadane, uruchom ponownie `project build` i przejrzyj plan migracji rozpoczętych instancji.
+
+### Go, HTTP i Neo4j
+
+W [Go](../instance/extension.go) użyj `instance.Engine.Run` z nazwą operacji bez prefiksu `instance.`. Przykładowy odczyt zwraca graf w `result.Graph`.
+
+```go
+engine := instance.Engine{Root: root}
+result, err := engine.Run(ctx, "graph.read", instance.Request{
+    ID: "szkic", Options: instance.Options{View: "merged"},
+})
+```
+
+W [HTTP](serve.md) i `genesis.Invoke` użyj akcji `instance.graph.read`, `instance.graph.export`, `instance.graph.add-node`, `instance.graph.add-edge`, `instance.graph.annotate`, `instance.graph.remove` oraz `instance.graph.sync`. Podaj obiekt `node`, `edge` lub `annotation`, a przy usuwaniu `element_id`. Eksport `"format":"html"` zwraca tekst w polu `html`. Ścieżki lokalne są dostępne przez CLI i Go. HTTP obsługuje magazyn workspace. Przykład dla istniejącego obiektu `uwaga` w instancji z tego magazynu można wysłać do `POST /v1/workspaces/demo/actions`.
+
+```json
+{
+  "action": "instance.graph.annotate",
+  "input": {
+    "id": "szkic",
+    "revision": 2,
+    "annotation": {"target": "uwaga", "key": "priorytet", "value": "wysoki"}
+  }
+}
+```
+
+Odczyt i edycja działają lokalnie bez bazy. `genesis instance graph sync szkic --workspace demo` synchronizuje dodatki z [Neo4j](indexes.md). Możesz też podać `--neo4j` przy konkretnej zmianie. Kopia w bazie przechowuje tylko dodatki i identyfikatory źródłowe. `graph_index.scope` rozdziela kopie projektu, projekcje i instancje. Liczniki `written`, `removed` i `reused` dotyczą rekordów bazy. Przy awarii po zapisie lokalnym zobaczysz `graph_index.status=pending`. Ponów samo `graph sync`. Po zmianach bez tej opcji lub migracji również użyj `sync`, aby odświeżyć kopię. Dostęp do bazy może ujawnić treści instancji.
+
 ## Próba lokalna z dwoma zadaniami
 
 Uruchom w katalogu repozytorium. Przykład używa [fikcyjnego dokumentu](examples/grants/zasady.md), [gotowej definicji](examples/grants/instance.json) oraz [danych testowych](examples/grants/values.json). Wystarczy Genesis i Git. Przykład sprawdza sam mechanizm instancji. Przygotowany formularz jest ilustracją, nie wynikiem automatycznej ekstrakcji wymagań naboru.
@@ -48,6 +119,7 @@ Zatwierdzona wiedza bazowa pozostaje wspólna dla instancji. Sugestie i deklarac
 1. Jeżeli zestaw opublikowany przez SDK zawiera `instance.json`, Genesis używa tej definicji i odrzuca zewnętrzne nadpisanie.
 2. Przy braku tego pliku można wskazać `--schema` lub przesłać `input.definition` w API. Definicję można przygotować ręcznie lub z agentem zgodnie ze [schematem](GenesisSchemas/instance/schema.json). Genesis zapisuje jej kopię przy tworzeniu instancji.
 3. Dla [projekcji grants.fields](GenesisSchemas/projection-definition/projection.json) bez jawnej definicji Genesis odczyta tablicę `fields.json` z kolumnami `id` i `label`. Każdy wiersz staje się polem tekstowym z odsyłaczem do wiersza. Limity, warunki, grupy i wyliczenia wymagają pełnej definicji. Osobnym zadaniem jest [pełny eksport formularza Grantozy](grantoza.md).
+4. Gdy nie ma definicji ani tabeli pól, publikacja z obiektami grafu pozwala utworzyć instancję bez formularza. Opcja `graph_only` opisuje ten wariant.
 
 ID instancji zaczyna się od małej litery ASCII lub cyfry. Dozwolone są również `-` i `_`, łącznie do 96 znaków. Obowiązują wykluczenia nazw urządzeń Windows. Dla pola powtarzalnego używaj stabilnego identyfikatora wiersza, np. `cost/t1`. Przestawienie kolejności zadań nie zmienia adresu.
 
@@ -120,7 +192,7 @@ genesis instance validate grant --workspace demo-grant --semantic --ai
 }
 ```
 
-Użyj `instance.list`, `instance.read`, `instance.history`, `instance.impact` i `instance.context` do odczytu. Pozostałe akcje wymagają serwera `--write`. Wywołanie dostawcy wymaga dodatkowo `--allow-ai` i `"ai":true`. Przy tworzeniu `input.name` to nazwa publikacji. Katalog `GET /v1/actions` zawiera dostępne argumenty. Serwer przyjmuje treść definicji i odpowiedzi, bez ścieżek do plików klienta. Synchroniczny konflikt rewizji zwraca HTTP 409, brak instancji 404.
+Użyj `instance.list`, `instance.read`, `instance.history`, `instance.impact`, `instance.context`, `instance.graph.read` i `instance.graph.export` do odczytu. Pozostałe akcje wymagają serwera `--write`. Wywołanie dostawcy wymaga dodatkowo `--allow-ai` i `"ai":true`. Przy tworzeniu `input.name` to nazwa publikacji. Katalog `GET /v1/actions` zawiera dostępne argumenty. Serwer przyjmuje treść definicji i odpowiedzi, bez ścieżek do plików klienta. Synchroniczny konflikt rewizji zwraca HTTP 409, brak instancji 404.
 
 W Go użyj `genesis.Invoke` albo [instance.Engine](../instance/engine.go) z własnym `Store`. Magazyn dostarcza odizolowaną kopię stanu, listę identyfikatorów oraz atomowy zapis stanu z historią po sprawdzeniu rewizji. Rewizja 0 oznacza utworzenie. Host może przekazać model przez `Generate`.
 

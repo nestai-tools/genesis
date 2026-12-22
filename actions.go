@@ -17,12 +17,16 @@ import (
 // Input describes the arguments of a UI action listed in skills.Actions.
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
-	Refine     bool                 `json:"refine,omitempty"`
-	Page       int                  `json:"page,omitempty"`
-	Block      int                  `json:"block,omitempty"`
-	Focus      string               `json:"focus,omitempty"`
-	InstanceID string               `json:"instance_id,omitempty"`
-	Proposal   *analysis.Refinement `json:"proposal,omitempty"`
+	// Only trusted hosts may select local storage paths.
+	ProjectDir  string               `json:"-"`
+	InstanceDir string               `json:"-"`
+	NoGit       bool                 `json:"-"`
+	Refine      bool                 `json:"refine,omitempty"`
+	Page        int                  `json:"page,omitempty"`
+	Block       int                  `json:"block,omitempty"`
+	Focus       string               `json:"focus,omitempty"`
+	InstanceID  string               `json:"instance_id,omitempty"`
+	Proposal    *analysis.Refinement `json:"proposal,omitempty"`
 	// A read-only host may query available indexes but must not start Docker.
 	SkipAutoStart      bool                              `json:"-"`
 	Version            string                            `json:"version,omitempty"`
@@ -172,7 +176,10 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		return analysis.Refine(ctx, in.Root, sub, opt, generate)
 	}
 	if sub, ok := strings.CutPrefix(action, "instance."); ok {
-		engine := instance.Engine{Root: in.Root, Generate: generate}
+		engine := instance.Engine{Root: in.Root, ProjectDir: in.ProjectDir, Generate: generate}
+		if in.InstanceDir != "" {
+			engine.Store = instance.Directory{Root: in.InstanceDir, NoGit: in.NoGit}
+		}
 		return engine.Run(ctx, sub, instance.Request{
 			Options: in.Options, ID: in.ID, Name: in.Name, Path: in.Path,
 			Revision: in.Revision, Budget: in.Budget, Limit: in.Limit, Offset: in.Offset,

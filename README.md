@@ -298,7 +298,9 @@ Once the workspace has accepted artifacts, use `genesis project validate --works
 
 Use an instance for a grant application, a reader's choices or a student's answers. Each instance keeps its own state and history and stays on the published version it started with. Editing a field runs local checks and reports which other fields the change affects. An optional AI review can check the answers against each other and the published sources.
 
-Run `genesis instance --help` for all 11 commands. [Try the two-task example](docs/instances.md) with the [sample schema](docs/examples/grants/instance.json) and [answers](docs/examples/grants/values.json). The default store is `.genesis/instances/`. Back it up separately from Git. A local API token can read the entire instance history, including private fields.
+Use `genesis instance graph` to [extend a publication](docs/instances.md#graf-rozszerzeń-instancji) with private objects, links and annotations. Export the original, the additions or the merged view as JSON or standalone HTML. Use [standalone projects](docs/projection-sdk.md#samodzielna-projekcja) to version the projection and each private instance in separate Git repositories.
+
+Run `genesis instance --help` for commands. [Try the two-task example](docs/instances.md) with the [sample schema](docs/examples/grants/instance.json) and [answers](docs/examples/grants/values.json). The default store is `.genesis/instances/`. Back it up separately from Git. A local API token can read the entire instance history, including private fields.
 
 ### Learning from cited passages
 

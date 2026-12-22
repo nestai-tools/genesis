@@ -47,7 +47,7 @@ func buildRecipe(ctx context.Context, root string, b projection.Bundle, opt proj
 			return generate(ctx, Task{Prompt: "Answer in " + settings.Language + ".\n" + prompt, Schema: schema})
 		}
 	}
-	return buildProjections(ctx, root, r, opt, backend, &b)
+	return buildProjections(ctx, root, r, opt, backend, &b, "")
 }
 
 // Automatic execution only considers installed recipes. Adding a file to a

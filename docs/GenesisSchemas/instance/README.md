@@ -18,9 +18,13 @@ Definicja określa dozwolone pola i relacje. Publikacja może dostarczyć ją w 
 }
 ```
 
+## Graf bez formularza
+
+Publikacja obiektów pozwala [utworzyć instancję grafu](../../instances.md#graf-rozszerzeń-instancji) bez pliku definicji. Jawny odpowiednik to `{"schema":"genesis.instance/v1","graph_only":true,"fields":{},"extraction":"off"}`. W tym trybie pola i reguły muszą być puste, a ekstrakcja wyłączona lub pominięta. Instancja z formularzem także może przechowywać rozszerzenia grafu.
+
 ## Pola
 
-`fields` jest mapą zawierającą od 1 do 4096 pól. Klucz oraz identyfikator wiersza lub grupy mają do 128 znaków. Zaczynają się od litery ASCII lub cyfry. Dalsze znaki mogą obejmować także `.`, `-` i `_`. Nazwa wyświetlana `label` może używać Unicode.
+W formularzu `fields` jest mapą zawierającą od 1 do 4096 pól. Klucz oraz identyfikator wiersza lub grupy mają do 128 znaków. Zaczynają się od litery ASCII lub cyfry. Dalsze znaki mogą obejmować także `.`, `-` i `_`. Nazwa wyświetlana `label` może używać Unicode.
 
 | Właściwość | Znaczenie |
 | --- | --- |

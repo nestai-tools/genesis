@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 2026-12-22 · Graf instancji i osobne repozytoria
+
+- [Samodzielna projekcja](docs/projection-sdk.md#samodzielna-projekcja) może mieć własne repozytorium Git i wersjonowane publikacje. Opcje `--project-dir` oraz `--instance-dir` pozwalają przechowywać prywatną instancję osobno i migrować ją po sprawdzeniu planu.
+- [Instancje](docs/instances.md#graf-rozszerzeń-instancji) zapisują własne obiekty, relacje i adnotacje. CLI, Go i HTTP udostępniają trzy widoki, eksport JSON i HTML oraz opcjonalną synchronizację przyrostową z Neo4j. Migracja wykrywa brakujące odwołania i kolizje identyfikatorów.
+
 ## 2026-12-22 · Przyrostowe projekcje
 
 - [Projection SDK](docs/projection-sdk.md#atlas-lokacji-krok-po-kroku) filtruje wejścia, ponownie wykorzystuje karty Markdown i identyczne wyniki między projekcjami. Adapter może wskazać konkretne pliki. Receptury obsługują zakres grafu, aktualizacje przyrostowe Neo4j i liczniki w `status --watch`.

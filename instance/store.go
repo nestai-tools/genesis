@@ -93,11 +93,10 @@ func (f Files) Load(ctx context.Context, id string) (*State, error) {
 		return nil, err
 	}
 	defer dir.Close()
-	return readState(dir, id)
+	return readState(dir, id, id+".json")
 }
 
-func readState(dir *os.Root, id string) (*State, error) {
-	name := id + ".json"
+func readState(dir *os.Root, id, name string) (*State, error) {
 	st, err := dir.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotFound
@@ -117,14 +116,14 @@ func readState(dir *os.Root, id string) (*State, error) {
 		SHA   string          `json:"sha256"`
 	}
 	var s State
-	if json.Unmarshal(raw, &v) != nil || projection.Hash(v.State) != v.SHA || json.Unmarshal(v.State, &s) != nil || s.ID != id || s.Revision < 1 || s.Revision != len(s.History) {
+	if json.Unmarshal(raw, &v) != nil || projection.Hash(v.State) != v.SHA || json.Unmarshal(v.State, &s) != nil || !validInstanceID(s.ID) || (id != "" && s.ID != id) || s.Revision < 1 || s.Revision != len(s.History) {
 		return nil, errors.New("corrupt instance file")
 	}
 	return &s, nil
 }
 
 func (f Files) CompareAndSwap(ctx context.Context, rev int, s *State) error {
-	if !validInstanceID(s.ID) || s.Revision != rev+1 || len(s.History) != s.Revision {
+	if !validTransition(rev, s) {
 		return errors.New("invalid instance transition")
 	}
 	dir, err := f.open(true)
@@ -132,6 +131,14 @@ func (f Files) CompareAndSwap(ctx context.Context, rev int, s *State) error {
 		return err
 	}
 	defer dir.Close()
+	return writeState(ctx, dir, rev, s, false)
+}
+
+func writeState(ctx context.Context, dir *os.Root, rev int, s *State, standalone bool) error {
+	name := s.ID + ".json"
+	if standalone {
+		name = "instance.json"
+	}
 	lockName := ".write.lock"
 	if st, err := dir.Lstat(lockName); err == nil && !st.Mode().IsRegular() {
 		return errors.New("unsafe instance lock")
@@ -144,21 +151,23 @@ func (f Files) CompareAndSwap(ctx context.Context, rev int, s *State) error {
 	if err = platform.Lock(lock, true, false); err != nil {
 		return err
 	}
-	// Also exclude data from repositories initialized with a custom .gitignore.
-	ignore, err := dir.OpenFile(".gitignore", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err == nil {
-		_, err = ignore.WriteString("*\n")
-		if err = errors.Join(err, ignore.Close()); err != nil {
+	if !standalone {
+		// Also exclude data from repositories initialized with a custom .gitignore.
+		ignore, err := dir.OpenFile(".gitignore", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err == nil {
+			_, err = ignore.WriteString("*\n")
+			if err = errors.Join(err, ignore.Close()); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, fs.ErrExist) {
 			return err
+		} else if st, err := dir.Lstat(".gitignore"); err != nil || !st.Mode().IsRegular() {
+			return errors.New("unsafe instance ignore file")
+		} else if data, err := dir.ReadFile(".gitignore"); err != nil || strings.TrimSpace(string(data)) != "*" {
+			return errors.New("private instance folder must be ignored by Git")
 		}
-	} else if !errors.Is(err, fs.ErrExist) {
-		return err
-	} else if st, err := dir.Lstat(".gitignore"); err != nil || !st.Mode().IsRegular() {
-		return errors.New("unsafe instance ignore file")
-	} else if data, err := dir.ReadFile(".gitignore"); err != nil || strings.TrimSpace(string(data)) != "*" {
-		return errors.New("private instance folder must be ignored by Git")
 	}
-	old, err := readState(dir, s.ID)
+	old, err := readState(dir, s.ID, name)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
@@ -188,7 +197,7 @@ func (f Files) CompareAndSwap(ctx context.Context, rev int, s *State) error {
 	if err = errors.Join(err, file.Close(), ctx.Err()); err != nil {
 		return err
 	}
-	if err = dir.Rename(tmp, s.ID+".json"); err != nil {
+	if err = dir.Rename(tmp, name); err != nil {
 		return err
 	}
 	handle, err := dir.Open(".")

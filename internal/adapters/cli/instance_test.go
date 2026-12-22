@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -67,6 +68,30 @@ func TestInstanceCLI(t *testing.T) {
 	}
 	if r := do("migrate", "--schema", filepath.Join(samples, "instance.json")); r.Status != "unchanged" {
 		t.Fatal(r)
+	}
+	graph := func(cmd string, args ...string) instance.Result {
+		t.Helper()
+		return runJSON[instance.Result](t, append([]string{"instance", "graph", cmd, "grant", "--workspace", "demo"}, args...)...)
+	}
+	rev := do("read").Revision
+	r := graph("add-node", "--revision", strconv.Itoa(rev), "--id", "new", "--type", "Location", "--label", "Library", "--property", "floor=3", "--actor", "author")
+	if r.Revision != rev+1 || r.ElementID != "new" {
+		t.Fatal(r)
+	}
+	g := graph("read", "--view", "extension").Graph
+	if len(g.Nodes) != 1 || g.Nodes[0].CreatedBy != "author" || g.Nodes[0].Properties["floor"] != "3" {
+		t.Fatal(g)
+	}
+	ex := []string{"instance", "graph", "export", "grant", "--workspace", "demo", "--format", "html", "--out", "graph.html"}
+	var errOut bytes.Buffer
+	if Run(ex, io.Discard, &errOut) != 0 {
+		t.Fatal(errOut.String())
+	}
+	if Run(ex, io.Discard, &errOut) == 0 {
+		t.Fatal("overwrote an existing file")
+	}
+	if b, err := os.ReadFile("graph.html"); err != nil || !bytes.Contains(b, []byte("Library")) || !bytes.Contains(b, []byte("<!doctype html>")) {
+		t.Fatal("invalid HTML", err)
 	}
 	for _, args := range [][]string{{"extract", "grant", "--watch"}, {"extract", "grant", "--ticket", "abc"}, {"validate", "grant", "--ai", "--prepare"}, {"context", "grant", "--ai"}, {"create", "grant"}} {
 		var err bytes.Buffer

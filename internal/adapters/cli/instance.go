@@ -29,9 +29,10 @@ const instanceUsage = `Usage: genesis instance <command> [id] [options]
   context    Assemble context for --path in static, hybrid or agentic mode.
   validate   Check local rules or request a semantic review.
   extract    Derive claims for changed answers or watch the pending queue.
+  graph      Extend a projection, read, export or sync its graph.
   migrate    Preview a new publication or apply a reviewed plan.
 
-All commands return JSON. Use <command> --help for options.`
+Commands return JSON by default. Use <command> --help for options.`
 
 func runInstance(args []string, out, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -39,17 +40,29 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		return 0
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "graph" {
+		if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+			fmt.Fprintln(out, graphUsage)
+			return 0
+		}
+		cmd, args = "graph."+args[0], args[1:]
+	}
 	action := "instance." + cmd
 	var in genesis.Input
-	var selected, schema, values, inline, submit string
+	var selected, schema, values, inline, submit, destination string
 	var provider, prepare, watch bool
 	f := flag.NewFlagSet("instance "+cmd, flag.ContinueOnError)
 	f.SetOutput(stderr)
 	f.StringVar(&selected, "workspace", "", "Registered workspace.")
+	f.StringVar(&in.ProjectDir, "project-dir", "", "Standalone projection directory.")
+	f.StringVar(&in.InstanceDir, "instance-dir", "", "Private directory for this instance.")
 	f.Bool("json", false, "Write JSON (default).")
 	switch cmd {
 	case "list", "read", "context", "impact":
+	case "graph.read", "graph.export", "graph.add-node", "graph.add-edge", "graph.annotate", "graph.remove", "graph.sync":
+		instanceGraphFlags(f, cmd, &in, &destination)
 	case "create":
+		f.BoolVar(&in.NoGit, "no-git", false, "Skip git init in the new --instance-dir.")
 		f.StringVar(&in.Name, "projection", "", "Published projection name (required).")
 	case "update":
 		f.StringVar(&values, "values", "", "Path to JSON object of answers. Use null to clear.")
@@ -82,7 +95,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		f.StringVar(&in.Path, "path", "", "Field id or field/row-id.")
 	}
 	if cmd != "list" && cmd != "history" && cmd != "read" && cmd != "impact" {
-		if cmd != "context" {
+		if cmd != "context" && cmd != "graph.read" && cmd != "graph.export" && cmd != "graph.sync" {
 			f.StringVar(&in.Actor, "actor", "", "Event author.")
 		}
 		if cmd != "create" {
@@ -126,6 +139,9 @@ func runInstance(args []string, out, stderr io.Writer) int {
 	}
 	if cmd == "create" && in.Name == "" {
 		return invalid("--projection required")
+	}
+	if in.NoGit && in.InstanceDir == "" {
+		return invalid("--no-git needs --instance-dir")
 	}
 	if inline != "" && values != "" {
 		return invalid("choose --values or --set")
@@ -202,6 +218,12 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		}
 		if err == nil {
 			r := result.(instance.Result)
+			if cmd == "graph.export" {
+				if err := writeGraph(out, destination, r); err != nil {
+					return fail(stderr, action, err)
+				}
+				return 0
+			}
 			if !watch || r.Status != "unchanged" {
 				if err := encoder.Encode(r); err != nil {
 					return fail(stderr, action, err)

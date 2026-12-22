@@ -43,6 +43,18 @@ func TestInstanceActions(t *testing.T) {
 	}
 	readonly := sameRegistry(Options{Root: root})
 	call(readonly, 403, update)
+	call(s, 200, strings.Replace(create, `"id":"a"`, `"id":"map"`, 1))
+	add := `{"action":"instance.graph.add-node","input":{"id":"map","revision":1,"node":{"id":"compass","label":"Compass","type":"Object"}}}`
+	call(readonly, 403, add)
+	call(s, 200, add)
+	call(s, 409, add)
+	call(readonly, 403, `{"action":"instance.graph.sync","input":{"id":"map"}}`)
+	if got := call(readonly, 200, `{"action":"instance.graph.read","input":{"id":"map","view":"extension"}}`); !strings.Contains(got, "Compass") {
+		t.Fatal(got)
+	}
+	if got := call(readonly, 200, `{"action":"instance.graph.export","input":{"id":"map","format":"html"}}`); !strings.Contains(got, "doctype html") || !strings.Contains(got, "Compass") {
+		t.Fatal("missing HTML")
+	}
 	if got := call(readonly, 200, `{"action":"instance.context","input":{"id":"a","path":"answer"}}`); !strings.Contains(got, "test") {
 		t.Fatal(got)
 	}

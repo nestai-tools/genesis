@@ -25,7 +25,11 @@ type repository struct {
 
 // Do not inherit the directory or index of a Git process that invoked Genesis.
 func (r repository) command(args ...string) *exec.Cmd {
-	cmd := exec.Command("git", append([]string{"--literal-pathspecs", "-c", "core.autocrlf=false", "-c", "core.longpaths=true", "-c", "protocol.ext.allow=never"}, args...)...)
+	return r.gitCommand(append([]string{"--literal-pathspecs"}, args...)...)
+}
+
+func (r repository) gitCommand(args ...string) *exec.Cmd {
+	cmd := exec.Command("git", append([]string{"-c", "core.autocrlf=false", "-c", "core.longpaths=true", "-c", "protocol.ext.allow=never"}, args...)...)
 	cmd.Dir = r.root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")

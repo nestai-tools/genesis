@@ -32,6 +32,8 @@ Default: structure, using workspace AI settings. Provider mode sends document ba
 const projectUsage = `Usage: genesis project markdown <id> [--workspace <name>] [--json]
        genesis project media <id> [--workspace <name>] [--json]
        genesis project knowledge [--plan] [--rebuild] [--workspace <name>] [--json]
+       genesis project init <directory> [--from recipe.json] [--no-git]
+       genesis project publish <directory> [--workspace <name>] [--plan] [--rebuild]
        genesis project list [--workspace <name>] [--json]
        genesis project registry [--workspace <name>] [--json]
        genesis project use <name[@version]> [--migrate] [--plan] [--allow-ai|--disable-ai]

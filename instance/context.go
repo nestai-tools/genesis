@@ -164,7 +164,7 @@ func (e Engine) buildContext(ctx context.Context, s *State, q Request, out Resul
 		}
 	}
 	if len(field.Sources) > 0 {
-		pub, err := projection.OpenPinned(e.Root, s.Release)
+		pub, err := projection.OpenPinned(e.publicationRoot(), s.Release)
 		if err != nil {
 			return out, err
 		}
@@ -288,7 +288,7 @@ func (e Engine) globalContext(s *State, q Request, p *Packet, inputs map[string]
 				continue
 			}
 			if src == nil {
-				pub, err := projection.OpenPinned(e.Root, s.Release)
+				pub, err := projection.OpenPinned(e.publicationRoot(), s.Release)
 				if err != nil {
 					return err
 				}

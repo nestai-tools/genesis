@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Genesis · Graf instancji</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#193f39;--green:#145846;--light:#e4efe8;--line:#dce1d8;--paper:#fbfaf6;--purple:#6b4498;--lilac:#f3ecfd;--muted:#60736d}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}button{border:none;background:none;cursor:pointer;padding:0}
+button:hover{color:var(--green)}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #cb8625;outline-offset:2px}
+header,.brand,nav,.legend,.line,.row,.tag,.navbtn,.key,.filters{display:flex;align-items:center;gap:10px}
+header{padding:17px 3.2vw;border-bottom:1px solid var(--line);justify-content:space-between;background:#fff;flex-wrap:wrap}
+.brand b{font: bold 26px Georgia,serif;letter-spacing:-.7px}.brand{min-width:0;flex-wrap:wrap}.mark{width:32px;height:32px}
+#name{color:var(--muted);font-size:14px;border-left:1px solid var(--line);padding-left:16px;margin-left:6px;overflow-wrap:anywhere}
+nav{background:#edf0ea;border-radius:12px;padding:4px;gap:2px;font-size:14px}
+nav button{padding:9px 16px;border-radius:9px;font-weight:600}
+nav button[aria-pressed=true]{color:white;background:var(--green);box-shadow:0 2px 6px #102f2926}
+#app{display:grid;grid-template-columns:clamp(265px,24vw,355px) minmax(0,1fr);max-width:1640px;margin:auto}
+aside{padding:28px 20px 20px;border-right:1px solid var(--line);height:calc(100vh - 82px);position:sticky;top:0;display:flex;flex-direction:column;background:#f6f7f1}
+.line{justify-content:space-between;flex-wrap:wrap}
+.key,.tag{font-size:11px;letter-spacing:1.5px;font-weight:700;text-transform:uppercase;overflow-wrap:anywhere}
+.tag{color:var(--green);background:var(--light);padding:4px 10px;border-radius:6px;letter-spacing:.7px;width:fit-content}
+.extra{color:var(--purple)!important}.tag.extra,.note{background:var(--lilac);color:var(--purple)}
+small,#count,.muted,.legend{font-size:13px;color:var(--muted)}
+input,select{width:100%;border:1px solid #cdd7cf;background:white;padding:10px 12px;border-radius:10px;min-width:0}
+#query{margin:14px 0 8px}select{font-size:13px;padding:8px 10px}
+#list{margin-top:16px;overflow:auto;scrollbar-width:thin;padding:4px}
+.row{width:100%;text-align:left;padding:11px;border-radius:10px;gap:12px;line-height:1.32}
+.row:hover{background:#edf1e9}.row[aria-current=true]{background:#dcebe1;color:#094534;font-weight:650}
+.row span:nth-child(2){flex:1;overflow-wrap:anywhere}
+.dot{width:9px;height:9px;border-radius:50%;background:#42816a;display:inline-block;flex:none}
+.dot.extra{border-radius:2px;transform:rotate(45deg);background:var(--purple)}
+main{padding:36px 5vw 60px;min-width:0}
+article{max-width:1000px;margin:auto;overflow-wrap:anywhere}
+h1{font:clamp(32px,3.8vw,56px)/1.08 Georgia,serif;margin:14px 0;color:#113f36;letter-spacing:-1px}
+h2{font:26px Georgia,serif;margin:0}p{margin:8px 0 14px;white-space:pre-wrap}
+.description{font:20px/1.5 Georgia,serif;color:#3c554d}
+.note{padding:15px 20px 16px;border-radius:0 11px 11px 0;border-left:3px solid #966abf;margin:18px 0}
+.note p{margin:6px 0 0;color:#392853;font-size:16px}
+.note small{color:inherit}.section{margin:30px 0 14px}
+#map{display:grid;grid-template-columns:minmax(0,1fr) 68px minmax(0,1.35fr);position:relative;align-items:center;border:1px solid var(--line);border-radius:16px;padding:24px;background:radial-gradient(#d2ddd5 .8px,transparent 1px) 0 0 / 15px 15px,#f2f6f1}
+#map svg{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+#center,.neighbor{border-radius:12px;position:relative;background:var(--green);color:white;padding:17px 18px;font:20px/1.2 Georgia,serif;box-shadow:0 3px 8px #18342c0a}
+#center.private{background:var(--purple)}
+#targets{display:grid;grid-column:3;gap:10px}
+.neighbor{width:100%;text-align:left;background:white;border:1px solid #a6c4b5;color:var(--green);font:600 15px/1.25 system-ui,sans-serif;padding:11px 15px;overflow-wrap:anywhere}
+.neighbor.extra{border-color:#bea5da}.neighbor:hover{box-shadow:0 2px 9px #0f423221;transform:translateY(-1px)}
+.neighbor small{display:block;color:inherit;margin-bottom:4px;font-size:12px;font-weight:400}
+.legend{gap:16px;flex-wrap:wrap}.legend span{display:inline-flex;align-items:center;gap:7px}
+details{border-bottom:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font-size:14px}blockquote{font-family:Georgia,serif;font-size:17px;margin:12px 0;padding-left:16px;border-left:3px solid #94baaa}
+#meta{padding-top:24px;font:12px/1.6 ui-monospace,monospace;color:var(--muted)}
+#meta div{margin-top:4px}.props{margin:12px 0}.props div{font-size:14px;white-space:pre-wrap}
+@media(max-width:780px){header{padding:14px 16px;gap:14px}nav{width:100%}nav button{flex:1;padding:8px 4px;font-size:clamp(11px,3.55vw,14px)}#app{display:block}aside{position:static;height:auto;padding:16px;border-bottom:1px solid var(--line)}.filters{display:flex}#query{margin:10px 0}select{flex:0 0 42%;font-size:13px}#list{max-height:134px;margin-top:0}.row{font-size:14px;padding:8px}main{padding:24px 18px 45px}#map{padding:13px;grid-template-columns:minmax(0,1fr) 30px minmax(0,1.4fr)}#center,.neighbor{padding:10px;font-size:14px}.description{font-size:18px}.legend{gap:10px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><svg class="mark" viewBox="0 0 36 36" aria-hidden="true"><path d="M5 10 18 5 31 16 15 31 5 10M5 10 31 16M18 5 15 31" fill="none" stroke="#799787" stroke-width="1.6"/><g fill="#145846"><circle cx="5" cy="10" r="4"/><circle cx="18" cy="5" r="4"/><circle cx="15" cy="31" r="4"/></g><circle cx="31" cy="16" r="5" fill="#7955a7"/></svg><b>Genesis</b><span id="name"></span></div>
+ <nav id="tabs" aria-label="Zakres grafu"></nav>
+</header>
+<div id="app">
+ <aside><div class="line"><strong id="listTitle" class="key">Obiekty</strong><span id="count"></span></div>
+ <div class="filters"><input type="search" id="query" aria-label="Szukaj w grafie" placeholder="Szukaj…"><select id="types" aria-label="Typ obiektu"></select></div>
+ <div id="list"></div></aside>
+ <main><article id="detail" aria-live="polite"></article></main>
+</div>
+<script id="data" type="application/json">__GRAPH_DATA__</script>
+<script>
+"use strict";
+const {info,graph:g}=JSON.parse(document.getElementById("data").textContent);
+const $=id=>document.getElementById(id);
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
+const extra=x=>x.origin==="instance",tone=x=>extra(x)?"extra":"";
+const labels={base:"Projekcja",extension:"Rozszerzenia",merged:"Razem"};
+const types=new Map([["Location","Lokacja"],["Object","Przedmiot"],["Character","Postać"],["Person","Osoba"]]);
+const kind=n=>n.ref?"Odwołanie":types.get(n.type)||n.type||"Obiekt";
+const byID=new Map(g.nodes.map(n=>[n.id,n]));
+const names=(a,b)=>a.label.localeCompare(b.label,"pl");
+const actor=x=>x.created_by==="ai"?"AI":x.created_by||"";
+let view=g.view,current,visible,lookup,resize;
+const search=new Map(), annotations=new Map(), adjacent=new Map(), extended=new Set();
+function index(map,id,item){if(!map.has(id))map.set(id,[]);map.get(id).push(item)}
+$("name").textContent=info.projection+" / "+info.id+" · rew. "+info.revision;
+document.title=info.projection+" · "+info.id+" · Genesis";
+function button(cls,text,onClick){const b=el("button",cls,text);b.onclick=onClick;return b}
+function tag(n){return el("span","tag "+tone(n),n.ref?"Odwołanie do projekcji":extra(n)?"Rozszerzenie · "+actor(n):"Projekcja")}
+function properties(parent,n){
+ const details=el("div","props");
+ for(const [k,v] of Object.entries(n.properties||{}))details.append(el("div","",k+" · "+v));
+ if(details.childElementCount)parent.append(details)
+}
+function other(e,id){return e.from===id?e.to:e.from}
+function rel(e,id){return e.from===id?e.predicate+" →":"← "+e.predicate}
+function change(mode){
+ view=mode; document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===view));
+ const include=x=>view==="merged"||(extra(x)===(view==="extension"));
+ visible=g.nodes.filter(include);
+ const edges=g.edges.filter(include),notes=g.annotations.filter(include);
+ lookup=new Map(visible.map(n=>[n.id,n]));
+ search.clear();annotations.clear();adjacent.clear();extended.clear();
+ for(const a of notes){index(annotations,a.target,a);extended.add(a.target)}
+ for(const e of edges){
+  index(adjacent,e.from,e);if(e.from!==e.to)index(adjacent,e.to,e);
+  if(extra(e)){extended.add(e.from);extended.add(e.to)}
+ }
+ const refs=new Set([...adjacent.keys(),...annotations.keys()]);
+ for (const id of refs)if(!lookup.has(id)){
+  const ref={id,label:byID.get(id)?.label||id,ref:true};
+  visible.push(ref);lookup.set(id,ref);
+ }
+ for(const n of visible){
+  const words=[n.label,n.description,n.id,...n.aliases||[],...(annotations.get(n.id)||[]).map(a=>a.value)];
+  search.set(n.id,words.join(" ").toLocaleLowerCase("pl"))
+ }
+ visible.sort(names);
+ $("query").value="";$("types").replaceChildren(new Option("Każdy typ",""));
+ for(const t of [...new Set(visible.map(kind))].sort())$("types").append(new Option(t,t));
+ if(!lookup.has(current))current=notes[0]?.target||edges[0]?.from||visible[0]?.id;
+ render();
+}
+function choose(id){current=id;$("query").value="";$("types").value="";render();if(innerWidth<781)$("detail").scrollIntoView({block:"start"})}
+function drawList(){
+ const q=$("query").value.toLocaleLowerCase("pl").trim(),type=$("types").value;
+ const nodes=visible.filter(n=>(!type||kind(n)===type)&&search.get(n.id).includes(q));
+ $("list").replaceChildren();$("count").textContent=nodes.length+" / "+visible.length;
+ for(const n of nodes){
+  const b=button("row","",()=>choose(n.id));b.setAttribute("aria-current",current===n.id);
+  b.append(el("span","dot "+tone(n)),el("span","",n.label));
+  if(n.ref)b.append(el("small","","↗"));
+  else if(!extra(n)&&extended.has(n.id))b.append(el("small","extra","＋"));
+  $("list").append(b)
+ }
+ if(!nodes.length)$("list").append(el("p","muted","Brak pasujących obiektów."));
+}
+function diagram(node,links){
+ const map=el("div");map.id="map";
+ const center=el("div",extra(node)?"private":"",node.label);center.id="center";
+ const targets=el("div");targets.id="targets";
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
+ map.append(svg,center,targets);
+ const groups=new Map();
+ for(const e of links){
+  const k=other(e,node.id);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(e)
+ }
+ for(const [id,rels] of groups){
+  const b=button("neighbor "+(rels.every(extra)?"extra":""),"",()=>choose(id));
+  for (const e of rels)b.append(el("small",tone(e),rel(e,node.id)));
+  b.append(el("span",tone(lookup.get(id)),lookup.get(id).label));targets.append(b)
+ }
+ function draw(){
+  svg.replaceChildren();
+  const x=center.offsetLeft+center.offsetWidth,y=center.offsetTop+center.offsetHeight/2;
+  for(const b of targets.children){
+   const u=b.offsetLeft,v=b.offsetTop+b.offsetHeight/2,m=(x+u)/2;
+   const path=document.createElementNS(ns,"path");
+   path.setAttribute("d","M"+x+" "+y+" C"+m+" "+y+" "+m+" "+v+" "+u+" "+v);
+   path.setAttribute("stroke",b.classList.contains("extra")?"#9263bd":"#62967e");path.setAttribute("stroke-width",2);path.setAttribute("fill","none");
+   if(b.classList.contains("extra"))path.setAttribute("stroke-dasharray","5 4");svg.append(path)
+  }
+ }
+ resize=new ResizeObserver(draw);resize.observe(map);return map
+}
+function render(){
+ drawList();resize?.disconnect();
+ const active=$("list").querySelector('[aria-current=true]');
+ if(active)$("list").scrollTop=active.offsetTop-$("list").offsetTop-60;
+ const d=$("detail"),n=lookup.get(current);d.replaceChildren();
+ if(!n){d.append(el("h2","","Brak obiektów w tym widoku."));return}
+ const line=el("div","line");line.append(el("span","key",kind(n)),tag(n));d.append(line,el("h1","",n.label));
+ if(n.aliases?.length)d.append(el("em","",n.aliases.join(" · ")));
+ if(n.description)d.append(el("p","description",n.description));
+ properties(d,n);
+ drawNotes(d,current);
+ const graphLinks=adjacent.get(current)||[];
+ drawLinks(d,n,graphLinks);
+}
+function drawNotes(d,id){
+ for(const a of annotations.get(id)||[]){
+  const box=el("section","note"),head=el("div","line");
+  head.append(el("span","key",a.key),el("small","","Rozszerzenie · "+actor(a)+" · rew. "+a.revision));
+  box.append(head,el("p","",a.value));d.append(box)
+ }
+}
+function drawLinks(d,n,links){
+ const section=el("div","line section"),legend=el("div","legend");
+ for(const [cls,t] of [["","Projekcja"],["extra","Rozszerzenie"]]){
+  const entry=el("span");entry.append(el("i","dot "+cls),t);legend.append(entry)
+ }
+ section.append(el("h2","","Powiązania · "+links.length),legend);d.append(section);
+ if(links.length)d.append(diagram(n,links));else d.append(el("p","muted","Brak połączeń w wybranym zakresie."));
+ for(const e of links){
+  const statement=[lookup.get(e.from).label,e.predicate,lookup.get(e.to).label].join(" → ");
+  const row=el("details"),s=el("summary",tone(e),statement+" · "+(extra(e)?actor(e):e.kind==="inferred"?"Wniosek":"Projekcja"));
+  row.append(s);
+  for(const c of [e.source,...e.sources||[]].filter(Boolean)){
+   if(c.quote)row.append(el("blockquote","",c.quote));
+   row.append(el("p","muted",[c.document_id,c.block?"blok "+c.block:"",c.path].filter(Boolean).join(" · ")))
+  }
+  properties(row,e);row.append(el("small","muted","ID "+e.id));d.append(row)
+ }
+ const meta=el("div");meta.id="meta";meta.append(el("div","","ID "+n.id));
+ if(n.card)meta.append(el("div","",n.card));
+ meta.append(el("div","","Publikacja "+info.version+" · "+info.generation));d.append(meta)
+}
+for (const mode of g.view==="merged"?["base","extension","merged"]:[g.view]){
+ const b=button("navbtn",labels[mode],()=>change(mode));b.dataset.view=mode;$("tabs").append(b)
+}
+$("query").oninput=drawList;$("types").onchange=drawList;change(view);
+</script>
+</body>
+</html>

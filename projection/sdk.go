@@ -79,10 +79,12 @@ type Materializer struct {
 }
 
 type Runtime struct {
-	Root          string
-	Definitions   []Definition
-	Materializers []Materializer
-	Generate      Generate
+	// Standalone publications bind to the source workspace and projection revision.
+	WorkspaceID, ProjectCommit string
+	Root                       string
+	Definitions                []Definition
+	Materializers              []Materializer
+	Generate                   Generate
 	// Observe is called serially after each completed stage.
 	Observe func(name, action string, metrics Metrics, done, total int)
 	// Guard rechecks the input revision and holds a short lease over the
@@ -105,25 +107,36 @@ type Options struct {
 	ExpectedGeneration *string
 }
 
+// SourceTable lets readers interpret a published table even when the
+// projection omitted its fixed type column. Only published data is exposed.
+type SourceTable struct {
+	Source string `json:"source"`
+	Type   string `json:"type,omitempty"`
+}
+
 type Step struct {
-	Definition Descriptor        `json:"definition"`
-	Inputs     map[string]string `json:"input_sha256"`
-	Upstream   map[string]string `json:"upstream_sha256"`
-	Outputs    map[string]string `json:"output_sha256"`
+	Scope      *GraphScope            `json:"graph_scope,omitempty"`
+	Tables     map[string]SourceTable `json:"tables,omitempty"`
+	Definition Descriptor             `json:"definition"`
+	Inputs     map[string]string      `json:"input_sha256"`
+	Upstream   map[string]string      `json:"upstream_sha256"`
+	Outputs    map[string]string      `json:"output_sha256"`
 }
 type Receipt struct {
 	Key  string          `json:"key"`
 	Data json.RawMessage `json:"data"`
 }
 type Release struct {
-	Schema     string             `json:"schema"`
-	Target     string             `json:"target"`
-	Generation string             `json:"generation"`
-	Commit     string             `json:"published_commit"`
-	Snapshot   string             `json:"snapshot_sha256"`
-	Steps      map[string]Step    `json:"steps"`
-	Adapters   map[string]Receipt `json:"adapters"`
-	Checksum   string             `json:"manifest_sha256,omitempty"`
+	WorkspaceID   string             `json:"workspace_id,omitempty"`
+	ProjectCommit string             `json:"project_commit,omitempty"`
+	Schema        string             `json:"schema"`
+	Target        string             `json:"target"`
+	Generation    string             `json:"generation"`
+	Commit        string             `json:"published_commit"`
+	Snapshot      string             `json:"snapshot_sha256"`
+	Steps         map[string]Step    `json:"steps"`
+	Adapters      map[string]Receipt `json:"adapters"`
+	Checksum      string             `json:"manifest_sha256,omitempty"`
 }
 
 type Metrics struct {
@@ -328,4 +341,20 @@ func (i Input) clone() Input {
 		i.Dependencies[id] = maps.Clone(files)
 	}
 	return i
+}
+
+// SourceTables returns the output metadata of a compiled recipe.
+func (d Definition) SourceTables() map[string]SourceTable {
+	var tables map[string]SourceTable
+	if d.recipe != nil {
+		tables = map[string]SourceTable{}
+		for _, o := range d.recipe.Outputs {
+			t := SourceTable{Source: o.Source}
+			if len(o.Types) == 1 {
+				t.Type = o.Types[0]
+			}
+			tables[o.Path] = t
+		}
+	}
+	return tables
 }

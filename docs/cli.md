@@ -17,7 +17,7 @@
 | Rozstrzygnąć tożsamość lub przeprowadzić audyt | [knowledge review · accept · crosscheck · revise](#decyzje-i-audyt) |
 | Powiązać dokumenty, zdarzenia i wydania | [knowledge discover · structural-discovery · temporal · temporal-discovery · reconcile · delta](#relacje-czas-i-zmiany) |
 | Odświeżyć Markdown, graf lub RAG | [project](#projekcje-i-indeksy) |
-| Pracować na instancji formularza lub sesji użytkownika | [instance](#instancje-projekcji) |
+| Rozbudować graf instancji, wypełnić formularz lub zapisać sesję użytkownika | [instance](#instancje-projekcji) |
 | Zaprojektować projekcję i przenieść ją do nowego naboru | [design · registry · use · import · export · review · enhance](#definicje-i-biblioteki) |
 | Sprawdzić wynik aktualizacji po kolejnych dokumentach | [project validate](#genesis-project-validate) |
 | Znaleźć kartę, cytat lub kontekst | [search · retrieve · graph · artifact · relations · timeline · context](#wyszukiwanie-i-nawigacja) |
@@ -560,6 +560,8 @@ Te trzy polecenia domyślnie korzystają z AI. Wspólne opcje dostawcy to `--pro
 ### Publikowanie zestawów projekcji
 
 ```text
+genesis project init KATALOG [--from PLIK] [--no-git]
+genesis project publish KATALOG [--workspace <nazwa>] [--plan] [--rebuild]
 genesis project list [--workspace <nazwa>] [--json]
 genesis project build <nazwa> [--workers <n>] [--backend none|neo4j|pgvector|both] [--plan] [--rebuild] [--ai]
 genesis project status <nazwa>
@@ -567,7 +569,7 @@ genesis project read <nazwa> <plik>
 genesis project read <nazwa> --query <fraza> [--limit <n>]
 ```
 
-[Projection SDK i Runtime](projection-sdk.md) publikują razem pliki oraz wybrane indeksy. `project list` wyświetla wbudowane definicje i wybrane definicje bibliotek. Przy pierwszej budowie wspólnego wzoru przypnij go przez `project use`. Wszystkie polecenia przyjmują `--workspace` i `--json`. Cele `catalog` i `relations` produkują odpowiednio `catalog.json` i `relations.json`. Cel `knowledge` buduje oba i dodaje `index.md`.
+[Projection SDK i Runtime](projection-sdk.md) publikują razem pliki oraz wybrane indeksy. `project list` wyświetla wbudowane definicje i wybrane definicje bibliotek. Przy pierwszej budowie wspólnego wzoru przypnij go przez `project use`. Dla [samodzielnych projekcji](projection-sdk.md#samodzielna-projekcja) użyj `project init` i `project publish`. Cele `catalog` i `relations` produkują odpowiednio `catalog.json` i `relations.json`. Cel `knowledge` buduje oba i dodaje `index.md`.
 
 ```bash
 genesis project list
@@ -651,7 +653,7 @@ Kod wyjścia `0` oznacza zgodność. Przy różnicach polecenie zwraca raport `f
 
 ## Instancje projekcji
 
-[Przykład od początku do końca, typy pól, statusy i migracje](instances.md). Wszystkie poniższe polecenia przyjmują `--workspace nazwa` i zwracają JSON. `genesis instance <polecenie> --help` wyświetla dostępne opcje.
+[Przykład od początku do końca, typy pól, statusy i migracje](instances.md). Wszystkie poniższe polecenia przyjmują `--workspace nazwa` i domyślnie zwracają JSON. `genesis instance <polecenie> --help` wyświetla dostępne opcje.
 
 ```text
 genesis instance list
@@ -665,7 +667,18 @@ genesis instance context ID --path FIELD [--mode static|hybrid|agentic] [--inten
 genesis instance extract ID [--path FIELD] [--pending-only] [--limit N] [--watch --ai] [--actor NAME]
 genesis instance validate ID [--path FIELD] [--semantic] [--mode static|hybrid] [--intent TEXT] [--include-history] [--actor NAME]
 genesis instance migrate ID [--schema FILE] [--apply --revision N --migration TOKEN] [--actor NAME]
+genesis instance graph read ID [--view base|extension|merged]
+genesis instance graph add-node ID --revision N --type TYPE --label LABEL [--description TEXT] [--id ID]
+genesis instance graph add-edge ID --revision N --from NODE --to NODE --predicate TEXT [--id ID]
+genesis instance graph annotate ID --revision N --target NODE --key KEY --value TEXT [--id ID]
+genesis instance graph remove ID --revision N --id ELEMENT
+genesis instance graph export ID [--view base|extension|merged] [--format json|html] [--out FILE]
+genesis instance graph sync ID
 ```
+
+Przy [osobnym repozytorium instancji](instances.md#osobne-repozytorium-instancji) polecenia `instance` przyjmują `--project-dir KATALOG` oraz `--instance-dir KATALOG`. Przy tworzeniu instancji można wyłączyć inicjalizację Git przez `--no-git`.
+
+[Graf rozszerzeń instancji](instances.md#graf-rozszerzeń-instancji) korzysta z tej samej rewizji co formularz. Zmiany grafu przyjmują `--actor NAME` i `--neo4j`. Przy dodawaniu obiektu lub relacji można kilka razy podać `--property klucz=wartość`. Odczyt i eksport domyślnie łączą obie warstwy. Eksport wypisuje wynik na standardowe wyjście albo tworzy nowy plik.
 
 `context`, `extract` i `validate` przyjmują również `--budget N`, wielokrotne `--exclude FIELD`, `--revision N` i opcje agenta. Wybierz `--prepare`, `--submit FILE --ticket TOKEN` albo `--ai` z opcjonalnymi `--provider`, `--model`, `--effort` i `--language`. `context` używa AI wyłącznie w trybie `agentic`. Przy `validate` wybór agenta lub dostawcy włącza analizę semantyczną. Samo `validate` wykonuje lokalne kontrole. Wynik `issues` to poprawnie wykonana kontrola z uwagami.
 

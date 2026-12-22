@@ -44,7 +44,7 @@ func (e Engine) Run(ctx context.Context, action string, q Request) (Result, erro
 		q.Actor = "user"
 	}
 	if action == "create" {
-		p, err := projection.OpenRelease(e.Root, q.Name)
+		p, err := e.openRelease(owner, q.Name)
 		if err != nil {
 			return out, err
 		}
@@ -82,6 +82,9 @@ func (e Engine) Run(ctx context.Context, action string, q Request) (Result, erro
 		return out, errors.New("choose provider or supply a ticket and answer together")
 	}
 	out = Result{Info: s.Info, Status: "complete"}
+	if strings.HasPrefix(action, "graph.") {
+		return e.runGraph(ctx, s, action, q, out)
+	}
 	switch action {
 	case "read":
 		if q.Path != "" {
@@ -222,6 +225,8 @@ func (s *State) enqueue() {
 
 func (s *State) pin(p projection.Published, d Definition) {
 	s.Release = p.Release
+	s.ProjectCommit = p.ProjectCommit
+	s.WorkspaceCommit = p.Commit
 	s.Projection = p.Target
 	s.Version = p.Steps[p.Target].Definition.Version
 	s.Generation = p.Generation
@@ -251,9 +256,14 @@ func (e Engine) commit(ctx context.Context, s *State, event Event, out Result) (
 }
 
 func (e Engine) migrate(ctx context.Context, s *State, q Request, out Result) (Result, error) {
-	p, err := projection.OpenRelease(e.Root, s.Projection)
+	p, err := e.openRelease(s.Workspace, s.Projection)
 	if err != nil {
 		return out, err
+	}
+	// Keep a graph-only schema even if the new publication has no nodes.
+	// Missing targets must still appear in the migration plan.
+	if s.Definition.GraphOnly && q.Definition == nil && p.Files["instance.json"] == "" && p.Files["fields.json"] == "" {
+		q.Definition = &s.Definition
 	}
 	d, err := definition(p, q.Definition)
 	if err != nil {
@@ -286,6 +296,17 @@ func (e Engine) migrate(ctx context.Context, s *State, q Request, out Result) (R
 			m.Blocked = append(m.Blocked, path)
 		}
 	}
+	if s.Extension != nil || d.GraphOnly {
+		base, err := PublishedGraph(p)
+		if err != nil {
+			return out, err
+		}
+		if s.Extension != nil {
+			for _, id := range s.Extension.conflicts(base) {
+				m.Blocked = append(m.Blocked, "graph/"+id)
+			}
+		}
+	}
 	for _, list := range [][]string{m.Added, m.Removed, m.Changed, m.Blocked} {
 		slices.Sort(list)
 	}
@@ -299,7 +320,7 @@ func (e Engine) migrate(ctx context.Context, s *State, q Request, out Result) (R
 	if len(m.Blocked) > 0 {
 		out.Status = "blocked"
 		if q.Apply {
-			return out, errors.New("migration would invalidate saved answers")
+			return out, errors.New("migration would invalidate saved answers or graph references")
 		}
 		return out, nil
 	}

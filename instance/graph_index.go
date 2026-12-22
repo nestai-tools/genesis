@@ -1,0 +1,56 @@
+package instance
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+
+	"github.com/nestai-tools/genesis/internal/workspace"
+	"github.com/nestai-tools/genesis/projection/indexes"
+)
+
+type IndexStatus = indexes.InstanceIndex
+
+func (e Engine) syncGraph(ctx context.Context, s *State, extra Graph) (*IndexStatus, error) {
+	db, err := indexes.Open(ctx, "neo4j")
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	binding, err := workspace.EnsureBinding(e.Root)
+	if err != nil {
+		return nil, err
+	}
+	if binding.InstanceID == "" || binding.WorkspaceID != s.Workspace {
+		return nil, errors.New("invalid local instance binding")
+	}
+	// Copies can share a public graph while their private revisions diverge.
+	namespace := hash([]string{binding.InstanceID, s.Workspace, s.Projection, s.ID})
+	if store, ok := e.Store.(interface{ instanceDirectory() string }); ok {
+		path, err := filepath.Abs(store.instanceDirectory())
+		if err != nil {
+			return nil, err
+		}
+		namespace = hash([]string{namespace, path})
+	}
+	extension, _ := graphView(Graph{}, extra, "extension")
+	items := []indexes.InstanceItem{}
+	for _, id := range extension.BaseRefs {
+		items = append(items, indexes.InstanceItem{ID: id, Kind: "base"})
+	}
+	for _, n := range extension.Nodes {
+		raw, _ := json.Marshal(n)
+		items = append(items, indexes.InstanceItem{ID: n.ID, Kind: "node", Type: n.Type, Label: n.Label, Data: string(raw)})
+	}
+	for _, a := range extension.Annotations {
+		raw, _ := json.Marshal(a)
+		items = append(items, indexes.InstanceItem{ID: a.ID, Kind: "annotation", Label: a.Key, Data: string(raw)},
+			indexes.InstanceItem{ID: "annotation/" + a.ID, Kind: "annotates", From: a.ID, To: a.Target})
+	}
+	for _, edge := range extension.Edges {
+		raw, _ := json.Marshal(edge)
+		items = append(items, indexes.InstanceItem{ID: edge.ID, Kind: "relation", From: edge.From, To: edge.To, Label: edge.Predicate, Data: string(raw)})
+	}
+	return db.SyncInstance(ctx, namespace, s.Generation, s.Revision, items)
+}

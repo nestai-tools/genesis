@@ -25,6 +25,7 @@ type Store interface {
 }
 
 type Definition struct {
+	GraphOnly  bool             `json:"graph_only,omitempty"`
 	Schema     string           `json:"schema"`
 	Fields     map[string]Field `json:"fields"`
 	Rules      []Rule           `json:"rules,omitempty"`
@@ -60,6 +61,7 @@ type Value struct {
 }
 
 type Event struct {
+	Graph         *GraphChange               `json:"graph,omitempty"`
 	Revision      int                        `json:"revision"`
 	At            time.Time                  `json:"at"`
 	Kind          string                     `json:"kind"`
@@ -105,16 +107,19 @@ type Review struct {
 }
 
 type Info struct {
-	ID            string `json:"id"`
-	Workspace     string `json:"workspace_id"`
-	Projection    string `json:"projection"`
-	Version       string `json:"version"`
-	Generation    string `json:"generation"`
-	Revision      int    `json:"revision"`
-	DefinitionSHA string `json:"definition_sha256"`
+	ProjectCommit   string `json:"project_commit,omitempty"`
+	WorkspaceCommit string `json:"workspace_commit,omitempty"`
+	ID              string `json:"id"`
+	Workspace       string `json:"workspace_id"`
+	Projection      string `json:"projection"`
+	Version         string `json:"version"`
+	Generation      string `json:"generation"`
+	Revision        int    `json:"revision"`
+	DefinitionSHA   string `json:"definition_sha256"`
 }
 
 type State struct {
+	Extension *Graph `json:"extension,omitempty"`
 	Info
 	Release    projection.Release    `json:"release"`
 	Definition Definition            `json:"definition"`
@@ -126,6 +131,13 @@ type State struct {
 }
 
 type Options struct {
+	View           string                     `json:"view,omitempty"`
+	Format         string                     `json:"format,omitempty"`
+	Node           *Node                      `json:"node,omitempty"`
+	Edge           *Edge                      `json:"edge,omitempty"`
+	Annotation     *Annotation                `json:"annotation,omitempty"`
+	ElementID      string                     `json:"element_id,omitempty"`
+	Neo4j          bool                       `json:"neo4j,omitempty"`
 	Definition     *Definition                `json:"definition,omitempty"`
 	Values         map[string]json.RawMessage `json:"values,omitempty"`
 	Actor          string                     `json:"actor,omitempty"`
@@ -152,12 +164,18 @@ type Request struct {
 }
 
 type Engine struct {
-	Root     string
-	Store    Store
-	Generate analysis.Generate
+	// ProjectDir optionally locates a standalone projection outside Root.
+	ProjectDir string
+	Root       string
+	Store      Store
+	Generate   analysis.Generate
 }
 
 type Result struct {
+	Graph     *Graph       `json:"graph,omitempty"`
+	ElementID string       `json:"element_id,omitempty"`
+	HTML      string       `json:"html,omitempty"`
+	Index     *IndexStatus `json:"graph_index,omitempty"`
 	Info
 	Status     string                `json:"status"`
 	Instances  []string              `json:"instances,omitempty"`

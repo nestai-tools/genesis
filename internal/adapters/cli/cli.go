@@ -43,6 +43,8 @@ Commands:
   retrieve <query>   Find indexed passages using hybrid search and graph neighbors.
   graph <name|uuid>  Trace accepted Neo4j links as a tree with optional source quotes.
   project knowledge  Plan or build the workspace projections.
+  project init       Create a standalone projection directory with optional Git.
+  project publish    Publish a standalone recipe into its directory.
   project list       List available projection definitions.
   project registry   Inspect libraries and pinned versions.
   project use        Pin a library definition and dependencies.
@@ -126,6 +128,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "analyze", "project":
 		if args[0] == "project" && len(args) > 1 {
 			switch args[1] {
+			case "init", "publish":
+				return runStandalone(args[1], args[2:], stdout, stderr)
 			case "list", "build", "status", "read", "registry", "use", "import", "export", "design", "review", "enhance":
 				return runProjections(args[1], args[2:], stdout, stderr)
 			}

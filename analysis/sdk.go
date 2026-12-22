@@ -178,9 +178,9 @@ func PublishedAdapters(root, target string) (backend, generation string, err err
 // BuildProjections pins inputs under the workspace lock, then releases it
 // before running host code. The same lock guards the final compare-and-swap.
 func BuildProjections(ctx context.Context, root string, r projection.Runtime, opt projection.Options, backend string) (projection.Report, error) {
-	return buildProjections(ctx, root, r, opt, backend, nil)
+	return buildProjections(ctx, root, r, opt, backend, nil, "")
 }
-func buildProjections(ctx context.Context, root string, r projection.Runtime, opt projection.Options, backend string, expected *projection.Bundle) (projection.Report, error) {
+func buildProjections(ctx context.Context, root string, r projection.Runtime, opt projection.Options, backend string, expected *projection.Bundle, project string) (projection.Report, error) {
 	var empty projection.Report
 	if backend != "" && backend != "none" && backend != "neo4j" && backend != "pgvector" && backend != "both" {
 		return empty, errors.New("backend must be none, neo4j, pgvector or both")
@@ -299,6 +299,9 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 		return empty, err
 	}
 	r.Root = root
+	if project != "" {
+		r.Root = project
+	}
 	r.Materializers = slices.Clone(r.Materializers)
 	for _, id := range []string{"pgvector", "neo4j"} {
 		if backend == id || backend == "both" {
@@ -327,6 +330,13 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 			lock.Close()
 			return nil, errors.New("workspace changed during projection build, retry")
 		}
+		if project != "" {
+			rev, err := workspace.ProjectRevision(project)
+			if err != nil || rev != r.ProjectCommit {
+				lock.Close()
+				return nil, errors.New("projection sources changed during build, retry")
+			}
+		}
 		if expected != nil {
 			dir, err := os.OpenRoot(root)
 			if err == nil {
@@ -344,6 +354,11 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 		data.Checkpoint = checkpoint
 	}
 	inputMS := float64(time.Since(started).Microseconds()) / 1000
+	if project != "" {
+		report, err := r.Run(ctx, snap, opt)
+		report.InputMS = inputMS
+		return report, err
+	}
 	report, err := runProjection(ctx, root, r, snap, opt, inputMS, inputReused)
 	if err == nil && report.Status == "published" && previous.Generation != "" && previous.Pool == "sdk/"+opt.Target && report.Actions["adapter:neo4j"] == "prepare" {
 		guard.Close()

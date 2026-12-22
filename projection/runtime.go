@@ -69,13 +69,16 @@ func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (report Report,
 		report.Published = &prev.Release
 		report.Directory = prev.Directory()
 	}
-	next := Release{Schema: releaseSchema, Target: o.Target, Generation: uuid.NewString(), Commit: s.Commit, Snapshot: s.ID, Steps: map[string]Step{}, Adapters: map[string]Receipt{}}
+	if prev.Generation != "" && prev.WorkspaceID != r.WorkspaceID {
+		return report, errors.New("publication belongs to a different workspace")
+	}
+	next := Release{WorkspaceID: r.WorkspaceID, ProjectCommit: r.ProjectCommit, Schema: releaseSchema, Target: o.Target, Generation: uuid.NewString(), Commit: s.Commit, Snapshot: s.ID, Steps: map[string]Step{}, Adapters: map[string]Receipt{}}
 	base := storage + o.Target + "/"
 	files := Files{}
 	results := map[string]result{}
 	// A checkpoint is scoped to its exact attempt, unlike content reuse from
 	// a validated previous release (which may cross input commits).
-	attempt := fingerprint([]any{releaseSchema, o.Target, s.Commit, s.ID, prev.Generation, o.Rebuild})
+	attempt := fingerprint([]any{releaseSchema, o.Target, s.Commit, s.ID, prev.Generation, o.Rebuild, r.ProjectCommit})
 	total := len(r.Materializers)
 	for _, ids := range layers {
 		total += len(ids)
@@ -143,7 +146,7 @@ func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (report Report,
 	if err := ctx.Err(); err != nil {
 		return report, err
 	}
-	identical := !o.Rebuild && prev.Commit == next.Commit && prev.Snapshot == next.Snapshot && fingerprint(prev.Steps) == fingerprint(next.Steps) && fingerprint(prev.Adapters) == fingerprint(next.Adapters)
+	identical := !o.Rebuild && prev.ProjectCommit == next.ProjectCommit && prev.Commit == next.Commit && prev.Snapshot == next.Snapshot && fingerprint(prev.Steps) == fingerprint(next.Steps) && fingerprint(prev.Adapters) == fingerprint(next.Adapters)
 	if !identical {
 		immutable := map[string]bool{}
 		for id, step := range next.Steps {
@@ -200,6 +203,7 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 		return result{err: err}
 	}
 	step := Step{Definition: d.Descriptor, Inputs: map[string]string{}, Upstream: map[string]string{}, Outputs: map[string]string{}}
+	step.Scope, step.Tables = d.Graph, d.SourceTables()
 	input := Input{Values: map[string]string{}, Dependencies: map[string]Files{}}
 	for _, k := range d.Inputs {
 		value, ok := s.Values[k]
@@ -236,7 +240,7 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 		}
 	}
 	old := prev.Steps[d.ID]
-	compatible := fingerprint(step.Definition) == fingerprint(old.Definition)
+	compatible := prev.ProjectCommit == r.ProjectCommit && fingerprint(step.Definition) == fingerprint(old.Definition)
 	unchanged := compatible && !unresolved && maps.Equal(step.Inputs, old.Inputs) && maps.Equal(step.Upstream, old.Upstream)
 	previous := Files{}
 	for p := range old.Outputs {

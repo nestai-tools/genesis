@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/instance"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
@@ -96,6 +97,21 @@ func TestAliceProjectionSDK(t *testing.T) {
 			t.Fatal("missing proof")
 		}
 	}
+	// Build the private view from the exact published tables. Evidence
+	// appears on edges rather than as additional navigable objects.
+	engine := instance.Engine{Root: root}
+	if _, err := engine.Run(ctx, "create", instance.Request{ID: "sample", Name: recipe.ID}); err != nil {
+		t.Fatal(err)
+	}
+	base, err := engine.Run(ctx, "graph.read", instance.Request{ID: "sample", Options: instance.Options{View: "base"}})
+	if err != nil || len(base.Graph.Nodes) != 55 || len(base.Graph.Edges) != part.Edges {
+		t.Fatal(err, base.Graph)
+	}
+	for _, edge := range base.Graph.Edges {
+		if edge.Source == nil || edge.Source.Quote == "" {
+			t.Fatal("missing instance proof", edge.ID)
+		}
+	}
 	again, same := build(recipe.ID, false)
 	if !again.InputReused || again.Status != "current" || same.Generation != part.Generation || again.Metrics[recipe.ID].MarkdownRendered != 0 {
 		t.Fatal(again.Actions)
@@ -119,6 +135,10 @@ func TestAliceProjectionSDK(t *testing.T) {
 		if i > 0 && state.ReusedNodes == 0 {
 			t.Fatal("no graph reuse", state)
 		}
+	}
+	pinned, err := engine.Run(ctx, "graph.read", instance.Request{ID: "sample"})
+	if err != nil || pinned.Generation != first.Published.Generation || len(pinned.Graph.Nodes) != len(base.Graph.Nodes) {
+		t.Fatal("changed instance publication", err)
 	}
 	before, err := projection.OpenRelease(root, recipe.ID)
 	if err != nil {
