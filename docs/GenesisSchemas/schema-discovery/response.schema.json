@@ -1,6 +1,18 @@
 {
   "type": "object",
   "properties": {
+    "occurrences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {"type": "string"},
+          "blocks": {"type": "array", "items": {"type": "integer"}}
+        },
+        "required": ["type", "blocks"],
+        "additionalProperties": false
+      }
+    },
     "proposals": {
       "type": "array",
       "items": {

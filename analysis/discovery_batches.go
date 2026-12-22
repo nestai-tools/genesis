@@ -71,25 +71,71 @@ func (g discoveryGroup) partition() (discoveryGroup, discoveryGroup, bool) {
 	return child(false), child(true), true
 }
 
-func discoveryBatch(root *discoveryGroup, snapshot string) workflowBatch {
-	// Retries can finish out of order. Always replay leaves in the same
-	// order before deduplication and independent review of the entire group.
-	results := map[string][]Inference{}
-	var window func(discoveryGroup, string) workflowBatch
-	window = func(g discoveryGroup, path string) workflowBatch {
+func (g discoveryGroup) windows() []discoveryGroup {
+	if len(g.parts) > 0 {
+		return g.parts
+	}
+	return []discoveryGroup{g}
+}
+
+// Preserve the original order when only some comparisons need work. Each
+// comparison owns its split leaves. A retry replaces a leaf by path.
+func discoveryBatch(root *discoveryGroup, snapshot string, cache *comparisonCache) (workflowBatch, func(), int) {
+	type result struct {
+		key    string
+		hit    bool
+		leaves map[string][]Inference
+	}
+	results := make([]result, root.comparisons())
+	var pending []discoveryGroup
+	var indices []int
+	for i, part := range root.windows() {
+		out := &results[i]
+		out.leaves = map[string][]Inference{}
+		if cache != nil {
+			out.key = digest([]byte(cache.policy + part.cacheScope()))
+			if saved, ok := cache.restore(out.key, snapshot, part); ok {
+				out.hit = true
+				out.leaves[""] = saved
+				continue
+			}
+		}
+		indices = append(indices, i)
+		pending = append(pending, part)
+	}
+	finish := func() {
+		root.Proposals = nil
+		for _, out := range results {
+			start := len(root.Proposals)
+			for _, key := range slices.Sorted(maps.Keys(out.leaves)) {
+				root.Proposals = append(root.Proposals, out.leaves[key]...)
+			}
+			if cache != nil && !out.hit && !root.usedFallback {
+				cache.save(out.key, root.Proposals[start:])
+			}
+		}
+	}
+	reused := len(results) - len(pending)
+	if len(pending) == 0 {
+		return workflowBatch{adaptive: true, local: true}, finish, reused
+	}
+	var window func(discoveryGroup, string, int) workflowBatch
+	window = func(g discoveryGroup, path string, start int) workflowBatch {
 		b := workflowBatch{input: g, adaptive: true, partID: path,
 			onFallback: func() { root.usedFallback = true },
 			apply: func(raw []byte) error {
 				if err := g.propose(snapshot, raw); err != nil {
 					return err
 				}
-				results[path] = g.Proposals
-				root.Proposals = nil
-				for _, key := range slices.Sorted(maps.Keys(results)) {
-					root.Proposals = append(root.Proposals, results[key]...)
+				for i, part := range g.windows() {
+					results[indices[start+i]].leaves[path] = part.Proposals
 				}
 				return nil
 			},
+		}
+		if cache != nil {
+			b.cacheScope = g.cacheScope()
+			b.input = g.providerInput()
 		}
 		if len(g.parts) > 0 {
 			b.response = "discovery-pack"
@@ -98,11 +144,15 @@ func discoveryBatch(root *discoveryGroup, snapshot string) workflowBatch {
 		if len(path) < 2 {
 			if left, right, ok := g.partition(); ok {
 				b.split = func() (workflowBatch, workflowBatch) {
-					return window(left, path+"L"), window(right, path+"R")
+					next := start
+					if len(g.parts) > 1 {
+						next += left.comparisons()
+					}
+					return window(left, path+"L", start), window(right, path+"R", next)
 				}
 			}
 		}
 		return b
 	}
-	return window(*root, "")
+	return window(packComparisons(pending), "", 0), finish, reused
 }

@@ -93,6 +93,11 @@ func temporalBatch(ctx context.Context, root *temporalGroup) workflowBatch {
 			b.split = func() (workflowBatch, workflowBatch) {
 				left, right := g, g
 				mid := len(g.Blocks) / 2
+				if g.second != nil {
+					mid = g.secondIndex()
+					right.Context = g.second.Context
+					left.second, right.second = nil, nil
+				}
 				left.Blocks, right.Blocks = g.Blocks[:mid], g.Blocks[mid:]
 				return window(left, path+"L"), window(right, path+"R")
 			}
@@ -108,6 +113,10 @@ func temporalBatch(ctx context.Context, root *temporalGroup) workflowBatch {
 // of every link, all transitively related events and their evidence together.
 // Assign components in source order, balancing the number of events.
 func (g temporalGroup) reviewPartition() (temporalGroup, temporalGroup, bool) {
+	if g.second != nil {
+		left, right := g.separate()
+		return left, right, true
+	}
 	neighbors := map[string][]string{}
 	for _, l := range g.Links {
 		neighbors[l.From] = append(neighbors[l.From], l.To)
@@ -140,27 +149,60 @@ func (g temporalGroup) reviewPartition() (temporalGroup, temporalGroup, bool) {
 	}
 	child := func(dest int) temporalGroup {
 		c := temporalGroup{Stage: g.Stage, Document: g.Document, Context: g.Context}
-		cited := map[int]bool{}
 		for _, e := range g.Events {
 			if side[e.ID] == dest {
 				c.Events = append(c.Events, e)
-				cited[e.Source.Block] = true
 			}
 		}
 		for _, l := range g.Links {
 			if side[l.From] == dest {
 				c.Links = append(c.Links, l)
-				cited[l.Source.Block] = true
 			}
 		}
-		for _, b := range g.Blocks {
-			if cited[b.Block] {
-				c.Blocks = append(c.Blocks, b)
-			}
-		}
+		c.Blocks = c.citedBlocks(g.Blocks)
 		return c
 	}
 	return child(0), child(1), true
+}
+
+func (g temporalGroup) citedBlocks(blocks []*temporalBlock) []*temporalBlock {
+	cited := map[int]bool{}
+	for _, e := range g.Events {
+		cited[e.Source.Block] = true
+	}
+	for _, l := range g.Links {
+		cited[l.Source.Block] = true
+	}
+	var out []*temporalBlock
+	for _, b := range blocks {
+		if cited[b.Block] {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func reportTemporalReview(ctx context.Context, g temporalGroup, reused bool) {
+	reviewed, ambiguous := 0, 0
+	for _, h := range g.decisions() {
+		if len(h) == 0 {
+			continue
+		}
+		reviewed++
+		if current(h).Decision == "ambiguous" {
+			ambiguous++
+		}
+	}
+	if reviewed == 0 {
+		return
+	}
+	reportTask(ctx, func(p *TaskProgress) {
+		p.Synthesis.Reviewed += reviewed
+		p.Synthesis.Ambiguous += ambiguous
+		if reused {
+			p.Synthesis.ReusedVerdicts += reviewed
+		}
+	})
 }
 
 func temporalReviewBatch(ctx context.Context, root *temporalGroup) workflowBatch {
@@ -179,23 +221,13 @@ func temporalReviewBatch(ctx context.Context, root *temporalGroup) workflowBatch
 			if err != nil {
 				return err
 			}
-			ambiguous := 0
 			for _, e := range g.Events {
 				*histories[e.ID] = e.History
-				if current(e.History).Decision == "ambiguous" {
-					ambiguous++
-				}
 			}
 			for _, l := range g.Links {
 				*histories[l.ID] = l.History
-				if current(l.History).Decision == "ambiguous" {
-					ambiguous++
-				}
 			}
-			reportTask(ctx, func(p *TaskProgress) {
-				p.Synthesis.Reviewed += len(g.Events) + len(g.Links)
-				p.Synthesis.Ambiguous += ambiguous
-			})
+			reportTemporalReview(ctx, g, false)
 			return nil
 		}
 		b := workflowBatch{input: g, cacheScope: g.scope(), adaptive: true, partID: path,

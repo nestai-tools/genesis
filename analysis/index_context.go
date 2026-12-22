@@ -20,6 +20,31 @@ func signals(ctx context.Context) *indexes.Signals {
 	return v
 }
 
+// Compare typed neighbor labels even when draft IDs still differ between
+// documents. These hints never enlarge the list of eligible targets.
+func identityNeighbors(ctx context.Context, profiles map[string]*identityProfile) map[string][]string {
+	sig := signals(ctx)
+	if sig == nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for id := range profiles {
+		var names []string
+		for _, n := range sig.Neighbors[id] {
+			if s := strings.TrimSpace(sig.Labels[n]); s != "" {
+				names = append(names, fmt.Sprintf("%.60s / %.100s", sig.Types[n], s))
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		slices.Sort(names)
+		names = slices.Compact(names)
+		out[id] = names[:min(8, len(names))]
+	}
+	return out
+}
+
 func withIndexes(ctx context.Context, root, step string) (context.Context, error) {
 	switch step {
 	case "analyze.knowledge", "knowledge.review", "knowledge.discover", "knowledge.temporal", "knowledge.reconcile":
@@ -32,7 +57,7 @@ func withIndexes(ctx context.Context, root, step string) (context.Context, error
 	}
 	defer dir.Close()
 	s, err := readIndex(dir)
-	if err != nil || s.Generation == "" {
+	if err != nil || s.Generation == "" || s.Format != indexes.Format || s.Head == "" || s.Head != workspace.ProjectionHead(root) {
 		return ctx, err
 	}
 	r, err := indexes.Open(ctx, s.Backend)

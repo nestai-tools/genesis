@@ -86,17 +86,25 @@ type TaskProgress struct {
 }
 
 type ExtractionProgress struct {
+	SimpleModel       string `json:"simple_model,omitempty"`
+	SimpleCalls       int    `json:"simple_calls,omitempty"`
+	RevisionReused    int    `json:"revision_reused,omitempty"`
 	FallbackModel     string `json:"fallback_model,omitempty"`
 	FallbackCalls     int    `json:"fallback_calls,omitempty"`
 	FallbackValidated int    `json:"fallback_validated,omitempty"`
 	FallbackReused    int    `json:"fallback_reused,omitempty"`
 }
 
-// ExtractionTotals combines fallback calls for all documents in this stage.
+// ExtractionTotals combines model and reuse counters for all documents in this stage.
 func (p *Progress) ExtractionTotals() ExtractionProgress {
 	var total ExtractionProgress
 	for _, task := range p.Tasks {
 		e := task.Extraction
+		if e.SimpleModel != "" {
+			total.SimpleModel = e.SimpleModel
+		}
+		total.SimpleCalls += e.SimpleCalls
+		total.RevisionReused += e.RevisionReused
 		if e.FallbackModel != "" {
 			total.FallbackModel = e.FallbackModel
 		}
@@ -114,7 +122,7 @@ func (p *Progress) MergeReview() *TaskProgress {
 		return nil
 	}
 	t := &p.Tasks[0]
-	if t.Review.Rechecks <= 0 || t.Review.Rechecks >= t.Total {
+	if t.Review.Rechecks <= 0 || t.Review.Rechecks > t.Total || t.Review.Rechecks == t.Total && t.Review.Reused == 0 {
 		return nil
 	}
 	return t

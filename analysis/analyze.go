@@ -297,6 +297,8 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 	}
 	st := structure{Schema: "genesis.structure/v1", Blocks: s.blocks}
 	var d *delta
+	var vocabulary string
+	var blockHints map[int][]string
 	if opt.Stage == "knowledge" {
 		state, err := readSchema(s.dir)
 		if err != nil {
@@ -308,8 +310,9 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 			}
 			s.domain = state.Active
 			r.DomainSHA = state.Hash
-			instructions += s.domain.instructions()
-			r.SkillSHA = digest([]byte(skill + s.domain.instructions()))
+			vocabulary = s.domain.instructions()
+			instructions += vocabulary
+			r.SkillSHA = digest([]byte(skill + vocabulary))
 		}
 		var report *Validation
 		st, report, err = s.readStructure()
@@ -318,8 +321,10 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 		}
 		reportTask(ctx, func(p *TaskProgress) { p.Revision = s.rev.Number; p.StructureSHA = report.StructureSHA })
 		d = &delta{"genesis.delta/v1", run{}, report.StructureSHA, "proposed", []artifact{}, []mention{}, []assertion{}, []relation{}, []evidence{}}
+		blockHints = state.blockTypes(r, report.StructureSHA)
 	}
-	job := session{source: s, run: &r, schema: schema, instructions: instructions, structure: &st, delta: d}
+	job := session{source: s, run: &r, schema: schema, instructions: instructions, structure: &st, delta: d,
+		vocabulary: vocabulary, blockHints: blockHints}
 	if d != nil && process.batching() {
 		err = job.grouped(ctx, opt, process, generate, skill)
 	} else if opt.Parallel {
@@ -385,6 +390,8 @@ type session struct {
 	run          *run
 	schema       json.RawMessage
 	instructions string
+	vocabulary   string
+	blockHints   map[int][]string
 	structure    *structure
 	delta        *delta
 }
@@ -408,7 +415,11 @@ func (s *session) sequential(ctx context.Context, opt Options, generate Generate
 			return nil, err
 		}
 		in, batch := s.next(start, s.structure, s.delta, known)
-		task, err := makeTask(in, *s.run, s.schema, s.instructions, structureSHA)
+		instructions := s.instructions
+		if s.delta != nil {
+			instructions = s.knowledgeInstructions(in, []section{*in.Section})
+		}
+		task, err := makeTask(in, *s.run, s.schema, instructions, structureSHA)
 		if err != nil {
 			return nil, err
 		}

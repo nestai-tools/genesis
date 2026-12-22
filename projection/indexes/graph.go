@@ -34,6 +34,16 @@ func (g *Graph) Close() { g.driver.Close(context.Background()) }
 type params = map[string]any
 
 func (g *Graph) query(ctx context.Context, s State, q string, p params) ([]*neo4j.Record, error) {
+	if s.Format == Format && s.Generation != "" {
+		var err error
+		s, err = g.physical(ctx, s)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return g.rawQuery(ctx, s, q, p)
+}
+func (g *Graph) rawQuery(ctx context.Context, s State, q string, p params) ([]*neo4j.Record, error) {
 	if p == nil {
 		p = params{}
 	}
@@ -58,15 +68,42 @@ func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
 			return err
 		}
 	}
-	for batch := range slices.Chunk(d.Nodes, 1000) {
+	slot := *s
+	reuse := false
+	if !d.validation && s.Format == Format {
+		var err error
+		slot, reuse, err = g.reserve(ctx, *s, d.Rebuild)
+		if err != nil {
+			return err
+		}
+	}
+	next := stamps(d)
+	delta := graphChanges{nodes: d.Nodes, edges: d.Edges}
+	if reuse {
+		var err error
+		delta, err = g.patch(ctx, slot, d, next)
+		if err != nil {
+			return err
+		}
+		nodes, edges = len(d.Nodes)-len(delta.nodes), len(d.Edges)-len(delta.edges)
+		s.ReusedNodes, s.ReusedEdges = nodes, edges
+		if d.GraphProgress != nil {
+			d.GraphProgress(nodes, edges)
+		}
+	}
+	for batch := range slices.Chunk(delta.nodes, 1000) {
 		if err := d.checkpoint(ctx); err != nil {
 			return err
 		}
 		rows := make([]params, len(batch))
 		for i, n := range batch {
-			rows[i] = params{"id": n.ID, "kind": n.Kind, "doc": n.Doc, "block": n.Block, "revision": n.Revision, "label": n.Label, "names": n.Names, "keys": entryKeys(n), "tokens": n.Tokens, "type": n.Type, "path": n.Path, "draft": n.Draft}
+			rows[i] = params{"fingerprint": next[n.ID].node, "outgoing": next[n.ID].links, "id": n.ID, "kind": n.Kind, "doc": n.Doc, "block": n.Block, "revision": n.Revision, "label": n.Label, "names": n.Names, "keys": entryKeys(n), "tokens": n.Tokens, "type": n.Type, "path": n.Path, "draft": n.Draft}
 		}
-		if _, err := g.query(ctx, *s, `UNWIND $rows AS row CREATE (n:Genesis {space:$space,generation:$gen}) SET n+=row`, params{"rows": rows}); err != nil {
+		verb := "CREATE"
+		if reuse {
+			verb = "MERGE"
+		}
+		if _, err := g.rawQuery(ctx, slot, `UNWIND $rows AS row `+verb+` (n:Genesis {space:$space,generation:$gen,id:row.id}) SET n+=row`, params{"rows": rows}); err != nil {
 			return err
 		}
 		nodes += len(batch)
@@ -74,7 +111,7 @@ func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
 			d.GraphProgress(nodes, edges)
 		}
 	}
-	for batch := range slices.Chunk(d.Edges, 1500) {
+	for batch := range slices.Chunk(delta.edges, 1500) {
 		if err := d.checkpoint(ctx); err != nil {
 			return err
 		}
@@ -82,7 +119,7 @@ func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
 		for i, e := range batch {
 			rows[i] = params{"src": e.From, "dst": e.To, "kind": e.Kind, "predicate": e.Predicate, "evidence": e.Evidence}
 		}
-		_, err := g.query(ctx, *s, `UNWIND $rows AS row
+		_, err := g.rawQuery(ctx, slot, `UNWIND $rows AS row
   MATCH (a:Genesis {space:$space,generation:$gen,id:row.src})
   MATCH (b:Genesis {space:$space,generation:$gen,id:row.dst})
   CREATE (a)-[:LINK {kind:row.kind,predicate:row.predicate,evidence:row.evidence}]->(b)`, params{"rows": rows})
@@ -107,13 +144,18 @@ func (g *Graph) Validate(ctx context.Context, s State) error {
 	return nil
 }
 func (g *Graph) Drop(ctx context.Context, s State) error {
+	slot, err := g.physical(ctx, s)
+	if err != nil {
+		return err
+	}
 	for {
-		rows, err := g.query(ctx, s, "MATCH (n:Genesis {space:$space,generation:$gen}) WITH n LIMIT 2000 DETACH DELETE n RETURN count(*)", nil)
+		rows, err := g.rawQuery(ctx, slot, "MATCH (n:Genesis {space:$space,generation:$gen}) WITH n LIMIT 2000 DETACH DELETE n RETURN count(*)", nil)
 		if err != nil {
 			return err
 		}
 		if rows[0].Values[0].(int64) == 0 {
-			return nil
+			_, err = g.rawQuery(ctx, s, "MATCH (m:GenesisSlot {space:$space,generation:$gen}) DELETE m", nil)
+			return err
 		}
 	}
 }

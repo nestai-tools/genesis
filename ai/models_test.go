@@ -40,6 +40,12 @@ func TestModelSelection(t *testing.T) {
 			t.Fatal(fb, err)
 		}
 	}
+	for provider, want := range map[string]string{"codex": "gpt-6-luna", "claude": "haiku"} {
+		simple, err := models.Select("analyze.knowledge.simple", analysis.Settings{Provider: provider}, defaults)
+		if err != nil || simple.Model != want {
+			t.Fatal(simple, err)
+		}
+	}
 	defaults.Model = "special"
 	write := func(data string) {
 		t.Helper()
@@ -47,7 +53,7 @@ func TestModelSelection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(`{"knowledge.crosscheck":{"codex":{"model":"custom","effort":"medium"}}}`)
+	write(`{"analyze.knowledge":{"codex":{"model":"pinned","effort":"medium"}},"knowledge.crosscheck":{"codex":{"model":"custom","effort":"medium"}}}`)
 	models, err = LoadModels(root, defaults)
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +64,8 @@ func TestModelSelection(t *testing.T) {
 		model, effort string
 	}{
 		{"knowledge.crosscheck", analysis.Settings{}, "custom", "medium"},
+		{"analyze.knowledge.simple", analysis.Settings{}, "pinned", "medium"},
+		{"analyze.knowledge.simple", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
 		{"knowledge.crosscheck", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
 		{"analyze.knowledge.fallback", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
 		{"knowledge.crosscheck", analysis.Settings{Provider: "claude"}, "haiku", ""},

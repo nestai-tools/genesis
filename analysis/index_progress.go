@@ -10,15 +10,17 @@ import (
 // IndexProgress separates cached vectors and committed graph records from
 // TaskProgress's batch counts, which measure only fresh embedding calls.
 type IndexProgress struct {
-	Backend    string `json:"backend"`
-	Phase      string `json:"phase"`
-	Entries    int    `json:"entries"`
-	Embedded   int    `json:"embedded"`
-	Reused     int    `json:"reused"`
-	Nodes      int    `json:"nodes"`
-	TotalNodes int    `json:"total_nodes"`
-	Edges      int    `json:"edges"`
-	TotalEdges int    `json:"total_edges"`
+	Backend     string `json:"backend"`
+	Phase       string `json:"phase"`
+	Entries     int    `json:"entries"`
+	Embedded    int    `json:"embedded"`
+	Reused      int    `json:"reused"`
+	Nodes       int    `json:"nodes"`
+	TotalNodes  int    `json:"total_nodes"`
+	Edges       int    `json:"edges"`
+	ReusedNodes int    `json:"reused_nodes,omitempty"`
+	ReusedEdges int    `json:"reused_edges,omitempty"`
+	TotalEdges  int    `json:"total_edges"`
 }
 
 func (p *Progress) IndexBuild() *IndexProgress {
@@ -72,6 +74,7 @@ func trackIndexBuild(ctx context.Context, root string, s *indexes.State, data *i
 		reportTask(ctx, func(p *TaskProgress) {
 			p.Indexing.Phase = "graph"
 			p.Indexing.Nodes, p.Indexing.Edges = nodes, edges
+			p.Indexing.ReusedNodes, p.Indexing.ReusedEdges = s.ReusedNodes, s.ReusedEdges
 		})
 	}
 	data.Validating = func() {

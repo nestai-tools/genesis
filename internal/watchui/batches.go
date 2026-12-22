@@ -237,7 +237,14 @@ func (m *model) batchMap(p *analysis.Progress, w int) []string {
 			values = append(values, fmt.Sprintf("%d splits", splits))
 		}
 		out = append(out, metricsLine("WORKERS", w, values...)...)
-		if e := p.ExtractionTotals(); e.FallbackModel != "" {
+		e := p.ExtractionTotals()
+		if e.SimpleCalls > 0 {
+			out = append(out, metricsLine("SIMPLE", w, clean(e.SimpleModel), fmt.Sprintf("%d calls", e.SimpleCalls))...)
+		}
+		if e.RevisionReused > 0 {
+			out = append(out, metricsLine("REVISION", w, fmt.Sprintf("%d reused", e.RevisionReused))...)
+		}
+		if e.FallbackModel != "" {
 			items := []string{clean(e.FallbackModel)}
 			if e.FallbackCalls > 0 {
 				items = append(items, fmt.Sprintf("%d/%d validated", e.FallbackValidated, e.FallbackCalls))

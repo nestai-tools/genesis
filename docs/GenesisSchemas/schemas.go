@@ -35,12 +35,12 @@ func Response(stage string) (json.RawMessage, error) {
 			return nil, err
 		}
 		var def struct {
-			Properties struct{ Proposals json.RawMessage }
+			Properties struct{ Proposals, Occurrences json.RawMessage }
 		}
 		if err := json.Unmarshal(scan, &def); err != nil {
 			return nil, err
 		}
-		nested := json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"complete":{"type":"boolean"},"candidates":%s},"required":["complete","candidates"],"additionalProperties":false}`, def.Properties.Proposals))
+		nested := json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"complete":{"type":"boolean"},"candidates":%s,"occurrences":%s},"required":["complete","candidates"],"additionalProperties":false}`, def.Properties.Proposals, def.Properties.Occurrences))
 		return extendResponse(layout, "schema_scan", nested, false)
 	case "discovery-pack":
 		one, err := Response("discovery")

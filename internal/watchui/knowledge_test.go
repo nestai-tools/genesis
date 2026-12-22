@@ -70,11 +70,21 @@ func TestKnowledgeStageDetails(t *testing.T) {
 		}
 	}
 	s.Progress.Stage = "knowledge.review"
-	task.Review = analysis.ReviewProgress{Candidates: 12, Reviewed: 10, Merges: 8, Uncertain: 1}
-	for _, want := range []string{"10/12 candidates reviewed", "8 merges", "1 uncertain"} {
+	task.Review = analysis.ReviewProgress{Candidates: 12, Reviewed: 10, Merges: 8, Uncertain: 1, Automatic: 1, Reused: 3}
+	for _, want := range []string{"10/12 candidates reviewed", "8 merges", "1 uncertain", "1 kept by rules", "3 reused"} {
 		if !strings.Contains(text(), want) {
 			t.Fatal(text())
 		}
+	}
+	s.Progress.Stage = "knowledge.discover"
+	task.Discovery = analysis.DiscoveryProgress{ReusedComparisons: 7}
+	if !strings.Contains(text(), "7 comparisons reused") {
+		t.Fatal(text())
+	}
+	s.Progress.Stage = "knowledge.temporal"
+	task.Synthesis = analysis.SynthesisProgress{ReusedWindows: 2, ReusedVerdicts: 12}
+	if !strings.Contains(text(), "2 windows reused") || !strings.Contains(text(), "12 verdicts reused") {
+		t.Fatal(text())
 	}
 	s.Status = "ready"
 	s.Progress = nil
@@ -88,7 +98,7 @@ func TestGlobalHierarchyProgress(t *testing.T) {
 	s := fixture(1)
 	p := s.Progress
 	p.Stage = "knowledge.structural-discovery"
-	p.Tasks = []analysis.TaskProgress{{Synthesis: analysis.SynthesisProgress{GlobalItems: 273, PageImages: 3}}}
+	p.Tasks = []analysis.TaskProgress{{Synthesis: analysis.SynthesisProgress{GlobalItems: 273, PageImages: 3, ReusedPaths: 12}}}
 	if !strings.Contains(progressStage(p), "273 items") {
 		t.Fatal(progressStage(p))
 	}
@@ -97,7 +107,7 @@ func TestGlobalHierarchyProgress(t *testing.T) {
 		t.Fatal(progressStage(p))
 	}
 	lines := strings.Join(KnowledgeRows(s, 120, false), "\n")
-	if !strings.Contains(lines, "4 proposed changes") || !strings.Contains(lines, "3 page images") {
+	if !strings.Contains(lines, "4 proposed changes") || !strings.Contains(lines, "3 page images") || !strings.Contains(lines, "12 paths reused") {
 		t.Fatal(lines)
 	}
 }

@@ -59,7 +59,7 @@ func TestAdaptiveResumesLegacyAndSplitChildren(t *testing.T) {
 			task = p.Tasks[0]
 		}
 	})
-	options := analysis.ProcessOptions{BatchSections: 4, AdaptiveBatching: true}
+	options := analysis.ProcessOptions{}
 	calls := []int{}
 	resume := false
 	model := func(ctx context.Context, t analysis.Task) (json.RawMessage, error) {
@@ -100,6 +100,10 @@ func TestAdaptiveResumesLegacyAndSplitChildren(t *testing.T) {
 		t.Fatal(calls, task)
 	}
 	resume = true
+	// Explicit limits and adaptive mode must reuse the default checkpoints.
+	options.BatchSections = 4
+	options.BatchBytes = 16000
+	options.AdaptiveBatching = true
 	options.Workers = 3
 	calls = nil
 	result, err := analysis.Process(ctx, root, options, model)
@@ -211,9 +215,27 @@ func TestInvalidBatchOptions(t *testing.T) {
 	}
 }
 
-func TestAdaptiveReviewRechecksOnlyChainedChoice(t *testing.T) {
+func TestDefaultReviewRechecksOnlyChainedChoice(t *testing.T) {
 	root := sample(t, strings.TrimSpace(strings.Repeat(example+"\n\n", 3)))
-	opts := analysis.ProcessOptions{BatchSections: 1, AdaptiveBatching: true, WorkflowOptions: analysis.WorkflowOptions{Workers: 3}}
+	// Extract one artifact per section, then start review with default batching.
+	_, err := analysis.Process(t.Context(), root, analysis.ProcessOptions{BatchSections: 1, Until: "knowledge"}, func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
+		if strings.Contains(string(task.Schema), "document_type") {
+			return onePerBlock(ctx, task)
+		}
+		if strings.Contains(string(task.Schema), `"evidence"`) {
+			_, raw, _ := strings.Cut(task.Prompt, "Input JSON\n")
+			var in struct{ Blocks []analysis.InputBlock }
+			if err := json.Unmarshal([]byte(raw), &in); err != nil {
+				return nil, err
+			}
+			return groupedReply(in.Blocks[0].ID), nil
+		}
+		return workflowModel(ctx, task)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := analysis.ProcessOptions{WorkflowOptions: analysis.WorkflowOptions{Workers: 3}}
 	var checks atomic.Int32
 	var review analysis.ReviewProgress
 	var checked bool
@@ -229,17 +251,7 @@ func TestAdaptiveReviewRechecksOnlyChainedChoice(t *testing.T) {
 		}
 	})
 	result, err := analysis.Process(watch, root, opts, func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
-		if strings.Contains(string(task.Schema), "document_type") {
-			return onePerBlock(ctx, task)
-		}
 		_, raw, _ := strings.Cut(task.Prompt, "Input JSON\n")
-		if strings.Contains(string(task.Schema), `"evidence"`) {
-			var in struct{ Blocks []analysis.InputBlock }
-			if err := json.Unmarshal([]byte(raw), &in); err != nil {
-				return nil, err
-			}
-			return groupedReply(in.Blocks[0].ID), nil
-		}
 		if !strings.Contains(string(task.Schema), `"decisions"`) {
 			return workflowModel(ctx, task)
 		}

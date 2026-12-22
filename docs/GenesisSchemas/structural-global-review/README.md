@@ -14,9 +14,11 @@ Plan działa lokalnie. Gdy starszy raport zawiera decyzje lokalne, `groups=0` i 
 
 Przy nowym przebiegu pierwsze partie mogą działać równolegle. Globalna ocena obejmuje jeden wspólny kontekst. Drugi krok zależy od wyniku pierwszego. W `watch` zobaczysz liczbę elementów, proponowanych zmian i przekazanych obrazów stron. Ta ostatnia liczba może uwzględniać tę samą stronę przy kolejnej weryfikacji.
 
+Oba zadania u dostawcy AI zachowują pełną listę elementów, również chronione przypisania, oraz te same dostępne strony PDF. Przy ponad ośmiu elementach Genesis zapisuje nazwy kolumn raz w `item_columns`, a każdy wiersz `items` zawiera wartości w tej kolejności. Krótkie identyfikatory działają w obrębie jednego zadania. Genesis przywraca UUID przed sprawdzeniem i zapisem zmian.
+
 ## Zakres zmian
 
-1. W `structural-global-review` model widzi reguły profilu, UUID, etykiety, przypisania, źródła i wybrane cytaty. Może poprosić o obrazy dostępnych stron. W [odpowiedzi](response.schema.json) zwraca podsumowanie i listę zmian. Pusta lista kończy analizę.
+1. W `structural-global-review` model widzi reguły profilu, identyfikatory, etykiety, przypisania, źródła i wybrane cytaty. Może poprosić o obrazy dostępnych stron. W [odpowiedzi](response.schema.json) zwraca podsumowanie i listę zmian. Pusta lista kończy analizę.
 2. Genesis sprawdza każdą propozycję i nadaje jej stabilny identyfikator. Zmiany mogą dotyczyć ścieżek z lokalnych decyzji `accept` lub `ambiguous`. Bezpośrednie fakty katalogu, odrzucenia i ręczne decyzje są chronione.
 3. Osobne wywołanie `structural-global-verify` ocenia zmiany w kontekście wyjściowej hierarchii. Dla każdej zwraca [werdykt](../temporal-review/response.schema.json). Automatyczne przyjęcie wymaga `high` oraz `accept`. Genesis sprawdza cytaty, typy, wydanie, kolejność bloków, konflikty i cykle przed publikacją.
 4. Raport i widoki Markdown trafiają do wspólnej transakcji Git. Poprzednie ścieżki pozostają w `findings`. Wyniki obu globalnych wywołań są w `global_review` w [raporcie](../structural-discovery/schema.json). Zatwierdzone powiązania trafiają do widoków i włączonych indeksów jako `inferred`.

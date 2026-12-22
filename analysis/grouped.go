@@ -13,14 +13,26 @@ import (
 )
 
 const groupedInstructions = `
-The sections array describes consecutive sections. Analyze every supplied block, including partial sections. Use one namespace of local keys for the whole batch. In this response put block and quote in the evidence array once per distinct citation. Each mention, assertion and relation refers to that array with an integer evidence index starting at 0. Reuse an index for shared evidence. Every quote must occur exactly once inside its numbered block. Copy TeX literally including backslashes and whitespace, escaping JSON correctly. Prefer short unique quotes. Keep descriptions concise. Return all five arrays.`
+The sections array describes consecutive sections. Analyze every supplied block, including partial sections. Use one namespace of local keys for the whole batch. In this response put block and quote in the evidence array once per distinct citation. Each mention, assertion and relation refers to that array with an integer evidence index starting at 0. Reuse an index for shared evidence. Every quote must occur exactly once inside its numbered block. Copy TeX literally including backslashes and whitespace, escaping JSON correctly. Prefer short unique quotes. To cite an entire short block (up to 600 UTF-8 bytes), set quote to "@full". Genesis copies the trimmed source verbatim. Keep descriptions concise. Return all five arrays.`
 
 // Expand the transport dictionary before the ordinary schema, ownership,
 // quotation and graph checks. Stored proposals remain Genesis v1.
 func expandEvidence(raw []byte) ([]byte, error) {
+	return batchLiterals{}.expandEvidence(raw)
+}
+
+func (values batchLiterals) expandEvidence(raw []byte) ([]byte, error) {
 	var data map[string][]map[string]json.RawMessage
 	if err := validate("knowledge-batch.response", raw, &data); err != nil {
+		// Older host callbacks return fully expanded, inline citations.
+		// Require the entire legacy contract and the same source checks.
+		if schemas.Validate("knowledge.response", raw) == nil {
+			return raw, nil
+		}
 		return nil, knowledgeSchemaIssue(raw, err)
+	}
+	if err := values.expand(data); err != nil {
+		return nil, err
 	}
 	citations := data["evidence"]
 	delete(data, "evidence")
@@ -154,7 +166,7 @@ func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptio
 	// after all its siblings. Results become visible only after validation.
 	results := make([][]*delta, len(groups))
 	ex := extractor{session: s, previous: previous, runner: batchRunner{s.dir, generate}, known: known,
-		adaptive: process.AdaptiveBatching, fallback: process.knowledgeFallback}
+		simple: process.knowledgeSimple, fallback: process.knowledgeFallback}
 	err = runBatches(ctx, len(groups), process.Workers, legacy, func(ctx context.Context, i int) (bool, error) {
 		cached, err := ex.extract(ctx, groups[i], nil, &results[i])
 		if err != nil {
@@ -169,15 +181,21 @@ func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptio
 		for _, part := range parts {
 			s.delta.appendPart(*part)
 			s.run.Batches = append(s.run.Batches, part.Run.Batches...)
-			if part.Run.Model != "" {
-				if s.run.Fallback == nil {
-					s.run.Fallback = &extractionFallback{Settings: part.Run.Settings}
-				}
-				s.run.Fallback.Batches = append(s.run.Fallback.Batches, len(s.run.Batches))
-			}
+			recordModel(&s.run.Simple, part.Run.Simple, len(s.run.Batches))
+			recordModel(&s.run.Fallback, part.Run.Fallback, len(s.run.Batches))
 		}
 	}
 	return nil
+}
+
+func recordModel(dst **extractionModel, choice *extractionModel, position int) {
+	if choice == nil {
+		return
+	}
+	if *dst == nil {
+		*dst = &extractionModel{Settings: choice.Settings}
+	}
+	(*dst).Batches = append((*dst).Batches, position)
 }
 
 func (d *delta) appendPart(p delta) {
@@ -193,7 +211,7 @@ type extractor struct {
 	previous *session
 	runner   batchRunner
 	known    []artifact
-	adaptive bool
+	simple   *StageProvider
 	fallback *StageProvider
 }
 
@@ -220,9 +238,10 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 	setLocation(ctx, blocks[0].ID, part)
 	in := struct {
 		input
-		Sections []section  `json:"sections"`
-		Table    *tablePart `json:"table_part,omitempty"`
-	}{input{Document: s.id, Format: s.rev.Format, DocumentType: st.DocumentType, Blocks: s.inputBlocks(blocks)}, sections, part}
+		Sections []section        `json:"sections"`
+		Table    *tablePart       `json:"table_part,omitempty"`
+		Values   map[int][]string `json:"values,omitempty"`
+	}{input: input{Document: s.id, Format: s.rev.Format, DocumentType: st.DocumentType, Blocks: s.inputBlocks(blocks)}, Sections: sections, Table: part}
 	if s.rev.TeX != "" {
 		in.Format = "tex"
 	}
@@ -231,7 +250,18 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 		text.WriteString(b.Text)
 	}
 	in.Known = s.rankedCandidates(s.known, text.String(), in.Blocks)
-	task, err := makeTask(in, *s.run, s.schema, s.instructions, s.delta.StructureSHA)
+	values := findLiterals(in.Blocks)
+	in.Values = values.values
+	instructions := s.knowledgeInstructions(in.input, sections)
+	if len(in.Values) > 0 {
+		instructions += valueInstructions
+	}
+	r, runner := *s.run, s.runner
+	simple := s.simple != nil && part == nil && simpleKnowledge(in.Blocks, sections, values)
+	if simple {
+		r.Settings, runner.generate = s.simple.Settings, s.simple.Generate
+	}
+	task, err := makeTask(in, r, s.schema, instructions, s.delta.StructureSHA)
 	task = withPages(task, s.pageOptions(in.Blocks))
 	if err != nil {
 		return false, err
@@ -239,7 +269,7 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 	// Split large tables before the first provider call, including when
 	// embedded in a multi-section group. Existing validated parents win.
 	force := false
-	if s.adaptive && rows == nil {
+	if rows == nil {
 		for _, b := range in.Blocks {
 			if t := parseTable(b.Text); t != nil {
 				if len(blocks) == 1 {
@@ -252,8 +282,8 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 			}
 		}
 	}
-	canSplit := s.adaptive && (len(blocks) > 1 || rows != nil && rows.end-rows.start > 1)
-	if part == nil && s.previous != nil {
+	canSplit := len(blocks) > 1 || rows != nil && rows.end-rows.start > 1
+	if part == nil && s.previous != nil && !simple {
 		old, err := makeTask(in, *s.previous.run, s.schema, s.previous.instructions, s.delta.StructureSHA)
 		old = withPages(old, s.pageOptions(in.Blocks))
 		if err != nil {
@@ -280,20 +310,42 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 			return false, err
 		}
 	}
-	recovery := &batchRecovery{stage: "analyze.knowledge", document: s.id, model: s.run.Model}
-	if !canSplit && s.fallback != nil {
+	recovery := &batchRecovery{stage: "analyze.knowledge", document: s.id, model: r.Model}
+	recovery.reuse = revisionKey(r, task)
+	// A page image can change independently of its text. Only text-only
+	// responses are eligible for reuse in a different revision.
+	if len(task.Pages) > 0 || simple {
+		generate := runner.generate
+		runner.generate = func(ctx context.Context, t Task) (json.RawMessage, error) {
+			if simple {
+				reportTask(ctx, func(p *TaskProgress) {
+					p.Extraction.SimpleModel = r.Model
+					p.Extraction.SimpleCalls++
+				})
+			}
+			if len(t.Images) > 0 {
+				recovery.reuse.visual = true
+			}
+			return generate(ctx, t)
+		}
+	}
+	if !canSplit && s.fallback != nil && s.fallback.Settings.Model != r.Model {
 		recovery.fallback = s.fallback
 		alt := *s.run
 		alt.Settings = s.fallback.Settings
-		recovery.alternate, err = makeTask(in, alt, s.schema, s.instructions+"\n"+knowledgeRepairInstructions, s.delta.StructureSHA)
+		repair := s.instructions
+		if len(in.Values) > 0 {
+			repair += valueInstructions
+		}
+		recovery.alternate, err = makeTask(in, alt, s.schema, repair+"\n"+knowledgeRepairInstructions, s.delta.StructureSHA)
 		recovery.alternate = withPages(recovery.alternate, s.pageOptions(in.Blocks))
 		if err != nil {
 			return false, err
 		}
 	}
 	draft := new(delta)
-	cached, err := s.runner.runRecoverable(ctx, task, nil, canSplit, func(ticket string, raw []byte) error {
-		data, err := expandEvidence(raw)
+	cached, err := runner.runRecoverable(ctx, task, nil, canSplit, func(ticket string, raw []byte) error {
+		data, err := values.expandEvidence(raw)
 		if err != nil {
 			return err
 		}
@@ -303,7 +355,9 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 		}
 		result.Run.Batches = []string{digest(append([]byte(ticket), raw...))}
 		if ticket != task.Ticket {
-			result.Run.Settings = s.fallback.Settings
+			result.Run.Fallback = &extractionModel{Settings: s.fallback.Settings}
+		} else if simple {
+			result.Run.Simple = &extractionModel{Settings: r.Settings}
 		}
 		*draft = result
 		reportExtracted(ctx, draft, Counts{})

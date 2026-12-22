@@ -91,9 +91,9 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		flags.BoolVar(&in.NextOnly, "next", false, "Run only the next planned step, grouping independent documents for structure and extraction.")
 		flags.BoolVar(&in.ReviewSeries, "review-series", false, "With --next, auto-review and approve the current series in order, refreshing enabled indexes after each document. Stop before the next stage.")
 		flags.StringVar(&in.ExpectedStep, "expect-step", "", "With --next, require this plan token from the dashboard.")
-		flags.IntVar(&in.BatchSections, "batch-sections", 0, "Group up to 1..16 neighboring sections per provider call (default 4 when batching).")
+		flags.IntVar(&in.BatchSections, "batch-sections", 0, "Group 1..16 neighboring sections per extraction call (default 4).")
 		flags.IntVar(&in.BatchBytes, "batch-bytes", 0, "Target source bytes per extraction batch (1..64000, default 16000, never cuts a block).")
-		flags.BoolVar(&in.AdaptiveBatching, "adaptive-batching", false, "Split difficult batches, retry exhausted knowledge blocks once with the configured fallback model and widen cross-check windows.")
+		flags.BoolVar(&in.AdaptiveBatching, "adaptive-batching", false, "Adapt cross-check and revision comparison batches. Extraction and identity review already use batching by default.")
 		flags.BoolVar(&dry, "dry-run", false, "Preview the plan offline.")
 		flags.BoolVar(&in.Parallel, "parallel", false, "Prepare independent analysis assignments for an agent.")
 	}

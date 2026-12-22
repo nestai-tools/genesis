@@ -41,6 +41,7 @@
         "properties": {
           "at": {"type": "string", "pattern": "\\S"},
           "actor": {"enum": ["ai", "manual", "automatic"]},
+          "automatic": {"type":"array","uniqueItems":true,"items":{"type":"string","format":"uuid"}},
           "model": {
             "type": "object",
             "properties": {

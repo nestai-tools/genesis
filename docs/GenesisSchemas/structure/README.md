@@ -16,6 +16,8 @@ Ostatni kompletny wynik trafia do `projection-inputs/enhanced-document/<id>/r<N>
 
 W `process` odpowiedź może zawierać dodatkowe pole `schema_scan`. Obiekt zawiera `complete` oraz `candidates` o formacie `proposals` z [wykrywania schematu](../schema-discovery/response.schema.json). Pusta lista przy `complete=true` oznacza sprawdzenie partii bez propozycji. Genesis sam wyznacza zakres, sprawdza definicje i wymaga unikalnego, dosłownego cytatu z przydzielonego bloku. Zakresy w zapisanym `schema_scans` są rozłączne i uporządkowane. `run.domain_schema_sha256` wiąże je z wersją profilu. Szczegóły ponownego użycia opisuje [przebieg profilu](../../profiles.md#kiedy-powstaje-nowa-wersja).
 
+Pole `schema_scan.occurrences` zawiera [mapę wystąpień typów](../../profiles.md#mapa-wystąpień-typów). Przy pustej liście `candidates` mapa nadal może wskazywać miejsca występowania znanych typów. Starsze odpowiedzi bez mapy pozostają poprawne.
+
 ## Oryginalne strony i układ
 
 Sekcja może zawierać `layout`. Każdy element opisuje blok, rodzaj, dosłowną etykietę oraz głębokość od 0 do 8. Genesis sprawdza kolejność bloków, zakres sekcji, ciągłość poziomów i zgodność tekstu. Obsługiwane rodzaje to `heading`, `group`, `repeating_group`, `table`, `column`, `field`, `diagram`. Kolejne części jednej sekcji zachowują wcześniejsze wpisy. Starsze struktury bez `layout` pozostają ważne.

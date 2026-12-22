@@ -80,28 +80,56 @@
     "assertions": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "subject": {
-            "type": "string"
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string"
+              },
+              "predicate": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "subject",
+              "predicate",
+              "value",
+              "evidence"
+            ],
+            "additionalProperties": false
           },
-          "predicate": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
-          },
-          "evidence": {
-            "type": "integer"
+          {
+            "type": "object",
+            "properties": {
+              "s": {
+                "type": "string"
+              },
+              "p": {
+                "type": "string"
+              },
+              "i": {
+                "type": "integer"
+              },
+              "e": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "s",
+              "p",
+              "i",
+              "e"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "subject",
-          "predicate",
-          "value",
-          "evidence"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "relations": {

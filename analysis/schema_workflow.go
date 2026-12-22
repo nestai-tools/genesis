@@ -12,18 +12,25 @@ import (
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
+type scanResult struct {
+	document    string
+	proposals   []SchemaProposal
+	occurrences []TypeOccurrence
+}
+
 type schemaJob struct {
-	inventory *inventory
-	state     SchemaState
-	before    map[string][]byte
-	snapshot  string
-	batches   []workflowBatch
-	proposed  [][]SchemaProposal
-	decisions []SchemaDecision
-	pending   []int
-	additions []*delta
-	files     map[string][]byte
-	document  string
+	inventory   *inventory
+	state       SchemaState
+	before      map[string][]byte
+	snapshot    string
+	batches     []workflowBatch
+	proposed    []scanResult
+	scanCatalog json.RawMessage
+	decisions   []SchemaDecision
+	pending     []int
+	additions   []*delta
+	files       map[string][]byte
+	document    string
 }
 
 func schemaStamp(s SchemaState, inv *inventory) string {
@@ -107,6 +114,9 @@ func (s SchemaState) next(inv *inventory) Step {
 }
 
 func (j *schemaJob) addScan(doc DocumentStatus, st structure, blocks []InputBlock, hints []string, settings Settings) {
+	if j.scanCatalog == nil {
+		j.scanCatalog, _ = json.Marshal(j.state.Active.forPrompt(nil))
+	}
 	var sections []section
 	start := 0
 	for _, sec := range st.Sections {
@@ -122,19 +132,20 @@ func (j *schemaJob) addScan(doc DocumentStatus, st structure, blocks []InputBloc
 	}
 	slices.Sort(hints)
 	input := struct {
-		DocumentType string       `json:"document_type"`
-		Sections     []section    `json:"sections"`
-		Schema       SchemaBundle `json:"active"`
-		Document     string       `json:"document"`
-		Revision     int          `json:"revision"`
-		Hints        []string     `json:"draft_hints,omitempty"`
-		Blocks       []InputBlock `json:"blocks"`
-	}{st.DocumentType, sections, j.state.Active, doc.ID, doc.Revision, slices.Compact(hints), blocks}
+		DocumentType string          `json:"document_type"`
+		Sections     []section       `json:"sections"`
+		Schema       json.RawMessage `json:"active"`
+		Document     string          `json:"document"`
+		Revision     int             `json:"revision"`
+		Hints        []string        `json:"draft_hints,omitempty"`
+		Blocks       []InputBlock    `json:"blocks"`
+	}{st.DocumentType, sections, j.scanCatalog, doc.ID, doc.Revision, slices.Compact(hints), blocks}
 	i := len(j.proposed)
-	j.proposed = append(j.proposed, nil)
+	j.proposed = append(j.proposed, scanResult{})
 	j.batches = append(j.batches, workflowBatch{input: input, adaptive: true, apply: func(data []byte) error {
 		var response struct {
-			Proposals []schemaCandidate
+			Proposals   []schemaCandidate
+			Occurrences []TypeOccurrence
 		}
 		if err := json.Unmarshal(data, &response); err != nil {
 			return err
@@ -142,7 +153,8 @@ func (j *schemaJob) addScan(doc DocumentStatus, st structure, blocks []InputBloc
 		if err := validateCandidates(blocks, response.Proposals); err != nil {
 			return err
 		}
-		j.proposed[i] = j.proposals(doc, settings, response.Proposals)
+		j.proposed[i] = scanResult{doc.ID, j.proposals(doc, settings, response.Proposals),
+			scanOccurrences(blocks, response.Occurrences, response.Proposals)}
 		return nil
 	}})
 }
@@ -193,9 +205,12 @@ func (j *schemaJob) prepareScan(dir *os.Root, inv *inventory, settings Settings)
 				return err
 			}
 			covered := map[int]bool{}
+			if scan {
+				delete(j.state.Occurrences, doc.ID)
+			}
 			if scan && st.Run.DomainSHA == j.state.Hash {
 				for _, part := range st.Scans {
-					j.proposed = append(j.proposed, j.proposals(doc, st.Run.Settings, part.Candidates))
+					j.proposed = append(j.proposed, scanResult{doc.ID, j.proposals(doc, st.Run.Settings, part.Candidates), part.Occurrences})
 					for i := part.First; i <= part.Last; i++ {
 						covered[i] = true
 					}
@@ -229,8 +244,16 @@ func (j *schemaJob) collect() {
 	for i, p := range s.Proposals {
 		seen[p.ID] = i
 	}
+	touched := map[string]bool{}
 	for _, batch := range j.proposed {
-		for _, p := range batch {
+		if len(batch.occurrences) > 0 {
+			if s.Occurrences == nil {
+				s.Occurrences = map[string][]TypeOccurrence{}
+			}
+			touched[batch.document] = true
+			s.Occurrences[batch.document] = append(s.Occurrences[batch.document], batch.occurrences...)
+		}
+		for _, p := range batch.proposals {
 			if i, ok := seen[p.ID]; ok {
 				prev := &s.Proposals[i]
 				if !slices.Contains(prev.Proofs, p.Proofs[0]) {
@@ -241,6 +264,9 @@ func (j *schemaJob) collect() {
 			seen[p.ID] = len(s.Proposals)
 			s.Proposals = append(s.Proposals, p)
 		}
+	}
+	for doc := range touched {
+		s.Occurrences[doc] = mergeOccurrences(s.Occurrences[doc])
 	}
 }
 

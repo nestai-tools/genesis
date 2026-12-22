@@ -298,23 +298,23 @@ Bez ograniczeń uruchamia albo wznawia pełny przebieg. **Automatycznie zatwierd
 | `--expect-step <token>` | Tylko z `--next`. Sprawdza token wybranego kroku z pulpitu i odmawia startu po zmianie kolejki. Dla integracji Go token wylicza `WorkspaceStatus.NextToken()`. |
 | `--review-series` | Tylko z `--next`, gdy plan zaczyna się od `knowledge.review`. Ocenia i automatycznie zatwierdza serię kolejnych propozycji ze startowego planu. Odświeża włączone indeksy po każdej akceptacji. Zatrzymuje się przed innym etapem. |
 | `--workers <n>` | Limit jednoczesnych wywołań AI, 1–32, domyślnie 1. Obejmuje wszystkie dokumenty w tym przebiegu. |
-| `--batch-sections <n>` | Limit sąsiednich sekcji na partię ekstrakcji, od 1 do 16. Domyślnie 4 po włączeniu grupowania. |
-| `--batch-bytes <n>` | Cel 1–64 000 bajtów na partię ekstrakcji, domyślnie 16 000 po włączeniu grupowania. Cały blok może przekroczyć cel. |
-| `--adaptive-batching` | Dzieli trudne partie, obsługuje ponowienia i próbę naprawy pozostałych błędów ekstrakcji modelem zapasowym. Samo użycie tej flagi nie włącza audytu. |
+| `--batch-sections <n>` | Limit sąsiednich sekcji na partię ekstrakcji, od 1 do 16. Domyślnie 4. |
+| `--batch-bytes <n>` | Cel 1–64 000 bajtów na partię ekstrakcji, domyślnie 16 000. Cały blok może przekroczyć cel. |
+| `--adaptive-batching` | Rozszerza obsługę partii podczas kontroli krzyżowej i porównywania wydań. Samo użycie tej flagi nie włącza audytu. Ekstrakcja wiedzy i [przegląd tożsamości](knowledge.md#równoległa-kontrola-scaleń) korzystają z partii domyślnie. |
 | `--discovery-fallback` | W razie wyczerpania prób Relation Discovery pozwala na dodatkową próbę modelem `knowledge.verify` tego samego dostawcy. Tylko w trybie dostawcy. |
 | `--parallel` | Podział pracy dla koordynatora w [trybie agentowym](#tryb-agentowy). |
 
-Każda z opcji `--batch-sections`, `--batch-bytes`, `--adaptive-batching` włącza grupowanie ekstrakcji w trybie dostawcy. Samo zwiększenie `--workers` pomaga przy niezależnych zadaniach. [Szczegóły partii i napraw](process.md#równoległe-partie-jednego-dokumentu).
+W trybie dostawcy `process` automatycznie grupuje sekcje, dobiera model, rozpoznaje wartości i sprawdza wyniki wcześniejszych wersji. Trudne partie dzieli na mniejsze. Opcja `--workers` określa, ile niezależnych zadań może wykonywać równolegle. [Szczegóły partii i napraw](process.md#równoległe-partie-jednego-dokumentu).
 
 **Przykład pracy etapami** — po każdej komendzie możesz sprawdzić wynik. Dwie ostatnie komendy uruchamiają AI, gdy w danym zakresie pozostała praca.
 
 ```bash
 genesis plan --workspace biblioteka
 genesis process --workspace biblioteka --until structure --workers 8
-genesis process --workspace biblioteka --until knowledge --adaptive-batching --workers 8
+genesis process --workspace biblioteka --until knowledge --workers 8
 ```
 
-Po sprawdzeniu propozycji wybierz `genesis process --workspace biblioteka --next` dla jednego kroku lub `genesis process --workspace biblioteka --adaptive-batching --workers 8` dla pełnego przebiegu. Po przerwaniu powtórz właściwe polecenie z tymi samymi ustawieniami modelu i partii. Możesz zmienić limit workerów.
+Po sprawdzeniu propozycji wybierz `genesis process --workspace biblioteka --next` dla jednego kroku lub `genesis process --workspace biblioteka --workers 8` dla pełnego przebiegu. Po przerwaniu powtórz właściwe polecenie z tymi samymi ustawieniami modelu i partii. Możesz zmienić limit workerów.
 
 ## Stan i sterowanie
 

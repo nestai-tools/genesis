@@ -13,6 +13,7 @@
   "schema.enrich": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "analyze.structure": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "analyze.knowledge": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
+  "analyze.knowledge.simple": {"codex": {"model": "gpt-6-luna", "effort": "low"}, "claude": {"model": "haiku", "effort": "default"}},
   "analyze.knowledge.fallback": {"codex": {"model": "gpt-6.3-astra", "effort": "medium"}, "claude": {"model": "opus", "effort": "medium"}},
   "analyze.media": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "sonnet", "effort": "medium"}},
   "knowledge.crosscheck": {"codex": {"model": "gpt-6.2-sol", "effort": "medium"}, "claude": {"model": "haiku", "effort": "default"}},

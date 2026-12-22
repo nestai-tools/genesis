@@ -51,6 +51,7 @@ type temporalBlock struct {
 	Text      string            `json:"text"`
 	Artifacts map[string]string `json:"artifacts"`
 	passage   passage
+	hints     []temporalHint
 }
 type temporalGroup struct {
 	Context  []string         `json:"related_labels_not_evidence,omitempty"`
@@ -59,6 +60,7 @@ type temporalGroup struct {
 	Blocks   []*temporalBlock `json:"blocks"`
 	Events   []Event          `json:"events,omitempty"`
 	Links    []TemporalLink   `json:"links,omitempty"`
+	second   *temporalBoundary
 }
 type temporalQuote struct {
 	Block int    `json:"block"`
@@ -87,6 +89,7 @@ func (v *View) timeBlocks() map[blockID]*temporalBlock {
 
 func (v *View) temporalGroups() []temporalGroup {
 	var groups []temporalGroup
+	hints := v.temporalHints()
 	size := 0
 	for _, s := range v.Sections {
 		for _, p := range v.passages[s.Path] {
@@ -94,6 +97,7 @@ func (v *View) temporalGroups() []temporalGroup {
 				continue
 			}
 			b := p.timeBlock()
+			b.hints = hints[blockID{p.Document, p.Block}]
 			if len(groups) == 0 || groups[len(groups)-1].Document != p.Document || len(groups[len(groups)-1].Blocks) >= 24 || size+len(b.Text) > 16000 {
 				groups = append(groups, temporalGroup{Stage: "temporal", Document: p.Document})
 				size = 0
@@ -123,7 +127,7 @@ func (b *temporalBlock) cite(quote string) (*Citation, error) {
 	p := b.passage
 	start := p.start + pos
 	id := synthesisID("quote", p.Document, p.revision, p.sha, p.fragment, start, quote)
-	e := evidence{"genesis.evidence/v1", id, p.Document, p.revision, p.sha, p.fragment, start, start + len(quote), quote}
+	e := evidence{Schema: "genesis.evidence/v1", ID: id, DocumentID: p.Document, Revision: p.revision, SourceSHA: p.sha, Fragment: p.fragment, Start: start, End: start + len(quote), Quote: quote}
 	return &Citation{evidence: e, Block: p.Block, Path: p.path, Section: p.Section}, nil
 }
 
@@ -211,18 +215,27 @@ func temporalIssue(collection string, index int, detail validationIssue) validat
 	return validationIssue(fmt.Sprintf("%s[%d] %s", collection, index, detail))
 }
 
+type temporalOccurrence struct {
+	Key string `json:"key"`
+	EventTime
+	temporalQuote
+}
+
+type temporalOrder struct {
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Kind   string `json:"kind"`
+	Reason string `json:"reason"`
+	temporalQuote
+}
+
+type temporalAnswerData struct {
+	Events []temporalOccurrence `json:"events"`
+	Links  []temporalOrder      `json:"links"`
+}
+
 func (g *temporalGroup) extract(raw []byte) error {
-	var reply struct {
-		Events []struct {
-			Key string
-			EventTime
-			temporalQuote
-		}
-		Links []struct {
-			From, To, Kind, Reason string
-			temporalQuote
-		}
-	}
+	var reply temporalAnswerData
 	if err := json.Unmarshal(raw, &reply); err != nil {
 		return err
 	}
@@ -231,6 +244,7 @@ func (g *temporalGroup) extract(raw []byte) error {
 		blocks[b.Block] = b
 	}
 	keys := map[string]string{}
+	window := map[string]bool{}
 	seen := map[string]bool{}
 	var events []Event
 	var links []TemporalLink
@@ -265,6 +279,7 @@ func (g *temporalGroup) extract(raw []byte) error {
 		}
 		seen[e.ID] = true
 		keys[item.Key] = e.ID
+		window[item.Key] = g.second != nil && item.Block >= g.second.First
 		events = append(events, e)
 	}
 	for i, item := range reply.Links {
@@ -276,6 +291,8 @@ func (g *temporalGroup) extract(raw []byte) error {
 			return issue("unknown to event key")
 		case item.From == item.To:
 			return issue("link requires two distinct events")
+		case g.second != nil && (window[item.From] != window[item.To] || window[item.From] != (item.Block >= g.second.First)):
+			return issue("link and both events must belong to the same window")
 		case blank(item.Reason):
 			return issue("empty reason")
 		}

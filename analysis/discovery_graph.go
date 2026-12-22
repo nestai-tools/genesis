@@ -55,14 +55,14 @@ func neighbor(f Fact, via string) string {
 	return f.Subject
 }
 func (p PremiseRelation) support(via string, facts []Fact) ([]*Citation, error) {
+	if via != "" && (p.Subject == via || p.Target == via) {
+		return nil, validationIssue("inferred endpoint is the shared artifact (via)")
+	}
 	if blank(p.Subject, p.Target, p.Predicate, p.Reason) {
 		return nil, validationIssue("missing inferred relation endpoint, predicate or reason")
 	}
 	if p.Subject == p.Target {
 		return nil, validationIssue("inferred relation has identical endpoints")
-	}
-	if p.Subject == via || p.Target == via {
-		return nil, validationIssue("inferred endpoint is the shared artifact (via)")
 	}
 	byID := map[string][]Fact{}
 	for _, id := range p.Evidence {
@@ -120,6 +120,7 @@ type discoveryFinding struct {
 }
 type discoveryGroup struct {
 	usedFallback bool
+	refs         *localRefs
 	parts        []discoveryGroup
 	Comparisons  []comparisonWindow `json:"comparisons,omitempty"`
 	Context      []string           `json:"related_labels_not_evidence,omitempty"`
@@ -132,13 +133,18 @@ type discoveryGroup struct {
 	Proposals    []Inference        `json:"proposals,omitempty"`
 }
 
-// Keep byte offsets, hashes and navigation metadata local. The model
-// refers to a premise by its evidence UUID, never by a generated address.
+// The ticketed agent protocol retains UUIDs and the full source context.
 func (g discoveryGroup) MarshalJSON() ([]byte, error) {
+	return g.payload(nil, true)
+}
+
+func (g discoveryGroup) payload(refs *localRefs, includeContext bool) ([]byte, error) {
 	type quote struct {
 		ID       string `json:"id"`
-		Document string `json:"document_id"`
-		Quote    string `json:"quote"`
+		Document string `json:"document_id,omitempty"`
+		Quote    string `json:"quote,omitempty"`
+		Section  string `json:"section,omitempty"`
+		Group    string `json:"group,omitempty"`
 	}
 	type edge struct {
 		Subject   string `json:"subject"`
@@ -152,17 +158,32 @@ func (g discoveryGroup) MarshalJSON() ([]byte, error) {
 		Premises []edge `json:"premises"`
 		Existing []edge `json:"existing,omitempty"`
 	}{group: group(g)}
+	quoted := map[string]bool{}
 	for _, f := range g.Premises {
 		c := f.Source
-		payload.Premises = append(payload.Premises, edge{f.Subject, f.Predicate, f.Target, &quote{c.ID, c.DocumentID, c.Quote}})
+		q := &quote{ID: refs.encode(c.ID)}
+		if refs == nil || !quoted[c.ID] {
+			q.Document, q.Quote = c.DocumentID, c.Quote
+			if includeContext {
+				q.Section, q.Group = c.evidence.Section, c.Group
+				if q.Section == "" {
+					q.Section = c.Section
+				}
+			}
+			quoted[c.ID] = true
+		}
+		payload.Premises = append(payload.Premises, edge{refs.encode(f.Subject), f.Predicate, refs.encode(f.Target), q})
 	}
 	seen := map[edge]bool{}
 	for _, f := range g.Existing {
-		e := edge{Subject: f.Subject, Predicate: f.Predicate, Target: f.Target}
+		e := edge{Subject: refs.encode(f.Subject), Predicate: f.Predicate, Target: refs.encode(f.Target)}
 		if !seen[e] {
 			payload.Existing = append(payload.Existing, e)
 			seen[e] = true
 		}
+	}
+	if refs != nil {
+		payload.group = group(refs.shorten(g))
 	}
 	return json.Marshal(payload)
 }
@@ -251,14 +272,14 @@ func (v *View) eachDiscoveryGroup(ctx context.Context, dir *os.Root, crosscheck 
 						if err := ctx.Err(); err != nil {
 							return err
 						}
+						if !canInfer(n.ID, left, right) {
+							continue
+						}
 						facts := slices.Concat(left, right)
 						labels := map[string]string{n.ID: n.Label}
 						for _, f := range facts {
 							id := neighbor(f, n.ID)
 							labels[id] = v.ByID[id].Label
-						}
-						if len(labels) < 3 {
-							continue
 						}
 						if findings == nil && crosscheck != "" {
 							var err error
@@ -334,6 +355,10 @@ func (g *discoveryGroup) propose(snapshot string, raw []byte) error {
 	}
 	var proposals []Inference
 	for _, p := range out.Proposals {
+		p.Subject, p.Target = g.refs.decode(p.Subject), g.refs.decode(p.Target)
+		for i, id := range p.Evidence {
+			p.Evidence[i] = g.refs.decode(id)
+		}
 		p.Predicate = strings.Join(strings.Fields(p.Predicate), " ")
 		if _, err := p.support(g.Via, g.Premises); err != nil {
 			return err
@@ -356,6 +381,7 @@ func (g *discoveryGroup) review(raw []byte) error {
 	}
 	decisions := map[string]RelationDecision{}
 	for _, d := range out.Verdicts {
+		d.ID = g.refs.decode(d.ID)
 		if blank(d.ID, d.Reason) || decisions[d.ID].Actor != "" {
 			return validationIssue("invalid or duplicate verdict")
 		}

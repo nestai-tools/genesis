@@ -72,13 +72,19 @@ func runFixtureChecks(t *testing.T, root string, n int, gen Generate) ([]Decisio
 
 func fixtureCheck(task Task) (string, error) {
 	_, raw, _ := strings.Cut(task.Prompt, "Input JSON\n")
-	var part DecisionLog
+	var part reviewPayload
 	if err := json.Unmarshal([]byte(raw), &part); err != nil {
 		return "", err
 	}
-	id := part.Matches[0].Incoming
+	id := part.Profiles[part.Matches[0].Incoming].Label
 	allowed := map[string]string{"C": "C, A", "D": "D, Z", "F": "F, X"}
-	if allowed[id] == "" || !strings.Contains(task.Prompt, "eligible targets are "+allowed[id]+".\n") {
+	_, tail, ok := strings.Cut(task.Prompt, "eligible targets are ")
+	names, _, _ := strings.Cut(tail, ".\n")
+	var labels []string
+	for _, ref := range strings.Split(names, ", ") {
+		labels = append(labels, part.Profiles[ref].Label)
+	}
+	if !ok || allowed[id] == "" || strings.Join(labels, ", ") != allowed[id] {
 		return "", fmt.Errorf("wrong constraints for %s", id)
 	}
 	return id, nil
@@ -233,5 +239,19 @@ func TestFirstPassOnlyOffersCompatibleTargets(t *testing.T) {
 	})
 	if err != nil || !reused || r.Decisions["D"] != "D" {
 		t.Fatal(reused, err)
+	}
+	// New batches omit D. The two remaining choices still come from the
+	// old full batch, and D is explicitly marked as a local decision.
+	r.Task = old
+	opt := ReviewOptions{Settings: settings, automatic: map[string]bool{}}
+	got, err := r.generateChoices(t.Context(), root, opt, func(context.Context, Task) (json.RawMessage, error) {
+		return nil, fmt.Errorf("unexpected call after upgrade")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := r.validateChoices(got)
+	if err != nil || len(cs) != 3 || len(opt.automatic) != 1 || !opt.automatic["D"] || r.Decisions["B"] != "C" || r.Decisions["X"] != "A" {
+		t.Fatal(cs, opt.automatic, err)
 	}
 }

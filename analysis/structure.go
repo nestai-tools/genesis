@@ -84,6 +84,13 @@ func (s *source) checkStructure(st structure, sha string) (*Validation, error) {
 		if err := validateCandidates(s.inputBlocks(s.blocks[scan.First-1:scan.Last]), scan.Candidates); err != nil {
 			return nil, err
 		}
+		for _, occurrence := range scan.Occurrences {
+			for _, id := range occurrence.Blocks {
+				if id < scan.First || id > scan.Last {
+					return nil, fmt.Errorf("schema occurrence outside scan at block %d", id)
+				}
+			}
+		}
 		prev = scan.Last
 	}
 	report := &Validation{StructureSHA: sha, Fragments: len(s.fragments), Blocks: len(s.blocks), Sections: len(st.Sections)}
@@ -173,12 +180,13 @@ func strictLayoutSchema(schema json.RawMessage) (json.RawMessage, error) {
 		return nil, err
 	}
 	props, _ := root["properties"].(map[string]any)
-	if _, ok := props["schema_scan"]; ok {
+	if scan, ok := props["schema_scan"].(map[string]any); ok {
 		keys, ok := root["required"].([]any)
 		if !ok {
 			return nil, fmt.Errorf("structure schema missing required keys")
 		}
 		root["required"] = append(keys, "schema_scan")
+		scan["required"] = []string{"complete", "candidates", "occurrences"}
 	}
 	items := root
 	for _, key := range []string{"properties", "sections", "items"} {

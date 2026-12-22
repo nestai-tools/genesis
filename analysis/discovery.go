@@ -11,14 +11,15 @@ import (
 )
 
 type DiscoveryProgress struct {
-	FallbackCalls int    `json:"fallback_calls,omitempty"`
-	FallbackModel string `json:"fallback_model,omitempty"`
-	Proposed      int    `json:"proposed"`
-	Reviewed      int    `json:"reviewed"`
-	Accepted      int    `json:"accepted"`
-	Ambiguous     int    `json:"ambiguous"`
-	Rejected      int    `json:"rejected"`
-	Explicit      int    `json:"explicit"`
+	ReusedComparisons int    `json:"reused_comparisons,omitempty"`
+	FallbackCalls     int    `json:"fallback_calls,omitempty"`
+	FallbackModel     string `json:"fallback_model,omitempty"`
+	Proposed          int    `json:"proposed"`
+	Reviewed          int    `json:"reviewed"`
+	Accepted          int    `json:"accepted"`
+	Ambiguous         int    `json:"ambiguous"`
+	Rejected          int    `json:"rejected"`
+	Explicit          int    `json:"explicit"`
 }
 
 type DiscoveryOptions struct {
@@ -276,11 +277,27 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 
 func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups []discoveryGroup, opt WorkflowOptions, generate Generate) (*Task, error) {
 	key := r.Snapshot + "/" + r.Crosscheck
-	batches := make([]workflowBatch, len(groups))
-	for i := range groups {
-		g := &groups[i]
-		batches[i] = discoveryBatch(g, r.Snapshot)
+	var cache *comparisonCache
+	if generate != nil {
+		var err error
+		cache, err = openComparisonCache(root, opt.Settings)
+		if err != nil {
+			return nil, err
+		}
+		defer cache.dir.Close()
 	}
+	batches := make([]workflowBatch, len(groups))
+	finish := make([]func(), len(groups))
+	reused := 0
+	for i := range groups {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		var hits int
+		batches[i], finish[i], hits = discoveryBatch(&groups[i], r.Snapshot, cache)
+		reused += hits
+	}
+	reportTask(ctx, func(p *TaskProgress) { p.Discovery.ReusedComparisons = reused })
 	task, err := exchangePhase(ctx, root, "discovery", key, &opt, generate, batches, 0)
 	if err != nil || task != nil {
 		return task, err
@@ -292,6 +309,7 @@ func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups [
 	}
 	var reviews []workflowBatch
 	for i := range groups {
+		finish[i]()
 		g := &groups[i]
 		kept := g.Proposals[:0]
 		for _, p := range g.Proposals {
@@ -305,7 +323,7 @@ func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups [
 			continue
 		}
 		g.Stage = "discovery-review"
-		reviews = append(reviews, workflowBatch{input: *g, adaptive: true, onFallback: func() { g.usedFallback = true }, apply: func(raw []byte) error {
+		b := workflowBatch{input: *g, adaptive: true, onFallback: func() { g.usedFallback = true }, apply: func(raw []byte) error {
 			if err := g.review(raw); err != nil {
 				return err
 			}
@@ -326,7 +344,12 @@ func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups [
 				}
 			})
 			return nil
-		}})
+		}}
+		if generate != nil {
+			b.cacheScope = g.cacheScope()
+			b.input = g.providerInput()
+		}
+		reviews = append(reviews, b)
 	}
 	reportTask(ctx, func(p *TaskProgress) { p.Discovery.Proposed = len(seen) - len(r.Proposals) })
 	task, err = exchangePhase(ctx, root, "discovery-review", key, &opt, generate, reviews, len(batches))

@@ -170,7 +170,7 @@ func (v *View) structuralOverview(b SchemaBundle, r *StructuralReport, layer *st
 
 func (v *View) globalPlan() map[string]int {
 	overview := v.structuralOverview(v.structuralSchema, v.Structural, v.structural)
-	data, _ := json.Marshal(overview)
+	data, _ := json.Marshal(newLocalRefs().globalRequest(overview))
 	return map[string]int{"global": 1, "groups": 0, "subjects": len(v.Structural.Findings), "items": len(overview.Items), "pages": len(overview.pages), "tokens": projection.Tokens(string(data))}
 }
 
@@ -182,6 +182,12 @@ func (in structuralInput) globalReview(ctx context.Context, root string, r *Stru
 	}
 	overview := v.structuralOverview(b, r, layer)
 	reportTask(ctx, func(p *TaskProgress) { p.Synthesis.GlobalItems = len(overview.Items) })
+	var refs *localRefs
+	var input any = overview
+	if generate != nil {
+		refs = newLocalRefs()
+		input = refs.globalRequest(overview)
+	}
 	var review StructuralGlobal
 	submit := func(raw []byte) error {
 		var next StructuralGlobal
@@ -194,6 +200,17 @@ func (in structuralInput) globalReview(ctx context.Context, root string, r *Stru
 		used := map[string]bool{}
 		for i := range next.Changes {
 			e := &next.Changes[i]
+			var err error
+			e.Target, err = refs.restore(e.Target)
+			if err != nil {
+				return err
+			}
+			for j, id := range e.Subjects {
+				e.Subjects[j], err = refs.restore(id)
+				if err != nil {
+					return err
+				}
+			}
 			e.ID = e.key()
 			if used[e.ID] {
 				return validationIssue("duplicate edit")
@@ -222,7 +239,7 @@ func (in structuralInput) globalReview(ctx context.Context, root string, r *Stru
 		return nil
 	}
 	key := refinementHash(globalStructureStage, r.Snapshot, overview.Items)
-	task, err := exchangePhase(ctx, root, overview.Stage, key, opt, generate, []workflowBatch{{input: overview, pages: overview.pages, adaptive: true, apply: submit}}, offset)
+	task, err := exchangePhase(ctx, root, overview.Stage, key, opt, generate, []workflowBatch{{input: input, pages: overview.pages, adaptive: true, apply: submit}}, offset)
 	if task != nil || err != nil {
 		return task, err
 	}
@@ -230,19 +247,15 @@ func (in structuralInput) globalReview(ctx context.Context, root string, r *Stru
 		reportTask(ctx, func(p *TaskProgress) { p.Synthesis.GlobalChanges = len(review.Changes) })
 		overview.Stage = verifyStructureStage
 		overview.Changes = slices.Clone(review.Changes)
+		input = overview
+		if generate != nil {
+			refs = newLocalRefs()
+			input = refs.globalRequest(overview)
+		}
 		verify := func(raw []byte) error {
-			var reply struct {
-				Verdicts []struct{ ID, Decision, Reason string }
-			}
-			if err := json.Unmarshal(raw, &reply); err != nil {
+			votes, err := refs.structuralVotes(raw, len(review.Changes))
+			if err != nil {
 				return err
-			}
-			if len(reply.Verdicts) != len(review.Changes) {
-				return validationIssue("expected one verdict per global edit")
-			}
-			votes := map[string]Judgment{}
-			for _, d := range reply.Verdicts {
-				votes[d.ID] = judgment("ai", d.Decision, d.Reason)
 			}
 			checked := slices.Clone(review.Changes)
 			for i, e := range checked {
@@ -250,12 +263,12 @@ func (in structuralInput) globalReview(ctx context.Context, root string, r *Stru
 				if !ok || blank(j.Reason) || j.Decision == "accept" && e.Confidence != "high" {
 					return validationIssue("missing or unsupported verdict for " + e.ID)
 				}
-				checked[i].History = []Judgment{j}
+				checked[i].History = []Judgment{judgment("ai", j.Decision, j.Reason)}
 			}
 			review.Changes = checked
 			return nil
 		}
-		task, err = exchangePhase(ctx, root, overview.Stage, key, opt, generate, []workflowBatch{{input: overview, pages: overview.pages, adaptive: true, apply: verify}}, offset+1)
+		task, err = exchangePhase(ctx, root, overview.Stage, key, opt, generate, []workflowBatch{{input: input, pages: overview.pages, adaptive: true, apply: verify}}, offset+1)
 		if task != nil || err != nil {
 			return task, err
 		}

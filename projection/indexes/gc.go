@@ -15,7 +15,9 @@ func (r *Runtime) Inventory(ctx context.Context) ([]workspace.ProjectionUsage, e
 	}
 	type key struct{ space, gen string }
 	rows, err := r.graph.query(ctx, State{}, `MATCH (n:Genesis) WHERE n.space IS NOT NULL AND n.generation IS NOT NULL
-	 RETURN n.space,n.generation,count(n)`, nil)
+	 WITH n.space AS space,n.generation AS slot,count(n) AS nodes
+ OPTIONAL MATCH (m:GenesisSlot {space:space,slot:slot})
+ RETURN space,coalesce(m.generation,slot),nodes`, nil)
 	if err != nil {
 		return nil, err
 	}

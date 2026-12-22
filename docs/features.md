@@ -67,7 +67,7 @@ W powyższym przykładzie analiza obejmie aktualne wydanie, czyli `r2`. Sprawdź
 **Przed uruchomieniem** uwzględnij, że `process` przekazuje fragmenty i opisy wybranemu dostawcy, korzysta z limitu konta i automatycznie zatwierdza bieżące propozycje, również przygotowane wcześniej. Możesz zamiast tego [prowadzić analizę etapami](README.md#przepływ-w-terminalu) i [sprawdzić propozycję przed akceptacją](knowledge.md).
 
 ```bash
-genesis process --workspace biblioteka --provider codex --adaptive-batching --workers 4
+genesis process --workspace biblioteka --provider codex --workers 4
 ```
 
 Dla Claude Code użyj `--provider claude`. Po przerwaniu powtórz polecenie z tymi samymi ustawieniami. Do obserwacji w drugim terminalu służy `genesis status --workspace biblioteka --watch`. Klawisz `b` pokazuje partie, `q` zamyka podgląd. [Opis TUI, ETA, liczników i A2UI](process.md#podgląd-w-terminalu).
@@ -80,7 +80,7 @@ Dla Claude Code użyj `--provider claude`. Po przerwaniu powtórz polecenie z ty
 | 4. Powiązania i czas | [Discovery](GenesisSchemas/discovery/README.md) szuka wniosków, gdy różne dokumenty mają odpowiednie wspólne artefakty. [Temporal](GenesisSchemas/temporal/README.md) porządkuje zdarzenia. | Przy `inferred` sprawdź przesłanki z różnych źródeł. Rozróżnij czas zdarzenia i pozycję w tekście. |
 | 5. Zmiany i widoki | Od drugiego zatwierdzonego wydania dokumentu powstaje [raport zmian wiedzy](GenesisSchemas/knowledge-delta/README.md). Genesis aktualizuje zależne projekcje, w tym włączone indeksy. | Porównaj rewizje `SOURCE` i `KNOWLEDGE` w `status`. Sprawdź pominięcia i ostrzeżenia. |
 
-Plan zmienia się wraz z dostępnymi danymi. `--adaptive-batching` steruje podziałem pracy na partie. [Wybór zakresu](cli.md#plan-i-przetwarzanie) pozwala zatrzymać się po strukturze lub przed zatwierdzeniem wiedzy. Dwie dodatkowe kontrole w `process` są **domyślnie wyłączone**.
+Plan zmienia się wraz z dostępnymi danymi. Podczas ekstrakcji z dostawcą AI Genesis automatycznie [grupuje sekcje i wykorzystuje wcześniejsze wyniki](process.md#wartości-i-kolejne-wersje-dokumentu). [Wybór zakresu](cli.md#plan-i-przetwarzanie) pozwala zatrzymać się po strukturze lub przed zatwierdzeniem wiedzy. Dwie dodatkowe kontrole w `process` są **domyślnie wyłączone**.
 
 - [Cross-check](process.md#opcjonalny-cross-check) przed przeglądem szuka brakujących powiązań kart z tekstem. `--crosscheck strict` sprawdza pełny zakres, `--crosscheck adaptive` wybiera część materiału na podstawie aktualnych indeksów.
 - [Reconcile](process.md#opcjonalny-reconcile) porównuje informacje o tym samym obiekcie w różnych źródłach. Dodaj `--reconcile` do `plan`, aby oszacować zakres, lub do `process`, aby zlecić porównanie.

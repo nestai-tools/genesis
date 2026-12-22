@@ -124,7 +124,7 @@ func (d *delta) extend(s *source, batch []block, known []artifact, ticket string
 			return "", knowledgeIssue(kind, i, "quote outside assigned rows in block %d", c.Block)
 		}
 		id := newID("evidence", len(d.Evidence))
-		d.Evidence = append(d.Evidence, evidence{"genesis.evidence/v1", id, s.id, s.rev.Number, s.rev.SHA256, b.Fragment, start, start + len(c.Quote), c.Quote})
+		d.Evidence = append(d.Evidence, evidence{Schema: "genesis.evidence/v1", ID: id, DocumentID: s.id, Revision: s.rev.Number, SourceSHA: s.rev.SHA256, Fragment: b.Fragment, Start: start, End: start + len(c.Quote), Quote: c.Quote})
 		return id, nil
 	}
 	for i, m := range p.Mentions {

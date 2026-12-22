@@ -11,6 +11,7 @@ genesis ai models --workspace demo1 --provider claude --json
 | Etap | Codex CLI | Claude Code |
 | --- | --- | --- |
 | Struktura, artefakty i opisy obrazów (`analyze.structure`, `analyze.knowledge`, `analyze.media`) | gpt-6.2-sol · medium | sonnet · medium |
+| Proste partie artefaktów (`analyze.knowledge.simple`) | gpt-6-luna · low | haiku · default |
 | Naprawa partii artefaktów (`analyze.knowledge.fallback`) | gpt-6.3-astra · medium | opus · medium |
 | Wykrywanie i uzupełnianie pól (`schema.discover`, `schema.enrich`) | gpt-6.2-sol · medium | sonnet · medium |
 | Ocena zmian schematu (`schema.review`) | gpt-6.3-astra · medium | opus · medium |
@@ -54,6 +55,12 @@ Od najwyższego priorytetu obowiązują kolejno
 Dostawcę wybiera `--provider` lub `ai.provider`. Pole `ai.language` ustala język. W pliku etapów dozwolone wartości `effort` to `default`, `low`, `medium`, `high` i `xhigh`. Genesis wczytuje listę przy starcie komendy. Zmiana pliku w trakcie pracy dotyczy kolejnego uruchomienia. Model określony dla etapu obejmuje też jego wewnętrzne rundy i recenzje. `knowledge.verify` jest osobnym etapem.
 
 `process` i samodzielne polecenia używają tych samych profili. `status --watch` pokazuje ustawienia aktywnego etapu, jeśli zapisał je uruchomiony proces i pozwala na to szerokość terminala. `ai.models` udostępnia zestawienie hostowi przez `genesis.Invoke`. Własny host może przekazać pary ustawień i funkcji generowania przez `Input.Providers` razem z główną funkcją generowania.
+
+## Model dla prostych partii
+
+Przy [grupowej ekstrakcji](process.md#wartości-i-kolejne-wersje-dokumentu) Genesis lokalnie sprawdza każdą partię. Do lżejszego modelu kieruje krótkie partie, w których co najmniej jedna trzecia bloków zawiera pole formularza lub rozpoznaną wartość. Limit wynosi 6000 bajtów tekstu łącznie i 400 bajtów na blok. Tabele, schematy graficzne i wybrane sygnały wyjątków lub odniesień prawnych, np. „chyba że” i „art.”, kierują partię do modelu głównego. To reguły orientacyjne, które mogą nie wykryć trudnego fragmentu.
+
+Flaga `--model` przypina jeden model dla całego przebiegu. Jeśli w `genesis.models.json` ustawisz `analyze.knowledge` dla dostawcy, Genesis użyje go również przy prostych partiach, chyba że podasz osobny wpis `analyze.knowledge.simple` dla tego samego dostawcy. Własny host może przekazać oba modele w `Input.Providers`. Obowiązują wspólny dostawca, język i limit pracowników.
 
 ## Model zapasowy dla ekstrakcji
 

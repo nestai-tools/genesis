@@ -12,10 +12,21 @@ import (
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/platform"
 )
 
 func sample(t *testing.T, body string) string {
 	t.Helper()
+	// A user's full-mode installation would enqueue indexing on every Init.
+	// Keep the service endpoint available for opt-in database tests only.
+	if os.Getenv("GENESIS_TEST_INDEXES") == "1" {
+		env, err := platform.EnvFile()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("GENESIS_INDEX_ENV", env)
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	root := t.TempDir()
 	if _, err := genesis.Init(root, "demo"); err != nil {

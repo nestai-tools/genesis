@@ -20,6 +20,11 @@ func indexBlock(doc string, b int) string { return fmt.Sprintf("block:%s:%d", do
 // canonical graph. Always attach facts to original blocks, never to an LLM summary.
 func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*indexes.Dataset, error) {
 	v = v.refined()
+	schema, err := readSchema(dir)
+	if err != nil {
+		return nil, err
+	}
+	schemaNodes := map[string]bool{}
 	out := &indexes.Dataset{}
 	labels := map[string]bool{}
 	add := func(n indexes.Node) { out.Nodes = append(out.Nodes, n) }
@@ -141,6 +146,7 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 		if err != nil {
 			return nil, err
 		}
+		types := schema.blockTypes(st.Run, d.StructureSHA)
 		blockPaths := make([]string, len(s.blocks)+1)
 		for i, sec := range st.Sections {
 			id := fmt.Sprintf("section:%s:%d", d.ID, i+1)
@@ -155,6 +161,16 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 				blockPaths[b.ID] = path
 				add(indexes.Node{ID: key, Kind: "block", Doc: d.ID, Block: b.ID, Revision: d.Revision, Path: path, Tokens: projection.Tokens(s.text(b)), Draft: draft})
 				edge(id, key, "contains", "", "")
+				// Hints only. Never expose a type occurrence as an assertion, a
+				// canonical card, an embedding input or a citation.
+				for _, name := range types[b.ID] {
+					typeID := "schema_type:" + name
+					if !schemaNodes[typeID] {
+						schemaNodes[typeID] = true
+						add(indexes.Node{ID: typeID, Kind: "schema_type", Label: name, Path: "schemas/index.md", Draft: true})
+					}
+					edge(key, typeID, "type_hint", "", "")
+				}
 			}
 		}
 		for _, change := range d.Changes {

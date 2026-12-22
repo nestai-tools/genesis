@@ -33,11 +33,12 @@ type identityProfile struct {
 }
 
 type DecisionBatch struct {
-	At      string     `json:"at"`
-	Actor   string     `json:"actor"`
-	Model   *Settings  `json:"model,omitempty"`
-	Ticket  string     `json:"ticket,omitempty"`
-	Choices []Decision `json:"choices"`
+	At        string     `json:"at"`
+	Actor     string     `json:"actor"`
+	Model     *Settings  `json:"model,omitempty"`
+	Ticket    string     `json:"ticket,omitempty"`
+	Choices   []Decision `json:"choices"`
+	Automatic []string   `json:"automatic,omitempty"`
 }
 
 type Decision struct {
@@ -86,18 +87,26 @@ func (l *DecisionLog) capture(g, d delta) {
 	}
 }
 
+func reviewInstructions() (string, error) {
+	skill, err := skills.Instructions("genesis-review")
+	if err != nil {
+		return "", err
+	}
+	_, instructions, ok := strings.Cut(skill, "## Identity decisions")
+	if !ok {
+		return "", fmt.Errorf("missing identity review instructions")
+	}
+	return instructions, nil
+}
+
 func (l *DecisionLog) task(settings Settings, snapshot string) (*Task, error) {
 	schema, err := schemas.Response("review")
 	if err != nil {
 		return nil, err
 	}
-	skill, err := skills.Instructions("genesis-review")
+	instructions, err := reviewInstructions()
 	if err != nil {
 		return nil, err
-	}
-	_, instructions, ok := strings.Cut(skill, "## Identity decisions")
-	if !ok {
-		return nil, fmt.Errorf("missing identity review instructions")
 	}
 	payload, err := json.Marshal(l)
 	if err != nil {
@@ -123,9 +132,8 @@ func (l *DecisionLog) allowed(from, to string) bool {
 
 const reviewBatchSize = 12
 
-// Restrict the model's first pass to targets the final merge can accept.
-// Self is the explicit keep-separate option when every name match has a
-// different type. This is a private prompt view, never an audit-log match.
+// Reproduce a previous release's filtered ticket for interrupted runs.
+// New requests use the compact transport and omit self-only choices.
 func (l *DecisionLog) typedTask(original *Task, settings Settings) (*Task, []string, error) {
 	compatible := func(m Match) bool {
 		return strings.EqualFold(l.Profiles[m.Incoming].Artifact.Type, l.Profiles[m.Candidate].Artifact.Type)
@@ -164,97 +172,163 @@ func (l *DecisionLog) typedTask(original *Task, settings Settings) (*Task, []str
 	return task, []string{original.Ticket}, nil
 }
 
-// A provider sees all eligible alternatives for one identity together. No batch
-// publishes anything until all replies pass validation against the full plan.
-func (r Review) generateChoices(ctx context.Context, root string, opt ReviewOptions, generate Generate) (json.RawMessage, error) {
-	keys := []string{}
-	grouped := map[string][]Match{}
-	for _, m := range r.Matches {
-		if grouped[m.Incoming] == nil {
-			keys = append(keys, m.Incoming)
+func (r Review) part(keys []string, grouped map[string][]Match) DecisionLog {
+	p := DecisionLog{Change: r.Change, Profiles: map[string]*identityProfile{}}
+	for _, k := range keys {
+		p.Profiles[k] = r.Profiles[k]
+		for _, m := range grouped[k] {
+			p.Matches = append(p.Matches, m)
+			p.Profiles[m.Candidate] = r.Profiles[m.Candidate]
 		}
-		grouped[m.Incoming] = append(grouped[m.Incoming], m)
 	}
-	reportTask(ctx, func(p *TaskProgress) { p.Review.Candidates = len(keys) })
-	if len(keys) == 0 {
+	return p
+}
+
+// Keep the original matches for the audit, cache keys and previous tickets.
+// Only send eligible targets to the provider.
+type identityPlan struct {
+	ids           []string
+	all, eligible map[string][]Match
+	links         map[string][]relation
+}
+
+func (r Review) planIdentities() identityPlan {
+	p := identityPlan{all: map[string][]Match{}, eligible: map[string][]Match{}, links: map[string][]relation{}}
+	for _, rel := range r.relations {
+		p.links[rel.Subject] = append(p.links[rel.Subject], rel)
+		p.links[rel.Target] = append(p.links[rel.Target], rel)
+	}
+	for _, m := range r.Matches {
+		if p.all[m.Incoming] == nil {
+			p.ids = append(p.ids, m.Incoming)
+		}
+		p.all[m.Incoming] = append(p.all[m.Incoming], m)
+		if !strings.EqualFold(r.Profiles[m.Incoming].Artifact.Type, r.Profiles[m.Candidate].Artifact.Type) {
+			continue
+		}
+		if slices.ContainsFunc(p.links[m.Incoming], func(rel relation) bool { return rel.Subject == m.Candidate || rel.Target == m.Candidate }) {
+			continue
+		}
+		p.eligible[m.Incoming] = append(p.eligible[m.Incoming], m)
+	}
+	return p
+}
+
+func (r Review) generateChoices(ctx context.Context, root string, opt ReviewOptions, generate Generate) (json.RawMessage, error) {
+	plan := r.planIdentities()
+	if len(plan.ids) == 0 {
 		return json.RawMessage(`{"decisions":[]}`), nil
 	}
-	var runner batchRunner
-	if opt.workers > 0 {
-		dir, err := os.OpenRoot(root)
+	if opt.automatic == nil {
+		opt.automatic = map[string]bool{}
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	if err := dir.MkdirAll(".genesis/analysis", 0700); err != nil {
+		return nil, err
+	}
+	runner := batchRunner{dir, generate}
+	policy, err := newReviewPolicy(opt.Settings)
+	if err != nil {
+		return nil, err
+	}
+	policy.neighbors = identityNeighbors(ctx, r.Profiles)
+	var pending []string
+	var ready []Decision
+	memoKeys := map[string]string{}
+	for _, id := range plan.ids {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if len(plan.eligible[id]) == 0 {
+			reason := "Żaden kandydat nie ma zgodnego typu."
+			for _, m := range plan.all[id] {
+				if strings.EqualFold(r.Profiles[id].Artifact.Type, r.Profiles[m.Candidate].Artifact.Type) {
+					reason = "Scalenie z każdym kandydatem zgodnego typu połączyłoby oba końce tej samej relacji."
+					break
+				}
+			}
+			ready = append(ready, Decision{id, id, "high", reason})
+			opt.automatic[id] = true
+			continue
+		}
+		key := policy.identityKey(r.part([]string{id}, plan.all), plan.links)
+		memoKeys[id] = key
+		if c, ok := memoChoice(dir, key, r.part([]string{id}, plan.eligible)); ok {
+			ready = append(ready, c)
+			continue
+		}
+		pending = append(pending, id)
+	}
+	if len(pending) > 0 && r.Task != nil {
+		legacy, err := r.legacyChoices(dir, opt.Settings, plan, pending)
 		if err != nil {
 			return nil, err
 		}
-		defer dir.Close()
-		if err := dir.MkdirAll(".genesis/analysis", 0700); err != nil {
-			return nil, err
-		}
-		runner = batchRunner{dir, generate}
+		pending = slices.DeleteFunc(pending, func(id string) bool {
+			c, found := legacy[id]
+			if found {
+				ready = append(ready, c)
+				saveMemo(dir, memoKeys[id], c)
+			}
+			return found
+		})
 	}
-	batches := slices.Collect(slices.Chunk(keys, reviewBatchSize))
+	reportTask(ctx, func(p *TaskProgress) {
+		p.Review.Candidates = len(plan.ids)
+		p.Review.Automatic = len(opt.automatic)
+		p.Review.Reused = len(ready) - len(opt.automatic)
+		for _, c := range ready {
+			p.Review.count(c, 1)
+		}
+	})
+	batches := slices.Collect(slices.Chunk(pending, reviewBatchSize))
 	reportTotal(ctx, len(batches))
 	results := make([][]Decision, len(batches))
-	err := runBatches(ctx, len(batches), max(1, opt.workers), 0, func(ctx context.Context, i int) (bool, error) {
+	err = runBatches(ctx, len(batches), max(1, opt.workers), 0, func(ctx context.Context, i int) (bool, error) {
 		batch := batches[i]
-		part := DecisionLog{Change: r.Change, Profiles: map[string]*identityProfile{}}
+		part := r.part(batch, plan.eligible)
+		req, err := policy.request(part, i*reviewBatchSize, nil)
+		if err != nil {
+			return false, err
+		}
+		key := req.task.Ticket
 		for _, id := range batch {
-			part.Profiles[id] = r.Profiles[id]
-			for _, m := range grouped[id] {
-				part.Matches = append(part.Matches, m)
-				part.Profiles[m.Candidate] = r.Profiles[m.Candidate]
-			}
+			key += memoKeys[id]
 		}
-		task := r.Task
-		if len(keys) > reviewBatchSize {
-			var err error
-			task, err = part.task(opt.Settings, r.Task.Ticket)
-			if err != nil {
-				return false, err
-			}
-		}
-		validate := func(answer []byte) error {
-			choices, err := part.validateChoices(answer)
+		req.task.Ticket = digest([]byte(key))
+		return runner.run(ctx, req.task, false, func(raw []byte) error {
+			choices, err := req.choices(part, raw)
 			if err != nil {
 				return err
 			}
 			if len(choices) != len(batch) {
 				return fmt.Errorf("incomplete review batch")
 			}
-			for _, c := range choices {
-				if !strings.EqualFold(part.Profiles[c.Incoming].Artifact.Type, part.Profiles[c.Target].Artifact.Type) {
-					return fmt.Errorf("incompatible artifact types for %s and %s", c.Incoming, c.Target)
-				}
-			}
 			results[i] = choices
 			reportTask(ctx, func(p *TaskProgress) {
-				for _, choice := range choices {
-					p.Review.count(choice, 1)
+				for _, c := range choices {
+					p.Review.count(c, 1)
 				}
 			})
 			return nil
-		}
-		if opt.workers > 0 {
-			filtered, prior, err := part.typedTask(task, opt.Settings)
-			if err != nil {
-				return false, err
-			}
-			return runner.runWithPrior(ctx, *filtered, prior, false, validate)
-		}
-		answer, err := generate(ctx, *task)
-		if err == nil {
-			err = validate(answer)
-		}
-		return false, err
+		})
 	})
 	if err != nil {
 		return nil, err
 	}
-	result := slices.Concat(results...)
-	if opt.workers > 0 {
-		result, err = r.checkMerges(ctx, runner, opt, keys, grouped, result)
-		if err != nil {
-			return nil, err
-		}
+	first := slices.Concat(results...)
+	for _, c := range first {
+		saveMemo(dir, memoKeys[c.Incoming], c)
+	}
+	g := newMergeGraph(plan.ids, plan.eligible, append(ready, first...), r.relations)
+	g.batches, g.memoKeys = len(batches), memoKeys
+	result, err := r.runMergeChecks(ctx, runner, opt, g)
+	if err != nil {
+		return nil, err
 	}
 	return json.Marshal(map[string]any{"decisions": result})
 }
@@ -266,8 +340,12 @@ func (l *DecisionLog) validateChoices(answer json.RawMessage) ([]Decision, error
 	if err := validate("review.response", answer, &reply); err != nil {
 		return nil, err
 	}
+	return l.checkChoices(reply.Decisions)
+}
+
+func (l *DecisionLog) checkChoices(choices []Decision) ([]Decision, error) {
 	l.Decisions = map[string]string{}
-	for _, c := range reply.Decisions {
+	for _, c := range choices {
 		if !l.allowed(c.Incoming, c.Target) || l.Decisions[c.Incoming] != "" || blank(c.Reason) {
 			return nil, fmt.Errorf("unknown, duplicate or unexplained identity decision for %s", c.Incoming)
 		}
@@ -276,7 +354,7 @@ func (l *DecisionLog) validateChoices(answer json.RawMessage) ([]Decision, error
 		}
 		l.Decisions[c.Incoming] = c.Target
 	}
-	return reply.Decisions, nil
+	return choices, nil
 }
 
 func (l *DecisionLog) record(actor string, choices []Decision, model *Settings, ticket string) {
@@ -309,10 +387,23 @@ func readLog(dir *os.Root, id string) (DecisionLog, error) {
 	}
 	effective := map[string]string{}
 	for i, b := range log.History {
+		if len(b.Automatic) > 0 && (i != 0 || b.Actor == "manual") || b.Actor == "automatic" && (len(b.Automatic) != len(b.Choices) || b.Model != nil) {
+			return log, fmt.Errorf("invalid automatic review metadata")
+		}
 		if b.Actor == "ai" && (i != 0 || b.Model == nil || b.Ticket == "") {
 			return log, fmt.Errorf("invalid AI review metadata")
 		}
+		local := map[string]bool{}
+		for _, id := range b.Automatic {
+			local[id] = true
+		}
 		for _, c := range b.Choices {
+			if local[c.Incoming] {
+				if c.Incoming != c.Target || !log.allowed(c.Incoming, c.Target) || blank(c.Reason) {
+					return log, fmt.Errorf("invalid automatic decision for %s", c.Incoming)
+				}
+				delete(local, c.Incoming)
+			}
 			if b.Actor == "ai" && (blank(c.Reason, c.Confidence) || !log.allowed(c.Incoming, c.Target) || c.Target != c.Incoming && c.Confidence != "high") {
 				return log, fmt.Errorf("invalid AI decision for %s", c.Incoming)
 			}
@@ -320,6 +411,9 @@ func readLog(dir *os.Root, id string) (DecisionLog, error) {
 				return log, fmt.Errorf("incomplete decision history for %s", c.Incoming)
 			}
 			effective[c.Incoming] = c.Target
+		}
+		if len(local) > 0 {
+			return log, fmt.Errorf("missing automatic decision")
 		}
 	}
 	if !maps.Equal(log.Decisions, effective) {
@@ -351,6 +445,13 @@ func (l *DecisionLog) markdown(d delta) []byte {
 		}
 		fmt.Fprintf(&out, "- **%s** · %s · `%s`\n\n  %s\n\n", plain(p.Artifact.Label), plain(p.Artifact.Type), id, plain(p.Artifact.Description))
 		for _, e := range p.Excerpts {
+			if e.Section != "" {
+				fmt.Fprintf(&out, "  %s", plain(e.Section))
+				if e.Group != "" {
+					fmt.Fprintf(&out, " › %s", plain(e.Group))
+				}
+				out.WriteString("\n\n")
+			}
 			fmt.Fprintf(&out, "  > %s · %s r%d · fragment %d · bajty %d–%d\n\n", plain(e.Quote), plain(e.DocumentID), e.Revision, e.Fragment, e.Start, e.End)
 		}
 	}
@@ -380,7 +481,9 @@ func (l *DecisionLog) markdown(d delta) []byte {
 					continue
 				}
 				who := "Ręcznie"
-				if b.Model != nil {
+				if slices.Contains(b.Automatic, id) {
+					who = "Automatycznie według reguł"
+				} else if b.Model != nil {
 					who = fmt.Sprintf("AI · %s · %s · %s pewność", plain(b.Model.Provider), plain(b.Model.Model), confidence[c.Confidence])
 				}
 				fmt.Fprintf(&out, "- %s · %s · **%s**\n\n", plain(b.At), who, choice(id, c.Target))

@@ -87,11 +87,15 @@ genesis knowledge review "$change" --auto --submit answer.json --ticket "$ticket
 
 ### Równoległa kontrola scaleń
 
-Przy `genesis process --adaptive-batching --workers 8` pierwsze partie AI oceniają tożsamości niezależnie. Do pierwszej oceny Genesis przekazuje wyłącznie cele o takim samym typie artefaktu, z pominięciem wielkości liter. Gdy żaden cel nie spełnia tego warunku, w zadaniu zostaje tylko własny UUID i model podaje uzasadnienie pozostawienia artefaktu osobno. Oryginalne dopasowania pozostają w historii przeglądu. Genesis ponownie weryfikuje odpowiedzi AI, również te zachowane sprzed filtrowania.
+W `genesis process` i `genesis knowledge review --auto` z dostawcą AI przegląd korzysta z poniższych reguł domyślnie. Opcja `process --workers 8` pozwala oceniać do ośmiu niezależnych partii naraz.
+
+1. Genesis wyklucza kandydatów innego typu (ignoruje wielkość liter) oraz scalenia obu końców tej samej relacji. Jeśli żaden cel nie pozostaje, zachowuje obiekt osobno i zapisuje powód bez pytania do AI. Zbieżność nazwy i typu nigdy sama nie wystarcza do scalenia.
+2. Model dostaje krótkie identyfikatory i wspólne listy cytatów oraz źródeł. Przy nowych propozycjach widzi również [sekcję i grupę nadrzędną](GenesisSchemas/evidence/README.md), gdy da się je ustalić z układu dokumentu. Pozwala to odróżnić np. pole „Telefon” w grupie „Siedziba” od pola o tej samej nazwie w grupie „Zespół”. Historia przeglądu zachowuje UUID, pierwotne dopasowania i pełne cytaty.
+3. Przy wznowieniu Genesis sprawdza każdą pierwszą ocenę osobno. Może ją wykorzystać po zmianie podziału na partie albo niezwiązanej części katalogu. Zmiana listy kandydatów, profili, cytatów, ich kontekstu, bezpośrednich relacji propozycji, ustawień modelu lub instrukcji wymaga zgodnego wyniku dla nowych danych.
 
 Następnie Genesis buduje w pamięci graf zależności decyzji w obrębie jednej propozycji. Uwzględnia wszystkich wcześniejszych kandydatów na cel scalenia i wcześniejsze końce relacji. Dzięki temu wybór alternatywnego celu zależy od tych samych ocen, co w przebiegu sekwencyjnym.
 
-Gdy decyzja pozwalałaby scalić artefakt z już scalonym obiektem albo połączyć oba końce jednej relacji, AI ponownie ocenia tę tożsamość z ograniczoną listą celów. Po każdej odpowiedzi ruszają kolejne gotowe zadania. Blokada w jednej gałęzi wstrzymuje jej zależne decyzje, a pozostałe gałęzie mogą zakończyć pracę. Genesis publikuje dopiero komplet zwalidowanych decyzji w pierwotnej kolejności. Po wznowieniu z innym limitem pracowników ponownie sprawdza pasujące zapisane odpowiedzi. [Liczniki w statusie](process.md#liczniki-wiedzy) pokazują postęp kontroli.
+Gdy decyzja pozwalałaby scalić artefakt z już scalonym obiektem albo połączyć oba końce jednej relacji, Genesis ogranicza listę celów. Jeżeli pozostała tylko możliwość zachowania obiektu osobno, zapisuje tę decyzję lokalnie. W pozostałych przypadkach kieruje do AI tylko tę jedną tożsamość. Po każdej odpowiedzi ruszają kolejne gotowe zadania. Blokada w jednej gałęzi wstrzymuje jej zależne decyzje, a pozostałe gałęzie mogą zakończyć pracę. Genesis publikuje dopiero komplet zwalidowanych decyzji w pierwotnej kolejności. Po wznowieniu z innym limitem pracowników ponownie sprawdza pasujące zapisane odpowiedzi. [Liczniki w statusie](process.md#liczniki-wiedzy) pokazują postęp kontroli.
 
 ## Sprawdzenie i zmiana decyzji
 

@@ -610,15 +610,18 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 
 // SynthesisProgress also separates a whole-hierarchy pass from local batches.
 type SynthesisProgress struct {
-	GlobalItems   int `json:"global_items,omitempty"`
-	GlobalChanges int `json:"global_changes,omitempty"`
-	PageImages    int `json:"page_images,omitempty"`
-	Events        int `json:"events"`
-	Links         int `json:"links"`
-	Reviewed      int `json:"reviewed"`
-	Cases         int `json:"cases"`
-	Conflicts     int `json:"conflicts"`
-	Ambiguous     int `json:"ambiguous"`
+	ReusedWindows  int `json:"reused_windows,omitempty"`
+	ReusedVerdicts int `json:"reused_verdicts,omitempty"`
+	ReusedPaths    int `json:"reused_paths,omitempty"`
+	GlobalItems    int `json:"global_items,omitempty"`
+	GlobalChanges  int `json:"global_changes,omitempty"`
+	PageImages     int `json:"page_images,omitempty"`
+	Events         int `json:"events"`
+	Links          int `json:"links"`
+	Reviewed       int `json:"reviewed"`
+	Cases          int `json:"cases"`
+	Conflicts      int `json:"conflicts"`
+	Ambiguous      int `json:"ambiguous"`
 }
 
 func runSynthesis(ctx context.Context, root, stage string, header SynthesisHeader, temporal []temporalGroup, compare []reconcileGroup, opt WorkflowOptions, generate Generate) (any, *Task, error) {
@@ -634,7 +637,17 @@ func runSynthesis(ctx context.Context, root, stage string, header SynthesisHeade
 			}
 			g.Context = nearby(sig, ids)
 		}
-		batches = append(batches, temporalBatch(ctx, g))
+		if generate == nil {
+			batches = append(batches, temporalBatch(ctx, g))
+		}
+	}
+	if stage == "temporal" && generate != nil {
+		n, err := runTemporalPipeline(ctx, root, header.Snapshot, temporal, opt, generate)
+		if err != nil {
+			return nil, nil, err
+		}
+		header.Groups = n
+		return temporalReport(header, temporal), nil, nil
 	}
 	for i := range compare {
 		g := &compare[i]
@@ -679,18 +692,23 @@ func runSynthesis(ctx context.Context, root, stage string, header SynthesisHeade
 	if opt.Ticket != "" {
 		return nil, nil, errors.New("stale ticket, prepare again")
 	}
-	header.Recorded = time.Now().UTC()
 	if stage == "temporal" {
-		r := &TemporalReport{header, []Event{}, []TemporalLink{}}
-		for _, g := range temporal {
-			r.Events = append(r.Events, g.Events...)
-			r.Links = append(r.Links, g.Links...)
-		}
-		return r, nil, nil
+		return temporalReport(header, temporal), nil, nil
 	}
+	header.Recorded = time.Now().UTC()
 	r := &ReconcileReport{header, []ReconcileCase{}}
 	for _, g := range compare {
 		r.Cases = append(r.Cases, g.cases...)
 	}
 	return r, nil, nil
+}
+
+func temporalReport(header SynthesisHeader, groups []temporalGroup) *TemporalReport {
+	header.Recorded = time.Now().UTC()
+	r := &TemporalReport{header, []Event{}, []TemporalLink{}}
+	for _, g := range groups {
+		r.Events = append(r.Events, g.Events...)
+		r.Links = append(r.Links, g.Links...)
+	}
+	return r
 }

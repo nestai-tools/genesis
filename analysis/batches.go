@@ -161,6 +161,7 @@ func failureDetail(reason string, err error) string {
 }
 
 type batchRecovery struct {
+	reuse              *revisionBatch
 	inspectMissing     func(ticket string) error
 	recoverInvalid     func([]byte) error
 	stage, part, model string
@@ -239,6 +240,12 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 	if recovery != nil && recovery.inspectMissing != nil {
 		return false, recovery.inspectMissing(task.Ticket)
 	}
+	if recovery != nil && recovery.reuse != nil {
+		if raw := recovery.reuse.previous(r.dir); raw != nil && validate(task.Ticket, raw) == nil {
+			reportTask(ctx, func(p *TaskProgress) { p.Extraction.RevisionReused++ })
+			return true, workspace.Publish(r.dir, base+".json", raw, true)
+		}
+	}
 	i, _ := ctx.Value(batchKey{}).(int)
 	// Only provider timeouts and rejected fresh answers are local to a
 	// request. Never retry a cancelled parent, corrupt cache or failed write.
@@ -263,7 +270,11 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 			}
 			return "invalid response", err
 		}
-		return "", workspace.Publish(r.dir, ".genesis/analysis/"+request.Ticket+".json", answer, true)
+		err = workspace.Publish(r.dir, ".genesis/analysis/"+request.Ticket+".json", answer, true)
+		if err == nil && recovery != nil && recovery.reuse != nil && request.Ticket == task.Ticket {
+			recovery.reuse.remember(r.dir, request.Ticket, answer)
+		}
+		return "", err
 	}
 	var failures []batchFailure
 	call := func(ctx context.Context, alternate bool) (string, error) {

@@ -61,6 +61,11 @@ func indexState(dir *os.Root, inv *inventory, v *View) (indexes.State, error) {
 	}
 	s := indexes.State{Format: indexes.Format, Head: workspace.ProjectionHead(dir.Name()), Space: space, Accepted: v.Snapshot, Model: indexes.Model, Phase: "accepted"}
 	keys := []string{indexes.Format, s.Model, s.Accepted}
+	if raw, err := dir.ReadFile("schemas/state.json"); err == nil {
+		keys = append(keys, digest(raw))
+	} else if !os.IsNotExist(err) {
+		return s, err
+	}
 	for _, d := range inv.Documents {
 		keys = append(keys, d.ID, d.SHA, d.StructureSHA, fmt.Sprint(d.Revision), strings.Join(d.Tags, "\x1f"))
 		if raw, err := dir.ReadFile("documents/" + d.ID + "/media/manifest.json"); err == nil {
@@ -227,6 +232,7 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 		}
 		defer func() { finish(success) }()
 	}
+	data.Rebuild = opt.Rebuild
 	if err := runtime.Build(ctx, &s, data); err != nil {
 		return result, err
 	}
@@ -265,6 +271,9 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 	err = workspace.RecordPublication(root, s.Space, old.Generation, func() error {
 		scope, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
+		if !opt.Rebuild && s.Phase == "draft" && old.Format == s.Format && old.Backend == s.Backend && old.Space == s.Space {
+			return runtime.Recycle(scope, old)
+		}
 		return runtime.Drop(scope, old)
 	})
 	if err != nil {

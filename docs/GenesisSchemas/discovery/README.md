@@ -31,7 +31,9 @@ Starsze raporty mogą zawierać `hierarchy.schema_sha256` i propozycje `kind=hie
 
 ## Grupowanie porównań
 
-W `--plan --json` pole `comparisons` oznacza liczbę porównań, a `pending_groups` liczbę zadań pierwszego przebiegu. W nowym raporcie odpowiadają im `comparisons` i `groups`. Genesis łączy od dwóch do czterech kolejnych porównań z tym samym `via`, po maksymalnie cztery przesłanki. Limit wynosi 24 000 bajtów JSON przed usunięciem powtórzeń, z pominięciem opcjonalnych podpowiedzi indeksu.
+W `--plan --json` pole `comparisons` oznacza liczbę porównań, a `pending_groups` liczbę zadań pierwszego przebiegu. W nowym raporcie odpowiadają im `comparisons` i `groups`. Genesis łączy od dwóch do czterech kolejnych porównań z tym samym `via`. Łączny budżet to 24 000 bajtów JSON. Dla każdego porównania Genesis bierze większą z dwóch wielkości, rozmiar danych z pełnymi UUID i cytatami przed usunięciem powtórzeń albo rozmiar skróconego zapytania z kontekstem źródła. Pomija przy tym opcjonalne podpowiedzi indeksu. Większe porównanie dostaje własne zadanie. Liczba relacji w dokumencie nie ogranicza już sama w sobie łączenia porównań.
+
+Dostawca AI używa krótkich identyfikatorów lokalnych, np. `#1`. Pierwsze wystąpienie `source.id` w danym zadaniu zawiera dosłowny cytat i dokument oraz dostępne pola `section` i `group`. Kolejne wystąpienia tego samego dowodu wskazują jego identyfikator. Przy odbiorze odpowiedzi Genesis przywraca UUID, sprawdza dowody każdego porównania i odtwarza kolejność wyników. Protokół `--prepare` / `--submit` i opublikowany raport zachowują pełne UUID.
 
 W połączonym zadaniu `comparisons[].premise_indices` wskazują pozycje w `premises` numerowane od 1. Przykład poprawnej odpowiedzi dla dwóch porównań bez nowych wniosków wygląda tak.
 
@@ -39,7 +41,15 @@ W połączonym zadaniu `comparisons[].premise_indices` wskazują pozycje w `prem
 {"comparisons":[{"id":1,"answer":{"proposals":[]}},{"id":2,"answer":{"proposals":[]}}]}
 ```
 
-Każde porównanie wymaga własnego wyniku. Genesis sprawdza cytaty wyłącznie w przypisanym zestawie, przywraca kolejność porównań i usuwa duplikaty przed osobną recenzją. Pojedyncze zadanie zachowuje dotychczasowy format.
+Każde porównanie wymaga własnego wyniku. Genesis sprawdza cytaty wyłącznie w przypisanym zestawie, przywraca kolejność porównań i usuwa duplikaty przed osobną recenzją. Dla pojedynczego porównania model nadal zwraca obiekt z tablicą `proposals`.
+
+### Ponowne użycie porównań
+
+Genesis odrzuca zestawy bez dwóch różnych obiektów końcowych popartych różnymi dowodami z co najmniej dwóch dokumentów. Istniejąca relacja sama w sobie nie wyklucza innego powiązania między tą samą parą.
+
+W trybie z dostawcą AI Genesis zapisuje w `.genesis/analysis/` sprawdzone wyniki poszczególnych porównań, także puste. Przy zmianie katalogu lub składu grupy odtwarza pasujące wyniki i ponownie sprawdza powiązanie dowodów z obiektami. Tożsamość porównania zależy od danych źródeł, ich adresów i kontekstu, etykiet, relacji, uwag z kontroli, wskazówek indeksu, instrukcji, schematu odpowiedzi i ustawień modelu. Po użyciu modelu zapasowego Genesis zachowuje wyniki w zapisach partii z informacją o modelu.
+
+Identyfikatory proponowanych relacji powstają na nowo dla bieżącego stanu wiedzy. Niezależna recenzja obejmuje całą grupę po usunięciu duplikatów. Zmiana konkurencyjnych propozycji lub kontekstu grupy wymaga ponownego sprawdzenia jej przez recenzenta. Plik raportu powstaje po sprawdzeniu kompletności recenzji i aktualności źródeł.
 
 ## Relacje między dokumentami
 

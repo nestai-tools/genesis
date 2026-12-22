@@ -76,7 +76,7 @@ Seria kończy się przed następnym etapem, np. Relation Discovery lub Temporal.
 Poniższe polecenie odpowiada wyborowi `Review` w terminalu z limitem czterech wywołań. Wymaga `knowledge.review` na początku planu. Do pojedynczej recenzji w CLI wystarczy `genesis process --next`.
 
 ```bash
-genesis process --workspace library --next --review-series --adaptive-batching --workers 4
+genesis process --workspace library --next --review-series --workers 4
 ```
 
 `p` wstrzymuje pobieranie kolejnych partii. Podczas `PAUSING` trwające wywołania mogą dokończyć pracę i zapisać wyniki. Jeśli nie ma już kolejnej partii, etap może się zakończyć. W stanie `PAUSED` możesz zamknąć pulpit i wznowić ten sam działający proces klawiszem `r` po ponownym otwarciu `--watch`. Pauza wymaga procesu uruchomionego wersją Genesis obsługującą sterowanie. Po zakończeniu procesu przez system można ponownie wydać jego polecenie i wykorzystać zapisane wyniki.
@@ -105,7 +105,8 @@ W `genesis status` i `status --watch` tabela `KNOWLEDGE` porównuje liczbę arte
 - **APPROVED** pokazuje liczby w zatwierdzonym grafie workspace, łącznie z historią. Po publikacji `PUBLISHED` podaje liczbę unikalnych identyfikatorów artefaktów. Jeśli część dowodów dotyczy starszych wydań, `CURRENT` wskazuje liczbę aktualnych.
 - **CROSS-CHECK** zalicza grupę artefaktów po sprawdzeniu wszystkich części wszystkich dokumentów. Pokazuje liczbę uwag, konfliktów, niejednoznaczności i nowych proponowanych relacji. Ta sama trójka identyfikatora źródła, predykatu i identyfikatora celu jest liczona tylko raz. Relacje już obecne w grafie lub badanych propozycjach są pomijane w liczniku nowych relacji.
 - **REVIEW** dotyczy aktualnego dokumentu. Kandydat to nowy artefakt z przynajmniej jednym możliwym dopasowaniem. Panel zlicza rozpatrzonych kandydatów, decyzje o scaleniu i decyzje o średniej lub niskiej pewności. Ponowna ocena aktualizuje poprzednią decyzję. Liczby zatwierdzone zmieniają się dopiero po publikacji.
-- **MERGE CHECKS** pokazuje dodatkowe oceny tożsamości w `knowledge.review`. Przykładowo AI zaproponowało scalenie B z A, a następnie C z B. Po pierwszym scaleniu B przestaje być samodzielnym celem. Genesis pyta o C jeszcze raz, z listą dostępnych celów. Podobnie sprawdza scalenia, które połączyłyby oba końce jednej relacji. W trybie `process --adaptive-batching --workers 8` Genesis może równolegle sprawdzać do ośmiu niezależnych decyzji. Zależne oceny czekają na wynik wcześniejszego scalenia. Kontrola tożsamości działa niezależnie od `knowledge.reconcile`.
+- **LOCAL** podaje, ile obiektów Genesis pozostawił osobno według reguł (`review.automatic`) oraz ile pierwszych ocen pobrał z pamięci (`review.reused_decisions`). Wcześniejsza ocena podlega ponownej kontroli zależności.
+- **MERGE CHECKS** pokazuje dodatkowe oceny tożsamości w `knowledge.review`. Przykładowo AI zaproponowało scalenie B z A, a następnie C z B. Po pierwszym scaleniu B przestaje być samodzielnym celem. Jeśli istnieje inny dopuszczalny cel, Genesis pyta o C jeszcze raz. W przeciwnym razie zachowuje C osobno. Podobnie sprawdza scalenia, które połączyłyby oba końce jednej relacji. Przy `process --workers 8` Genesis może równolegle sprawdzać do ośmiu niezależnych decyzji. Zależne oceny czekają na wynik wcześniejszego scalenia. Kontrola tożsamości działa niezależnie od `knowledge.reconcile`.
 
 Mapa zachowuje liczbę partii z pierwszego przeglądu. Wiersz `RECHECKS` pokazuje osobny wskaźnik dla każdego pracownika. Pod klawiszem `b` widać numer oceny i czas wywołania. `queued` liczy gotowe zadania czekające na pracownika, `waiting on dependencies` liczy kandydatów czekających na wcześniejsze decyzje. Niektórzy z nich zostaną rozstrzygnięci lokalnie. `rechecked` liczy ukończone dodatkowe oceny, a `retries` ponowienia po błędzie walidacji lub przekroczeniu czasu.
 
@@ -209,7 +210,7 @@ Proces kończy się przed indeksowaniem, wykrywaniem schematu, ekstrakcją wiedz
 
 ```bash
 genesis process --workspace library --until knowledge --dry-run
-genesis process --workspace library --until knowledge --adaptive-batching --workers 8
+genesis process --workspace library --until knowledge --workers 8
 ```
 
 `--until knowledge` obejmuje brakujące struktury, Markdown, potrzebne przygotowanie schematu oraz ekstrakcję do `knowledge/changes/`. Kończy pracę przed recenzją tożsamości, zatwierdzeniem, indeksowaniem i dalszą syntezą. Zapisane propozycje są pomijane przy wznowieniu. Zachowaj granicę również w poleceniach `--prepare` i `--submit`. Zwykłe `genesis status` pokazuje kolejkę całego projektu.
@@ -228,9 +229,9 @@ Po włączeniu [projekcji lokalnych](indexes.md) `add` rejestruje w grafie impor
 1. Genesis odtwarza brakujący Markdown, dzieli nowe źródła na sekcje i sprawdza zakresy bloków. Przy włączonym [profilu](profiles.md) AI może podczas tej samej lektury zaproponować typy, pola i relacje. Krok `schema.discover` zbiera poprawne wyniki lokalnie i zleca AI sprawdzenie brakujących bloków. Po `schema.review` ekstrakcja korzysta z zatwierdzonego słownika. Nowe pojęcia w szkicach mogą wywołać dodatkową ocenę. `schema.enrich` uzupełnia wybrane fragmenty starszych dokumentów.
 2. Przy aktywnych [indeksach lokalnych](indexes.md) Genesis odświeża je przed etapami korzystającymi z indeksów. Jeśli po relacjach czeka uzupełnienie hierarchii, jedno odświeżenie obejmuje wyniki obu etapów. Domyślnie przechodzi od ekstrakcji do przeglądu tożsamości. [Opcjonalny audyt](#opcjonalny-cross-check) można zlecić przed tym przeglądem.
 3. Auto review zatwierdza propozycje kolejnych dokumentów po kolei, aby następna propozycja widziała poprzednie decyzje. W obrębie dokumentu niezależne [kontrole scaleń](knowledge.md#równoległa-kontrola-scaleń) mogą działać równolegle. Polecenie `genesis knowledge review <sha>` pokazuje uzasadnienia i pozwala zastosować `--override`.
-4. [Relation Discovery](GenesisSchemas/discovery/README.md) wykrywa wspólne artefakty w relacjach z różnych dokumentów. Kilka małych porównań z tym samym wspólnym artefaktem może trafić do jednego zadania. Każde wymaga osobnego wyniku, także pustego. Osobny przebieg AI sprawdza każdą propozycję. Tylko zatwierdzone wnioski pojawiają się na kartach jako `inferred`. Bez grup Genesis pomija ten etap.
-5. [Structural Discovery](GenesisSchemas/structural-discovery/README.md) odpowiada za wszystkie brakujące przypisania do rodziców według reguł profilu. Może działać także w projekcie z jednym dokumentem. AI analizuje układ dokumentu, proponuje brakujące kontenery i zleca osobną recenzję ścieżek. Następnie [globalna recenzja](GenesisSchemas/structural-global-review/README.md) porównuje całość i weryfikuje korekty. W `watch` etap nosi nazwę `Hierarchy`. W ocenie struktury, ekstrakcji i recenzji hierarchii dostawca może poprosić o [wybrane strony PDF](GenesisSchemas/structure/README.md#oryginalne-strony-i-układ).
-6. [Temporal](GenesisSchemas/temporal/README.md) korzysta z przypisania artefaktów do bloków zbudowanego podczas odczytu zatwierdzonej wiedzy. Analizuje zdarzenia i zleca osobną recenzję. Po dodaniu dokumentu może ponownie wykorzystać oba wyniki dla niezmienionych partii. `genesis timeline --workspace library` pokazuje wynik.
+4. [Relation Discovery](GenesisSchemas/discovery/README.md) wykrywa wspólne artefakty w relacjach z różnych dokumentów. Do czterech porównań z tym samym wspólnym artefaktem może trafić do jednego zadania w ramach budżetu danych. Każde wymaga osobnego wyniku, także pustego. Osobny przebieg AI sprawdza każdą propozycję. Tylko zatwierdzone wnioski pojawiają się na kartach jako `inferred`. Bez grup Genesis pomija ten etap.
+5. [Structural Discovery](GenesisSchemas/structural-discovery/README.md) uzupełnia brakujące przypisania do rodziców według reguł profilu. Może działać także w projekcie z jednym dokumentem. Genesis łączy fragmenty z tego samego wydania i wykorzystuje kontekst grup z ekstrakcji. AI proponuje brakujące poziomy hierarchii i osobno recenzuje ścieżki. Następnie [globalna recenzja](GenesisSchemas/structural-global-review/README.md) porównuje całość i weryfikuje korekty. W `watch` etap nosi nazwę `Hierarchy`. W ocenie struktury, ekstrakcji i recenzji hierarchii dostawca może poprosić o [wybrane strony PDF](GenesisSchemas/structure/README.md#oryginalne-strony-i-układ).
+6. [Temporal](GenesisSchemas/temporal/README.md) korzysta z przypisania artefaktów do bloków i dat z zatwierdzonych twierdzeń. Z dostawcą AI łączy małe fragmenty i zleca osobną recenzję gotowych wyników już podczas ekstrakcji. Obie fazy współdzielą limit `--workers`. Polecenie `genesis timeline --workspace library` pokazuje wynik.
 7. Genesis porównuje wydania tylko dla dokumentów z wcześniejszą zatwierdzoną rewizją i weryfikuje aktualność projekcji. Pierwsze zatwierdzenie tworzy punkt odniesienia.
 
 `--workers` ogranicza równoległość do 1–32 wywołań, domyślnie jednego. Równolegle mogą pracować analizy różnych dokumentów oraz niezależne partie kontroli i porównania. Po przerwaniu ponów komendę z tymi samymi ustawieniami. Genesis odtwarza plan z zapisanych wyników. Poprawne partie analizy, kontroli i porównania pozostają w lokalnym `.genesis/analysis/`. W razie blokady sprawdź przyczynę w `status --watch` pod klawiszem `b`. Przy kilku otwartych propozycjach tego samego wydania sprawdź je osobno przez `knowledge review`. Lokalne zmiany w generowanych plikach wymagają zachowania lub przywrócenia przed przebudową.
@@ -277,21 +278,27 @@ Pasujący [raport](GenesisSchemas/crosscheck/README.md) może nadal dostarczać 
 ### Równoległe partie jednego dokumentu
 
 ```bash
-genesis process --workspace library --provider codex --workers 8 \
-  --batch-sections 4 --batch-bytes 16000 --adaptive-batching \
-  --effort medium
+genesis process --workspace library --provider codex --workers 8
 ```
 
-Każda z opcji `--batch-sections`, `--batch-bytes` i `--adaptive-batching` włącza niezależne partie ekstrakcji wiedzy w trybie dostawcy. Domyślne wartości w tym trybie to 4 sąsiednie sekcje i 16 000 bajtów tekstu źródłowego. Zakresy opcji to odpowiednio 1–16 oraz 1–64 000. Jedna partia obejmuje najwyżej 128 bloków. Genesis zachowuje granice sekcji, gdy to możliwe. Pojedynczy większy blok trafia do osobnej partii. Tryb adaptacyjny może dalej dzielić tabelę wewnątrz bloku. Limit bajtów pomija instrukcje, metadane oraz odpowiedź modelu. Struktura nadal powstaje w kolejności tekstu.
+Polecenie `genesis process` z dostawcą AI automatycznie grupuje tekst do ekstrakcji wiedzy. Domyślnie jedna partia obejmuje do 4 sąsiednich sekcji, a docelowy rozmiar tekstu to 16 000 bajtów. Możesz zmienić te ustawienia przez `--batch-sections` (1–16) i `--batch-bytes` (1–64 000). Jedna partia obejmuje najwyżej 128 bloków. Genesis zachowuje granice sekcji, gdy to możliwe. Pojedynczy większy blok trafia do osobnej partii. Genesis może dodatkowo podzielić tabelę wewnątrz bloku. Limit bajtów pomija instrukcje, metadane oraz odpowiedź modelu. Struktura nadal powstaje w kolejności tekstu.
 
 `--workers` ogranicza sumę wywołań dla wszystkich dokumentów jednego procesu. Można zmienić ten limit przy wznowieniu. Zachowaj pozostałe ustawienia, aby wykorzystać pamięć podręczną. Genesis odtwarza ciąg wcześniejszych zwalidowanych partii sekwencyjnych, grupuje pozostały tekst i zapisuje każdą poprawną odpowiedź niezależnie. Dlatego liczba partii może zmaleć mimo identycznego zakresu źródeł. [Słownik cytatów](GenesisSchemas/knowledge-batch/README.md) ogranicza powtórzenia w odpowiedzi. Genesis scala wyniki w kolejności tekstu, sprawdza dowody i publikuje kompletną propozycję.
 
+### Wartości i kolejne wersje dokumentu
+
+Domyślny przebieg obejmuje [dobór modelu do partii](models.md#model-dla-prostych-partii) oraz [lokalne odczytywanie wartości](GenesisSchemas/knowledge-batch/README.md#potwierdzanie-wartości). Model rozstrzyga, do czego odnoszą się odczytane liczby i daty. W `status --watch` wiersz `SIMPLE` pokazuje liczbę wywołań lżejszego modelu, a `REVISION` liczbę partii odzyskanych z wcześniejszej wersji.
+
+Po dodaniu nowej wersji pod tym samym identyfikatorem Genesis porównuje każdą partię z poprzednimi. Wymaga zgodności tekstu, numerów bloków i stron, kontekstu sekcji, wskazówek, znanych obiektów, profilu, instrukcji i modelu. Pliki `.genesis/analysis/*.reuse` wskazują sprawdzone odpowiedzi tekstowe. Genesis ponownie weryfikuje je na aktualnym źródle i wyznacza nowe adresy cytatów. Odpowiedź korzystająca z obrazu strony lub z modelu zapasowego nie trafia do tego indeksu.
+
+Zmiana jednego bloku wymaga ponownego przetworzenia całej jego partii. Przy częstych poprawkach `--batch-sections 1` ogranicza ten zakres, ale zwiększa liczbę zapytań i powtórzeń instrukcji w pierwszym przebiegu. [Test dwóch wersji PDF-u](../analysis/schema_focus_pdf_test.go) wymienia ostatnią stronę. Przy jednej sekcji na stronę domyślny przebieg powtarza partię ze stronami 9–10. Przy `--batch-sections 1` powtarza tylko stronę 10.
+
 ### Wznowienie ekstrakcji artefaktów
 
-Po usunięciu przyczyny przerwania uruchom ponownie `genesis process --workspace library --until knowledge --adaptive-batching --workers 8` z ustawieniami partii użytymi podczas ekstrakcji. Genesis odtwarza zapisane podziały i ponownie waliduje zapisane odpowiedzi. Jeśli struktury dokumentów mają już zatwierdzony schemat, `--until knowledge` odkłada ocenę nowych pól wykrytych w propozycjach do pełnego przebiegu. Zachowuje przy tym wymóg skanowania nowych struktur i recenzji oczekujących zmian schematu.
+Po usunięciu przyczyny przerwania uruchom ponownie `genesis process --workspace library --until knowledge --workers 8` z ustawieniami partii użytymi podczas ekstrakcji. Genesis odtwarza zapisane podziały i ponownie waliduje zapisane odpowiedzi. Jeśli struktury dokumentów mają już zatwierdzony schemat, `--until knowledge` odkłada ocenę nowych pól wykrytych w propozycjach do pełnego przebiegu. Zachowuje przy tym wymóg skanowania nowych struktur i recenzji oczekujących zmian schematu.
 
 1. Po błędzie walidacji model podstawowy ponawia zadanie ze wskazaniem błędu. Przykładowo `mentions[2]` oznacza trzecią wzmiankę. Model dostaje oryginalny zakres źródła i wskazówki do poprawy.
-2. Przy `--adaptive-batching` Genesis dzieli trudne partie według sekcji, bloków lub wierszy tabeli. Zachowuje osobno każdą poprawną część.
+2. Genesis automatycznie dzieli trudne partie według sekcji, bloków lub wierszy tabeli. Zachowuje osobno każdą poprawną część.
 3. Gdy dalszy podział jest niedostępny, po dwóch nieudanych próbach lub przekroczeniach czasu [model zapasowy](models.md#model-zapasowy-dla-ekstrakcji) dostaje jedną próbę. Genesis stosuje te same reguły walidacji. Jeżeli wynik nadal jest błędny, oznacza tę część jako `blocked` i kończy pozostałe niezależne zadania.
 
 `status --watch` pokazuje w wierszu `FALLBACK` model, liczbę poprawnych odpowiedzi względem liczby wywołań i liczbę odpowiedzi odzyskanych z pamięci podręcznej. Klawisz `b` otwiera szczegóły blokad. W `.genesis/analysis/<ticket>.failures` znajdziesz numer partii, dokument, pierwszy blok, ewentualny zakres wierszy, model i przyczynę odrzucenia dla prób danego zadania. Plik pomija cytaty i odrzucone odpowiedzi. Zatwierdzony przez walidator wynik ma osobny wpis w pamięci podręcznej, a [metadane przebiegu](GenesisSchemas/run/README.md) wskazują model, który go wygenerował.
@@ -299,11 +306,13 @@ Po usunięciu przyczyny przerwania uruchom ponownie `genesis process --workspace
 ### Wznowienie Relation Discovery
 
 ```bash
-genesis process --workspace demo2 --provider codex --workers 8 --adaptive-batching --discovery-fallback
+genesis process --workspace demo2 --provider codex --workers 8 --discovery-fallback
 genesis status --workspace demo2 --watch
 ```
 
 Podgląd uruchom w drugim terminalu. Przy wznowieniu zachowaj ustawienia modelu podstawowego i ten sam sposób uruchomienia. `process` może korzystać ze wskazówek indeksów, więc osobna komenda `knowledge discover` może przygotować inne zadania. Genesis ponownie waliduje zapisane odpowiedzi. Jeżeli zgadzają się wejście, model, instrukcje i schemat, nie wysyła tych zadań do dostawcy.
+
+Domyślnie Genesis sprawdza też [wyniki pojedynczych porównań](GenesisSchemas/discovery/README.md#ponowne-użycie-porównań), w tym porównań bez nowych relacji. Wiersz `LOCAL` w podglądzie pokazuje, ile porównań odtworzono (`discovery.reused_comparisons`). Liczba grup w planie obejmuje także te, które mogą zostać obsłużone z pamięci. Zmiana składu grupy może wymagać nowej recenzji jej propozycji.
 
 Gdy model zwróci nieprawidłową propozycję, dostaje jedną próbę poprawki z informacją o błędzie. Kolejna porażka lub przekroczenie czasu uruchamia podział, jeśli jest możliwy. Najpierw rozdziela połączone porównania. W pojedynczym porównaniu Genesis dzieli sąsiadów wspólnego artefaktu po stronie jednego dokumentu, zachowując po drugiej stronie komplet przesłanek. Grupa może zostać podzielona najwyżej dwukrotnie wzdłuż każdej gałęzi, do czterech części. Po scaleniu odpowiedzi i usunięciu duplikatów następuje niezależny przegląd. Recenzent otrzymuje propozycje z jednej grupy razem, aby móc porównać konkurencyjne wnioski.
 
@@ -311,7 +320,13 @@ Opcja `--discovery-fallback` w `process` i `knowledge discover` umożliwia dodat
 
 W `status --watch` sprawdź liczbę ponowień, podziałów i wywołań modelu zapasowego. Przy blokadzie `blocked[].part` wskazuje gałąź podziału (np. `LR`), a `detail` wyjaśnia odrzucenie. Szczegóły prób dla danego zadania zapisują się w `.genesis/analysis/<ticket>.failures` z nazwą modelu i etapem, bez odrzuconych odpowiedzi i cytatów. Kody błędów obejmują m.in. nieznany identyfikator dowodu, użycie wspólnego artefaktu jako końca relacji i brak potwierdzenia po obu stronach.
 
+### Wznowienie Structural Discovery
+
+Przy ponownym uruchomieniu z tym samym modelem Genesis sprawdza [zapisane oceny poszczególnych kart](GenesisSchemas/structural-discovery/README.md#grupowanie-i-ponowne-użycie-ocen). Jeśli zmieniła się tylko grupa nadrzędna jednego pola, pozostałe pola o niezmienionych danych mogą zachować swoje propozycje i recenzje. Wiersz `LOCAL` w podglądzie pokazuje liczbę odtworzonych ścieżek (`synthesis.reused_paths`). Nowy stan wiedzy nadal wymaga wspólnej recenzji hierarchii i osobnej weryfikacji zaproponowanych zmian.
+
 ### Wznowienie Temporal
+
+Po dodaniu dokumentu lub nowej wersji Genesis może [ponownie wykorzystać wyniki](GenesisSchemas/temporal/README.md#ponowne-użycie-wyników) niezmienionych fragmentów i oceny niezależnych grup zdarzeń. W `status --watch` wiersz `LOCAL` pokazuje liczbę odtworzonych fragmentów (`synthesis.reused_windows`) i decyzji (`synthesis.reused_verdicts`).
 
 Relacja wymaga dwóch zaakceptowanych zdarzeń. Gdy AI próbuje ją zatwierdzić mimo odrzuconego lub niejednoznacznego zdarzenia, Genesis zapisuje korektę w historii i kontynuuje pracę. W `watch` wiersz `TEMPORAL` pokazuje liczbę niejednoznacznych decyzji. [Reguły walidatora](GenesisSchemas/temporal/README.md#kiedy-niejednoznaczność-pozwala-kontynuować) określają również, kiedy po dwóch próbach można bezpiecznie uzupełnić brakującą decyzję.
 
@@ -328,7 +343,7 @@ W podglądzie `splits` liczy nowe podziały. W przypadku blokady `blocked[].part
 
 ### Podział tabel i obsługa błędów
 
-Podczas ekstrakcji `--adaptive-batching` wydziela długie tabele z grupy sekcji. Rozpoznaje wyraźne końce wierszy w tabelach LaTeX (`longtable`, `tabular`, `tabular*`, `tabularx`) i w tabelach Markdown z separatorem nagłówka. Obsługuje tabele mieszczące się w jednym bloku. Gdy nie potrafi bezpiecznie wyznaczyć granic wierszy, pozostawia blok w całości. Tabele powyżej 24 rozpoznanych wierszy dzieli przed pierwszym zapytaniem na części po najwyżej 24 wiersze. Model dostaje również nagłówek jako kontekst. [Walidacja cytatów](GenesisSchemas/knowledge-batch/README.md) zachowuje oryginalny numer bloku i adresy bajtowe.
+Podczas ekstrakcji Genesis automatycznie wydziela długie tabele z grupy sekcji. Rozpoznaje wyraźne końce wierszy w tabelach LaTeX (`longtable`, `tabular`, `tabular*`, `tabularx`) i w tabelach Markdown z separatorem nagłówka. Obsługuje tabele mieszczące się w jednym bloku. Gdy nie potrafi bezpiecznie wyznaczyć granic wierszy, pozostawia blok w całości. Tabele powyżej 24 rozpoznanych wierszy dzieli przed pierwszym zapytaniem na części po najwyżej 24 wiersze. Model dostaje również nagłówek jako kontekst. [Walidacja cytatów](GenesisSchemas/knowledge-batch/README.md) zachowuje oryginalny numer bloku i adresy bajtowe.
 
 Po przekroczeniu czasu dostawcy Genesis dzieli partię między sekcjami, blokami lub wierszami tabeli. Przy niepoprawnej odpowiedzi najpierw daje modelowi jedną próbę korekty. Po drugiej nieudanej próbie stosuje podział, jeśli jest dostępny. Każda poprawna część zostaje zapisana osobno. Po wznowieniu Genesis odczyta również zgodne odpowiedzi ekstrakcji sprzed wprowadzenia strategii dla indeksów i tabel, ponownie sprawdzając cytaty i powiązania.
 
@@ -336,7 +351,7 @@ Pojedyncze żądanie, którego nie można już podzielić, dostaje jedną dodatk
 
 Po wyczerpaniu dostępnych prób Genesis zapisuje blokadę w `progress.tasks[].blocked` w lokalnym `.genesis/progress.json`. Przyczyna to `provider timeout` albo `invalid response`. Poprawne dokumenty mogą uzyskać własne kompletne propozycje. Po zakończeniu niezależnych zadań `progress.phase` przyjmuje wartość `blocked`, polecenie kończy się błędem, a Go zwraca `analysis.ErrBlocked` rozpoznawalny przez `errors.Is`. Genesis nie publikuje niekompletnej propozycji i nie przechodzi do następnego etapu. Po sprawdzeniu przyczyny ponów tę samą komendę. Nowe uruchomienie wczyta zapisane odpowiedzi i odnowi limit prób dla brakujących części.
 
-Samo `--adaptive-batching` nie uruchamia audytu. W połączeniu z `--crosscheck strict` pozwala czytać do 64 000 bajtów tekstu naraz i dzielić okna przy zachowaniu pełnego zakresu. `--group-size` steruje liczbą artefaktów w grupie. Auto review może oceniać równolegle grupy tożsamości w jednej propozycji. W razie kolizji między decyzjami model dostaje do ponownej oceny konkretną tożsamość z listą dozwolonych celów. Zatwierdzanie kolejnych propozycji nadal odbywa się po kolei.
+Samo `--adaptive-batching` nie uruchamia audytu. W połączeniu z `--crosscheck strict` pozwala czytać do 64 000 bajtów tekstu naraz i dzielić okna przy zachowaniu pełnego zakresu. `--group-size` steruje liczbą artefaktów w grupie. Przegląd tożsamości domyślnie ocenia niezależne grupy w jednej propozycji równolegle do limitu `--workers`. Model ponownie ocenia tylko te kolizje między decyzjami, dla których pozostaje przynajmniej jeden dopuszczalny cel scalenia. Zatwierdzanie kolejnych propozycji nadal odbywa się po kolei.
 
 ## Agent i interfejs
 

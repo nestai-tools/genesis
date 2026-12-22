@@ -36,5 +36,8 @@ func IndexDetails(x analysis.IndexProgress) []string {
 	if x.Backend != "pgvector" && x.TotalNodes > 0 {
 		rows = append(rows, fmt.Sprintf("Neo4j  %s/%s nodes · %s/%s edges", number(x.Nodes), number(x.TotalNodes), number(x.Edges), number(x.TotalEdges)))
 	}
+	if x.ReusedNodes > 0 || x.ReusedEdges > 0 {
+		rows = append(rows, fmt.Sprintf("Neo4j reused %s nodes · %s edges", number(x.ReusedNodes), number(x.ReusedEdges)))
+	}
 	return rows
 }

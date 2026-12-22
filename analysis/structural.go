@@ -76,6 +76,18 @@ type structuralInput struct {
 	groups []structuralGroup
 }
 
+// Keep the original source window budget independent of optional layout
+// hints. The packer accounts for those hints in the actual request size.
+func (h hierarchyCase) windowCost() int {
+	h.Child.Evidence.Group = ""
+	h.Parents = slices.Clone(h.Parents)
+	for i := range h.Parents {
+		h.Parents[i].Evidence.Group = ""
+	}
+	raw, _ := json.Marshal(h)
+	return len(raw)
+}
+
 // Skip manual rejections in Relation Discovery. A structural pass must not
 // silently override a human decision through an intermediate container.
 func (v *View) structuralInput(b SchemaBundle) structuralInput {
@@ -182,8 +194,7 @@ func (v *View) structuralInput(b SchemaBundle) structuralInput {
 			end, n, size := start, 0, 0
 			for n < min(8, len(remaining)) {
 				stop := remaining[n].Child.Evidence.Block - blocks[0].Block + 1
-				raw, _ := json.Marshal(remaining[n])
-				cost := len(raw)
+				cost := remaining[n].windowCost()
 				for _, p := range blocks[end:stop] {
 					cost += len(p.Text)
 				}
@@ -209,33 +220,31 @@ func (v *View) structuralInput(b SchemaBundle) structuralInput {
 	return in
 }
 func (in structuralInput) plan() map[string]int {
-	counts := map[string]int{"groups": len(in.groups), "subjects": 0}
-	if len(in.groups) > 0 {
+	packs := structuralPacks(in.groups, structuralStage, true)
+	counts := map[string]int{"groups": len(packs), "subjects": 0}
+	if len(packs) > 0 {
 		counts["global"] = 1
 	}
 	docs := map[string]bool{}
-	for _, g := range in.groups {
-		docs[g.Document] = true
-		counts["subjects"] += len(g.Cases)
-		raw, _ := json.Marshal(g)
-		counts["tokens"] += projection.Tokens(string(raw))
+	for _, p := range packs {
+		docs[p[0].Document] = true
+		counts["subjects"] += p.count()
+		counts["tokens"] += projection.Tokens(string(p.bytes(structuralStage)))
 	}
 	counts["documents"] = len(docs)
 	return counts
 }
 
 func (in structuralInput) propose(g *structuralGroup, raw []byte) error {
-	var reply struct{ Proposals []StructuralProposal }
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	p := structuralPack{*g}
+	if err := in.applyStructuralPack(p, structuralStage, nil, raw); err != nil {
 		return err
 	}
-	proposals := map[string]StructuralProposal{}
-	for _, p := range reply.Proposals {
-		proposals[p.Subject] = p
-	}
-	if len(reply.Proposals) != len(g.Cases) {
-		return validationIssue("return one proposal per child, including unresolved cases")
-	}
+	g.Findings = p[0].Findings
+	return nil
+}
+
+func (in structuralInput) applyPaths(g *structuralGroup, proposals map[string]StructuralProposal) error {
 	var findings []StructuralFinding
 	for _, h := range g.Cases {
 		p, ok := proposals[h.Child.ID]
@@ -276,19 +285,14 @@ func (in structuralInput) propose(g *structuralGroup, raw []byte) error {
 	return nil
 }
 func (g *structuralGroup) review(raw []byte) error {
-	var reply struct {
-		Verdicts []struct{ ID, Decision, Reason string }
-	}
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	votes, err := (*localRefs)(nil).structuralVotes(raw, len(g.Findings))
+	if err != nil {
 		return err
 	}
-	if len(reply.Verdicts) != len(g.Findings) {
-		return validationIssue("expected one verdict per finding")
-	}
-	votes := map[string]Judgment{}
-	for _, d := range reply.Verdicts {
-		votes[d.ID] = judgment("ai", d.Decision, d.Reason)
-	}
+	return g.applyVotes(votes)
+}
+
+func (g *structuralGroup) applyVotes(votes map[string]structuralVerdict) error {
 	checked := slices.Clone(g.Findings)
 	for i, f := range checked {
 		j, ok := votes[f.ID]
@@ -298,61 +302,23 @@ func (g *structuralGroup) review(raw []byte) error {
 		if j.Decision == "accept" && (f.Confidence != "high" || f.unresolved()) {
 			return validationIssue("cannot accept unresolved or uncertain path " + f.ID)
 		}
-		checked[i].History = []Judgment{j}
+		checked[i].History = []Judgment{judgment("ai", j.Decision, j.Reason)}
 	}
 	g.Findings = checked
 	return nil
 }
 func (in structuralInput) run(ctx context.Context, root string, header SynthesisHeader, opt WorkflowOptions, generate Generate) (any, *Task, error) {
-	for _, stage := range []string{structuralStage, structuralStage + "-review"} {
-		var batches []workflowBatch
-		for i := range in.groups {
-			g := &in.groups[i]
-			g.Stage = stage
-			var pages []PageRef
-			for _, p := range g.Blocks {
-				if p.page > 0 {
-					if g.PagesByBlock == nil {
-						g.PagesByBlock = map[int]int{}
-					}
-					g.PagesByBlock[p.Block] = p.page
-				}
-				if p.page > 0 && !slices.Contains(pages, p.pageRef()) {
-					pages = append(pages, p.pageRef())
-				}
-			}
-			batches = append(batches, workflowBatch{input: *g, pages: pages, adaptive: true, apply: func(raw []byte) error {
-				if stage == structuralStage {
-					if err := in.propose(g, raw); err != nil {
-						return err
-					}
-					reportTask(ctx, func(p *TaskProgress) { p.Synthesis.Cases += len(g.Findings) })
-				} else {
-					if err := g.review(raw); err != nil {
-						return err
-					}
-					reportTask(ctx, func(p *TaskProgress) { p.Synthesis.Reviewed += len(g.Findings) })
-				}
-				return nil
-			}})
-		}
-		offset := 0
-		if stage != structuralStage {
-			offset = len(batches)
-		}
-		task, err := exchangePhase(ctx, root, stage, header.Snapshot, &opt, generate, batches, offset)
+	r := in.view.Structural
+	offset := 0
+	if r == nil {
+		var task *Task
+		var err error
+		r, offset, task, err = in.runLocal(ctx, root, header, &opt, generate)
 		if task != nil || err != nil {
 			return nil, task, err
 		}
-	}
-	r := in.view.Structural
-	if r == nil {
-		r = &StructuralReport{SynthesisHeader: header}
-		for _, g := range in.groups {
-			r.Findings = append(r.Findings, g.Findings...)
-		}
 		r.Recorded = time.Now().UTC()
 	}
-	task, err := in.globalReview(ctx, root, r, &opt, generate, 2*len(in.groups))
+	task, err := in.globalReview(ctx, root, r, &opt, generate, offset)
 	return r, task, err
 }

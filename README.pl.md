@@ -170,7 +170,7 @@ Otwórz `knowledge/index.md` w projekcie. Każda propozycja ma identyfikator SHA
 Poniższe polecenie uruchamia lub wznawia **pełny przebieg**. Po przerwaniu powtórz je z tym samym modelem i ustawieniami partii. Aby wykonać jeden krok z planu, dodaj `--next`.
 
 ```bash
-genesis process --workspace library --provider codex --language pl --workers 4 --adaptive-batching
+genesis process --workspace library --provider codex --language pl --workers 4
 ```
 
 | Etap | Co się dzieje | Gdzie sprawdzić wynik w projekcie |

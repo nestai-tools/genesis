@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // HierarchyRule describes containment between instances. Extends, in contrast,
@@ -106,6 +107,7 @@ type hierarchyQuote struct {
 	Revision int    `json:"revision"`
 	Block    int    `json:"block"`
 	Section  string `json:"section"`
+	Group    string `json:"group,omitempty"`
 	Quote    string `json:"quote"`
 }
 type hierarchyNode struct {
@@ -117,7 +119,7 @@ type hierarchyNode struct {
 
 func (v *View) hierarchyNode(id string, c *Citation) hierarchyNode {
 	n := v.ByID[id]
-	return hierarchyNode{id, n.Type, n.Label, hierarchyQuote{c.ID, c.DocumentID, c.Revision, c.Block, c.Section, c.Quote}}
+	return hierarchyNode{id, n.Type, n.Label, hierarchyQuote{c.ID, c.DocumentID, c.Revision, c.Block, c.Section, c.Group, c.Quote}}
 }
 
 type hierarchyCase struct {
@@ -213,6 +215,15 @@ func (v *View) hierarchyCase(idx parentIndex, id string, r HierarchyRule) hierar
 			continue
 		}
 		c := f.Source
+		heading := ""
+		if idx.allowSharedQuote {
+			heading = c.Section
+			if c.Group != "" {
+				path := strings.Split(c.Group, " › ")
+				heading = path[len(path)-1]
+			}
+			heading = normalizeQuery(heading)
+		}
 		options := map[string]choice{}
 		for _, typ := range r.Parents {
 			for _, p := range idx.docs[c.DocumentID][typ] {
@@ -252,6 +263,16 @@ func (v *View) hierarchyCase(idx parentIndex, id string, r HierarchyRule) hierar
 				}
 				if q.Block > c.Block {
 					rank++
+				}
+				// Structural review can use a parent named by the validated
+				// layout. This only ranks candidates, never approves an edge.
+				if idx.allowSharedQuote && c.Path == q.Path && q.Block <= c.Block {
+					if heading != "" && heading == normalizeQuery(v.ByID[p.id].Label) {
+						rank -= 4
+					}
+					if c.Group != "" && c.Group == q.Group {
+						rank--
+					}
 				}
 				cand := choice{p, rank, max(c.Block-q.Block, q.Block-c.Block)}
 				if old, ok := options[p.id]; !ok || less(cand, old) < 0 {

@@ -80,6 +80,13 @@ func LoadModels(root string, defaults analysis.Settings) (Models, error) {
 			models[stage][name] = c
 		}
 	}
+	// Respect workspaces that pinned extraction before the simple stage
+	// existed. A separate entry explicitly enables a second model.
+	for name, primary := range custom["analyze.knowledge"] {
+		if _, ok := custom["analyze.knowledge.simple"][name]; !ok {
+			models["analyze.knowledge.simple"][name] = primary
+		}
+	}
 	return models, nil
 }
 

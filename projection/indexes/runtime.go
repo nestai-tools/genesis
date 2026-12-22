@@ -37,6 +37,7 @@ type Edge struct{ From, To, Kind, Predicate, Evidence string }
 type Dataset struct {
 	// Validation builds require an existing installation and must not run DDL.
 	validation bool
+	Rebuild    bool
 	Checkpoint func(context.Context) error
 	// Progress reports finished and total batches of uncached embeddings.
 	Progress func(done, total int)
@@ -54,24 +55,26 @@ func (d *Dataset) checkpoint(ctx context.Context) error {
 	return ctx.Err()
 }
 
-const Format = "genesis-navigation-v3"
+const Format = "genesis-navigation-v4"
 
 type State struct {
-	Format     string    `json:"format,omitempty"`
-	Head       string    `json:"git_trees_sha256,omitempty"`
-	Entries    int       `json:"search_entries"`
-	Space      string    `json:"workspace_id"`
-	Snapshot   string    `json:"snapshot_sha256"`
-	Generation string    `json:"generation"`
-	Accepted   string    `json:"accepted_sha256"`
-	Backend    string    `json:"backend"`
-	Model      string    `json:"model"`
-	Phase      string    `json:"phase"`
-	Nodes      int       `json:"nodes"`
-	Edges      int       `json:"edges"`
-	Embedded   int       `json:"embedded"`
-	Reused     int       `json:"reused"`
-	Built      time.Time `json:"built_at"`
+	Format      string    `json:"format,omitempty"`
+	Head        string    `json:"git_trees_sha256,omitempty"`
+	Entries     int       `json:"search_entries"`
+	Space       string    `json:"workspace_id"`
+	Snapshot    string    `json:"snapshot_sha256"`
+	Generation  string    `json:"generation"`
+	Accepted    string    `json:"accepted_sha256"`
+	Backend     string    `json:"backend"`
+	Model       string    `json:"model"`
+	Phase       string    `json:"phase"`
+	Nodes       int       `json:"nodes"`
+	ReusedNodes int       `json:"reused_nodes,omitempty"`
+	ReusedEdges int       `json:"reused_edges,omitempty"`
+	Edges       int       `json:"edges"`
+	Embedded    int       `json:"embedded"`
+	Reused      int       `json:"reused"`
+	Built       time.Time `json:"built_at"`
 }
 
 func Hash(s string) string { b := sha256.Sum256([]byte(s)); return hex.EncodeToString(b[:]) }

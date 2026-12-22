@@ -18,10 +18,11 @@ type Signals struct {
 	Anchors   map[string][]Block
 	Neighbors map[string][]string
 	Labels    map[string]string
+	Types     map[string]string
 }
 
 func (r *Runtime) Signals(ctx context.Context, s State) (*Signals, error) {
-	m := &Signals{map[string][]float32{}, map[Block][]float32{}, map[string][]Block{}, map[string][]string{}, map[string]string{}}
+	m := &Signals{map[string][]float32{}, map[Block][]float32{}, map[string][]Block{}, map[string][]string{}, map[string]string{}, map[string]string{}}
 	if r.vectors != nil {
 		rows, err := r.vectors.db.Query(ctx, `SELECT id,kind,doc,block,label,embedding::real[] FROM genesis_nodes JOIN genesis_vectors USING(space,hash)
    WHERE space=$1 AND generation=$2 AND kind in ('section','artifact') ORDER BY id`, s.Space, s.Generation)
@@ -54,7 +55,7 @@ func (r *Runtime) Signals(ctx context.Context, s State) (*Signals, error) {
 	if r.graph != nil {
 		rows, err := r.graph.query(ctx, s, `MATCH (a:Genesis {space:$space,generation:$gen})-[:LINK]->(b:Genesis {space:$space,generation:$gen})
     WHERE a.kind='artifact' AND b.kind IN ['artifact','block']
-    RETURN DISTINCT a.id,a.label,b.kind,b.id,b.label,b.doc,b.block ORDER BY a.id,b.id`, nil)
+    RETURN DISTINCT a.id,a.label,b.kind,b.id,b.label,b.doc,b.block,a.type,b.type ORDER BY a.id,b.id`, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -67,6 +68,8 @@ func (r *Runtime) Signals(ctx context.Context, s State) (*Signals, error) {
 				continue
 			}
 			other := x[3].(string)
+			m.Types[id], _ = x[7].(string)
+			m.Types[other], _ = x[8].(string)
 			m.Labels[other] = x[4].(string)
 			m.Neighbors[id] = append(m.Neighbors[id], other)
 			m.Neighbors[other] = append(m.Neighbors[other], id)

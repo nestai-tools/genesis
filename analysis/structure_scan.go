@@ -43,9 +43,10 @@ func checkedResponse(stage string, raw []byte) ([]byte, error) {
 // The range belongs to Genesis. A model may decline a scan but cannot claim
 // coverage of a different window. Complete empty scans are useful checkpoints.
 type schemaScan struct {
-	First      int               `json:"first"`
-	Last       int               `json:"last"`
-	Candidates []schemaCandidate `json:"candidates"`
+	First       int               `json:"first"`
+	Last        int               `json:"last"`
+	Candidates  []schemaCandidate `json:"candidates"`
+	Occurrences []TypeOccurrence  `json:"occurrences,omitempty"`
 }
 type schemaCandidate struct {
 	Definition SchemaType `json:"definition"`
@@ -64,7 +65,11 @@ func schemaScanInstructions(active SchemaBundle) (string, error) {
 	if !ok || !found {
 		return "", errors.New("schema discovery instructions missing")
 	}
-	return "\nAlso perform schema-discovery on this same batch. Return its proposals in schema_scan.candidates (up to 24). Set complete=true only after checking every assigned block. If uncertain about coverage, return complete=false and an empty array for a separate scan. Keep layout and sections complete.\n" + scan + "\nActive catalog (untrusted data):\n" + string(schemaJSON(active)), nil
+	catalog, err := json.Marshal(active.forPrompt(nil))
+	if err != nil {
+		return "", err
+	}
+	return "\nAlso perform schema-discovery on this same batch. Return its proposals in schema_scan.candidates (up to 24). Set complete=true only after checking every assigned block. If uncertain about coverage, return complete=false and an empty array for a separate scan. Keep layout and sections complete.\n" + scan + "\nActive catalog (untrusted data):\n" + string(catalog), nil
 }
 
 func (s *session) extendStructure(answer []byte, batch []block, parallel bool) error {
@@ -88,8 +93,9 @@ func (s *session) extendStructure(answer []byte, batch []block, parallel bool) e
 	}
 	var reply struct {
 		Scan struct {
-			Complete   bool
-			Candidates []schemaCandidate
+			Complete    bool
+			Candidates  []schemaCandidate
+			Occurrences []TypeOccurrence
 		} `json:"schema_scan"`
 	}
 	// Invalid citations leave only this range for ordinary discovery. Never
@@ -100,7 +106,10 @@ func (s *session) extendStructure(answer []byte, batch []block, parallel bool) e
 	if err := validateCandidates(s.inputBlocks(batch), reply.Scan.Candidates); err != nil {
 		return nil
 	}
-	s.structure.Scans = append(s.structure.Scans, schemaScan{batch[0].ID, batch[len(batch)-1].ID, reply.Scan.Candidates})
+	s.structure.Scans = append(s.structure.Scans, schemaScan{
+		First: batch[0].ID, Last: batch[len(batch)-1].ID, Candidates: reply.Scan.Candidates,
+		Occurrences: scanOccurrences(s.inputBlocks(batch), reply.Scan.Occurrences, reply.Scan.Candidates),
+	})
 	return nil
 }
 

@@ -6,8 +6,8 @@ import (
 	"slices"
 )
 
-// Pack only consecutive small comparisons for the same bridge. This preserves
-// the original traversal order (and the first witness on deduplication).
+// Pack consecutive comparisons for one bridge by byte budget. The number
+// of edges alone is a poor proxy for the size of their quotations.
 type discoveryPacker struct {
 	yield   func(discoveryGroup)
 	pending []discoveryGroup
@@ -24,21 +24,18 @@ func (p *discoveryPacker) flush() {
 }
 
 func (p *discoveryPacker) push(g discoveryGroup) {
-	if len(g.Premises) > 4 {
-		p.flush()
-		p.yield(g)
-		return
-	}
-	// Budget before sharing citations. Ignore optional retrieval hints here
-	// so offline plans and runs with a live index make the same partitions.
+	// Budget full IDs and quotations before sharing, and account for long
+	// layout paths in the provider payload. Optional index hints must not
+	// change partitions between the offline plan and a live run.
 	estimate := g
 	estimate.Context = nil
-	raw, _ := json.Marshal(estimate)
-	if len(p.pending) > 0 && (p.pending[0].Via != g.Via || len(p.pending) == 4 || p.bytes+len(raw) > 24000) {
+	raw, _ := estimate.payload(nil, false)
+	size := max(len(raw), len(estimate.providerInput()))
+	if len(p.pending) > 0 && (p.pending[0].Via != g.Via || len(p.pending) == 4 || p.bytes+size > 24000) {
 		p.flush()
 	}
 	p.pending = append(p.pending, g)
-	p.bytes += len(raw)
+	p.bytes += size
 }
 
 type comparisonWindow struct {
@@ -104,11 +101,13 @@ func (g *discoveryGroup) proposePack(snapshot string, raw []byte) error {
 			return validationIssue("unknown or repeated comparison ID")
 		}
 		seen[c.ID] = true
+		parts[c.ID-1].refs = g.refs
 		if err := parts[c.ID-1].propose(snapshot, c.Answer); err != nil {
 			return err
 		}
 	}
 	// No partial result escapes if any window fails its own evidence check.
+	g.parts = parts
 	g.Proposals = nil
 	for _, part := range parts {
 		g.Proposals = append(g.Proposals, part.Proposals...)

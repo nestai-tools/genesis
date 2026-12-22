@@ -87,6 +87,7 @@ func TestReadLegacyMergeChecks(t *testing.T) {
 	}{
 		{"old active", "knowledge.review", `"candidates":25,"reviewed":25`, "dcdd!", 3, 1, 2, "dcddr"},
 		{"old cached", "knowledge.review", `"candidates":25,"reviewed":25`, "dcccb", 4, 2, 2, "dcccb"},
+		{"all first choices reused", "knowledge.review", `"candidates":25,"reviewed":25,"reused_decisions":25,"rechecks":2`, "cr", 0, 0, 2, "cr"},
 		{"new genuine retry", "knowledge.review", `"candidates":25,"reviewed":25,"rechecks":2`, "dcdd!", 3, 3, 2, "dcdd!"},
 		{"first pass", "knowledge.review", `"candidates":25,"reviewed":24`, "dc!", 2, 2, 0, "dc!"},
 		{"unrelated", "knowledge.discover", `"candidates":25,"reviewed":25`, "dcdd!", 3, 3, 0, "dcdd!"},

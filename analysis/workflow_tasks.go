@@ -97,6 +97,8 @@ func workers(ctx context.Context, n, limit int, work func(context.Context, int) 
 }
 
 type workflowBatch struct {
+	scheduled      bool   // Progress slot already reserved by the Temporal pipeline.
+	local          bool   // All comparison results were restored before scheduling.
 	response       string // optional transport schema for a group of independent jobs
 	pages          []PageRef
 	partID         string
@@ -223,6 +225,19 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 	if err != nil {
 		return nil, err
 	}
+	// CLI structured outputs require all properties. Legacy hosts and
+	// submitted responses can still omit the optional occurrence hints.
+	if stage == "schema-discovery" && generate != nil && (opt.Provider == "codex" || opt.Provider == "claude") {
+		var contract map[string]json.RawMessage
+		if err := json.Unmarshal(schema, &contract); err != nil {
+			return nil, err
+		}
+		contract["required"] = json.RawMessage(`["proposals","occurrences"]`)
+		schema, err = json.Marshal(contract)
+		if err != nil {
+			return nil, err
+		}
+	}
 	name := "genesis-process"
 	if stage == "projection-design" {
 		name = "genesis-projection-designer"
@@ -253,6 +268,19 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 	if !ok {
 		return nil, fmt.Errorf("missing instructions in %s", name)
 	}
+	if generate != nil && (stage == "discovery" || stage == "discovery-review") {
+		instructions = strings.ReplaceAll(instructions, "UUID", "ID") + discoveryGuidance
+	}
+	if generate != nil && name == "genesis-structural-discovery" {
+		instructions = strings.ReplaceAll(instructions, "UUID", "ID")
+		if stage == structuralStage || stage == structuralStage+"-review" {
+			// The global edit protocol does not apply to individual paths.
+			instructions, _, _ = strings.Cut(instructions, "Stage `structural-global-review`")
+			instructions += structuralLocalGuide
+		} else {
+			instructions += structuralGlobalGuide
+		}
+	}
 	if name == "genesis-schema" {
 		local, global, ok := strings.Cut(instructions, "## Global review instructions")
 		if !ok {
@@ -275,17 +303,19 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		return nil, err
 	}
 	defer dir.Close()
-	if offset == 0 {
-		reportTotal(ctx, len(batches))
-	} else {
-		reportTask(ctx, func(p *TaskProgress) {
-			p.Total = offset + len(batches)
-			p.Cells += strings.Repeat("q", len(batches))
-		})
+	if len(batches) == 0 || !batches[0].scheduled {
+		if offset == 0 {
+			reportTotal(ctx, len(batches))
+		} else {
+			reportTask(ctx, func(p *TaskProgress) {
+				p.Total = offset + len(batches)
+				p.Cells += strings.Repeat("q", len(batches))
+			})
+		}
 	}
 	// A packed request may split into ordinary, separately cached tasks.
-	makeBatchTask := func(b workflowBatch, scope string) (Task, string, error) {
-		contract, stageName, run := schema, stage, r
+	makeBatchTask := func(b workflowBatch, scope string, config run) (Task, string, error) {
+		contract, stageName := schema, stage
 		if b.response != "" {
 			var err error
 			stageName = b.response
@@ -293,11 +323,20 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			if err != nil {
 				return Task{}, "", err
 			}
-			run.SchemaSHA = digest(contract)
+			config.SchemaSHA = digest(contract)
 		}
-		t, err := makeTask(b.input, run, contract, instructions, scope)
+		guide := instructions
+		req, compact := b.input.(temporalRequest)
+		if compact {
+			guide = strings.ReplaceAll(guide, "UUID", "ID") + temporalGuide
+		}
+		t, err := makeTask(b.input, config, contract, guide, scope)
 		if err == nil && stageName == "temporal-review" {
-			t = guideTemporalReview(t, b.input.(temporalGroup))
+			if compact {
+				t = guideTemporalReview(t, req.reviewGuide())
+			} else {
+				t = guideTemporalReview(t, b.input.(temporalGroup))
+			}
 		}
 		return withPages(t, b.pages), stageName, err
 	}
@@ -306,7 +345,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		if generate != nil && batches[i].cacheScope != "" {
 			scope = batches[i].cacheScope
 		}
-		task, contract, err := makeBatchTask(batches[i], scope)
+		task, contract, err := makeBatchTask(batches[i], scope, r)
 		o.Stage = contract
 		if err != nil {
 			return nil, err
@@ -325,6 +364,9 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		}
 		var runCheck func(context.Context, workflowBatch) (bool, error)
 		runCheck = func(ctx context.Context, b workflowBatch) (bool, error) {
+			if b.local {
+				return true, nil
+			}
 			setLocation(ctx, b.block, b.part)
 			scope := snapshot
 			if b.cacheScope != "" {
@@ -336,27 +378,42 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 				i, _ := ctx.Value(batchKey{}).(int)
 				suffix := fmt.Sprintf("/part/%d/%s", i, b.partID)
 				legacyScope += suffix
-				if localTime {
+				if localTime || stage == "discovery" && b.cacheScope != "" {
 					scope += "/part/" + b.partID
 				} else {
 					scope += suffix
 				}
 			}
-			task, contract, err := makeBatchTask(b, scope)
+			var prior []string
+			if localTime {
+				g := b.input.(temporalGroup)
+				// Resume both earlier UUID protocols without decoding their
+				// answers as short IDs. Packed requests have no legacy form.
+				legacy := false
+				if g.second == nil {
+					for _, old := range []string{scope, legacyScope} {
+						t, _, err := makeBatchTask(b, old, r)
+						if err != nil {
+							return false, err
+						}
+						if temporalCheckpoint(dir, t.Ticket) {
+							legacy = true
+							prior = append(prior, t.Ticket)
+							break
+						}
+					}
+				}
+				if !legacy {
+					scope = refinementHash(scope, g)
+					b = compactTemporalBatch(b)
+				}
+			}
+			task, contract, err := makeBatchTask(b, scope, r)
 			if err != nil {
 				return false, err
 			}
 			if stage == "temporal-discovery-review" {
 				task = guideTimeReview(task, b.input.(timeGroup))
-			}
-			var prior []string
-			if localTime {
-				// Resume checkpoints created before source-local temporal caching.
-				previous, _, err := makeBatchTask(b, legacyScope)
-				if err != nil {
-					return false, err
-				}
-				prior = append(prior, previous.Ticket)
 			}
 			if stage == "crosscheck" {
 				for _, settings := range opt.checkPrior {
@@ -386,7 +443,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 					recovery.fallback = opt.DiscoveryFallback
 					alt := r
 					alt.Settings = recovery.fallback.Settings
-					recovery.alternate, err = makeTask(b.input, alt, schema, instructions, scope)
+					recovery.alternate, _, err = makeBatchTask(b, scope, alt)
 					if err != nil {
 						return false, err
 					}

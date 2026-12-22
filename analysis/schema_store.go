@@ -39,15 +39,16 @@ type SchemaProposal struct {
 	History    []SchemaDecision `json:"history"`
 }
 type SchemaState struct {
-	GlobalReviews []GlobalReview      `json:"global_reviews,omitempty"`
-	Version       int                 `json:"version"`
-	Hash          string              `json:"sha256"`
-	Base          SchemaBundle        `json:"base"`
-	Active        SchemaBundle        `json:"active"`
-	Proposals     []SchemaProposal    `json:"proposals"`
-	Scanned       map[string]string   `json:"scanned"`
-	Observed      map[string]bool     `json:"observed"`
-	Backfill      map[string][]string `json:"backfill"`
+	GlobalReviews []GlobalReview              `json:"global_reviews,omitempty"`
+	Version       int                         `json:"version"`
+	Hash          string                      `json:"sha256"`
+	Base          SchemaBundle                `json:"base"`
+	Active        SchemaBundle                `json:"active"`
+	Proposals     []SchemaProposal            `json:"proposals"`
+	Scanned       map[string]string           `json:"scanned"`
+	Occurrences   map[string][]TypeOccurrence `json:"occurrences,omitempty"`
+	Observed      map[string]bool             `json:"observed"`
+	Backfill      map[string][]string         `json:"backfill"`
 }
 type SchemaResult struct {
 	LastGlobal    *GlobalStats `json:"last_global,omitempty"`
@@ -409,6 +410,7 @@ func ConfigureSchema(ctx context.Context, root string, names []string, raw []byt
 			}
 			if string(schemaJSON(s.Base)) != string(prev["schemas/profiles/base.json"]) {
 				s.Scanned = map[string]string{}
+				s.Occurrences = nil
 			}
 		}
 		if err = s.save(lock, prev, inv, "configure profiles", nil); err != nil {

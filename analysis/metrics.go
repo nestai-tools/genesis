@@ -65,6 +65,8 @@ type CheckProgress struct {
 }
 
 type ReviewProgress struct {
+	Automatic      int `json:"automatic,omitempty"`
+	Reused         int `json:"reused_decisions,omitempty"`
 	Candidates     int `json:"candidates"`
 	Reviewed       int `json:"reviewed"`
 	Merges         int `json:"merges"`

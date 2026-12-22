@@ -170,7 +170,7 @@ Open `knowledge/index.md` inside the workspace. Each proposal has a SHA-256 iden
 To run or resume the **full workflow**, use the following command. Repeat it with the same model and batching options after an interruption. Use `--next` for one planned step.
 
 ```bash
-genesis process --workspace library --provider codex --language en --workers 4 --adaptive-batching
+genesis process --workspace library --provider codex --language en --workers 4
 ```
 
 | Stage | What happens | Where to look in the workspace |

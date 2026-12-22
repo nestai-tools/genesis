@@ -3,6 +3,7 @@
   "$id": "urn:genesis:v1:run",
   "type": "object",
   "dependencies": {
+    "simple": {"properties": {"stage": {"const": "knowledge"}}},
     "fallback": {"properties": {"stage": {"const": "knowledge"}}}
   },
   "properties": {
@@ -14,6 +15,7 @@
       "pattern": "\\S"
     },
     "domain_schema_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "simple": {"$ref": "#/properties/fallback"},
     "fallback": {
       "type": "object",
       "properties": {

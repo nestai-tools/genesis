@@ -65,6 +65,9 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 		switch p.Stage {
 		case "knowledge.structural-discovery":
 			d := task.Synthesis
+			if d.ReusedPaths > 0 {
+				line("LOCAL", number(d.ReusedPaths)+" paths reused")
+			}
 			if d.GlobalItems > 0 {
 				line("GLOBAL REVIEW", number(d.GlobalItems)+" items", number(d.GlobalChanges)+" proposed changes", number(d.PageImages)+" page images")
 			} else {
@@ -80,19 +83,28 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 			}
 		case "knowledge.temporal":
 			d := task.Synthesis
+			if d.ReusedWindows > 0 || d.ReusedVerdicts > 0 {
+				line("LOCAL", number(d.ReusedWindows)+" windows reused", number(d.ReusedVerdicts)+" verdicts reused")
+			}
 			line("TEMPORAL", number(d.Events)+" events", number(d.Links)+" links", number(d.Reviewed)+" reviewed", number(d.Ambiguous)+" ambiguous")
 		case "knowledge.reconcile":
 			d := task.Synthesis
 			line("RECONCILE", number(d.Cases)+" comparisons", number(d.Conflicts)+" conflicts", number(d.Ambiguous)+" ambiguous")
 		case "knowledge.discover":
 			d := task.Discovery
+			if d.ReusedComparisons > 0 {
+				line("LOCAL", number(d.ReusedComparisons)+" comparisons reused")
+			}
 			if d.Proposed > 0 {
 				line("AUTO REVIEW", number(d.Reviewed)+"/"+number(d.Proposed)+" reviewed", number(d.Accepted)+" accepted", number(d.Rejected)+" rejected", number(d.Ambiguous)+" ambiguous", number(d.Explicit)+" explicit")
 			}
 		case "knowledge.review":
 			r := task.Review
 			line("REVIEW", clean(task.ID), number(r.Reviewed)+"/"+number(r.Candidates)+" candidates reviewed", number(r.Merges)+" merges", number(r.Uncertain)+" uncertain")
-			if r.RecheckWorkers > 0 {
+			if r.Automatic > 0 || r.Reused > 0 {
+				line("LOCAL", number(r.Automatic)+" kept by rules", number(r.Reused)+" reused")
+			}
+			if r.RecheckWorkers > 0 && r.Rechecks > 0 {
 				line("MERGE CHECKS", number(r.Resolved)+"/"+number(r.Candidates)+" resolved", number(r.Waiting)+" waiting on dependencies")
 				line("DECISIONS", number(r.Confirmed)+" confirmed", number(r.Separate)+" kept separate", number(r.Redirected)+" redirected")
 			} else if r.Rechecks > 0 {

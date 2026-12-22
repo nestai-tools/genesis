@@ -40,6 +40,16 @@ genesis process --workspace proba-grants --provider codex --workers 2 --adaptive
 genesis schema show --workspace proba-grants --json
 ```
 
+## Mapa wystąpień typów
+
+W kroku 2 model podaje numery bloków, w których rozpoznał dany typ. Na przykład wpis `{"type":"Deadline","blocks":[12,37]}` wskazuje dwa miejsca z terminami. Genesis zapisuje je w `occurrences` w pliku `schemas/state.json`, także gdy typ jest już znany i nie wymaga zmiany profilu. Odrzuca numery spoza analizowanej partii i usuwa powtórzenia. Po zmianie struktury dokumentu stare numery tracą ważność.
+
+W kroku 3 Genesis dobiera opisy typów osobno do każdej partii tekstu. Uwzględnia mapę, słowa z profilu, układ formularza, znane obiekty i typy nadrzędne. Dla pozostałych typów przesyła skrócony wykaz nazw, pól, dozwolonych wartości i relacji (`other_types`). Gdy dobór nie daje żadnego trafienia albo nie skraca zapytania, Genesis przesyła cały katalog.
+
+Model nadal dostaje wszystkie bloki i może znaleźć pominięte typy. Wskazówki `block_hints` nie zastępują cytatów. Genesis sprawdza wyniki według pełnego profilu. W starszych projektach bez mapy korzysta także z zapisanych miejsc zgłoszenia propozycji.
+
+[Test na 10 stronach](../analysis/schema_focus_pdf_test.go) łączy przykładowe pliki PDF z obu wersji językowych biblioteki. Sprawdza przekazanie całego tekstu i przypisanie cytatów do stron. Wymaga narzędzi Poppler i używa symulowanych odpowiedzi modelu. Uruchom go poleceniem `go test ./analysis -run '^TestTenPageExtraction$' -v -count=1`.
+
 ## Kiedy powstaje nowa wersja
 
 1. W `process` przy zgodnych ustawieniach modelu dla struktury i wykrywania schematu AI od razu dzieli tekst na sekcje i proponuje rozszerzenia profilu. Obowiązuje limit 24 000 bajtów zapisanego katalogu i 24 propozycji na partię. Wymagany jest jednoznaczny cytat z przydzielonego bloku. `schema.discover` zbiera kompletne wyniki z [analizy struktury](GenesisSchemas/structure/README.md#wspólny-odczyt-struktury-i-schematu). Ponownie sprawdza tylko niepokryte zakresy i nowe wskazówki ze szkiców. Zmiana profilu unieważnia użycie wyników poprzedniej wersji.

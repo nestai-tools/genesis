@@ -3,6 +3,8 @@
   "$id": "urn:genesis:v1:evidence",
   "type": "object",
   "properties": {
+    "section": {"type": "string", "pattern": "\\S"},
+    "group": {"type": "string", "pattern": "\\S"},
     "schema": {
       "const": "genesis.evidence/v1"
     },

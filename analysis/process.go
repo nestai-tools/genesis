@@ -27,10 +27,11 @@ type ProcessOptions struct {
 	Crosscheck        string
 	Reconcile         bool
 	Parallel          bool
-	BatchSections     int
-	BatchBytes        int
-	AdaptiveBatching  bool
+	BatchSections     int  // Provider extraction defaults to four sections per batch.
+	BatchBytes        int  // Default target is 16,000 source bytes.
+	AdaptiveBatching  bool // Additional batching for cross-check and delta.
 	collectSchema     bool
+	knowledgeSimple   *StageProvider
 	knowledgeFallback *StageProvider
 }
 type CompletedStep struct {
@@ -75,16 +76,8 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 	if opt.Parallel && generate != nil {
 		return result, errors.New("parallel assignments require an agent, use workers for provider calls")
 	}
-	if opt.batching() {
-		if generate == nil || opt.BatchSections < 0 || opt.BatchSections > 16 || opt.BatchBytes < 0 || opt.BatchBytes > 64000 {
-			return result, errors.New("batching requires a provider, batch sections 1..16 and batch bytes 1..64000")
-		}
-		if opt.BatchSections == 0 {
-			opt.BatchSections = 4
-		}
-		if opt.BatchBytes == 0 {
-			opt.BatchBytes = 16000
-		}
+	if (generate == nil && opt.batching()) || opt.BatchSections < 0 || opt.BatchSections > 16 || opt.BatchBytes < 0 || opt.BatchBytes > 64000 {
+		return result, errors.New("batching requires a provider, batch sections 1..16 and batch bytes 1..64000")
 	}
 	baseGenerate := generate
 	var slots callPool
@@ -220,9 +213,22 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 			}
 			stageOpt.collectSchema = scan == stageOpt.Settings
 		}
-		// Both extraction models share one pool across all documents. A
-		// pinned model selects the same model for both and disables escalation.
-		if first.Action == "analyze.knowledge" && opt.batching() && generate != nil {
+		// Apply the defaults only to provider extraction. Keep the agent
+		// protocol and independent audit, review and delta settings intact.
+		if first.Action == "analyze.knowledge" && generate != nil {
+			if stageOpt.BatchSections == 0 {
+				stageOpt.BatchSections = 4
+			}
+			if stageOpt.BatchBytes == 0 {
+				stageOpt.BatchBytes = 16000
+			}
+			if simple, ok := opt.Providers["analyze.knowledge.simple"]; ok && simple.Settings.Model != stageOpt.Model {
+				if simple.Generate == nil || blank(simple.Settings.Model) || simple.Settings.Provider != stageOpt.Provider || simple.Settings.Language != stageOpt.Language {
+					return result, errors.New("simple knowledge extraction requires a model with the same provider and language")
+				}
+				simple.Generate = slots.wrap(simple.Generate)
+				stageOpt.knowledgeSimple = &simple
+			}
 			if fb, ok := opt.Providers["analyze.knowledge.fallback"]; ok && fb.Settings.Model != stageOpt.Model {
 				if fb.Generate == nil || blank(fb.Settings.Model) || fb.Settings.Provider != stageOpt.Provider || fb.Settings.Language != stageOpt.Language {
 					return result, errors.New("knowledge fallback requires a model with the same provider and language")
@@ -350,10 +356,7 @@ func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, ge
 	case "knowledge.verify":
 		return verifyChecks(ctx, root, step, opt.WorkflowOptions, generate)
 	case "knowledge.review":
-		options := ReviewOptions{Settings: opt.Settings, Auto: true, process: true, Ticket: opt.Ticket, Answer: opt.Answer}
-		if opt.batching() {
-			options.workers = opt.Workers
-		}
+		options := ReviewOptions{Settings: opt.Settings, Auto: true, process: true, workers: opt.Workers, Ticket: opt.Ticket, Answer: opt.Answer}
 		r, err := ReviewKnowledge(ctx, root, step.Change, options, generate)
 		if err == nil && r.Task != nil && len(r.Matches) == 0 {
 			options.Ticket = r.Task.Ticket

@@ -12,6 +12,9 @@ import (
 // Only the scheduler reads and writes this graph. Workers receive a frozen
 // list of eligible targets. The final array keeps the original review order.
 type mergeGraph struct {
+	batches   int
+	memoKeys  map[string]string
+	forced    []mergeCheck
 	choices   []Decision
 	order     map[string]int
 	neighbors map[string][]string
@@ -24,6 +27,7 @@ type mergeGraph struct {
 
 func newMergeGraph(keys []string, matches map[string][]Match, choices []Decision, relations []relation) *mergeGraph {
 	g := &mergeGraph{
+		batches: (len(keys) + reviewBatchSize - 1) / reviewBatchSize,
 		choices: make([]Decision, len(keys)), order: map[string]int{},
 		neighbors: map[string][]string{}, matches: matches,
 		pending: make([]int, len(keys)), next: make([][]int, len(keys)),
@@ -82,6 +86,7 @@ func (g *mergeGraph) settle(i int, c Decision) {
 
 type mergeCheck struct {
 	index       int
+	memoKey     string
 	original    Decision
 	priorTarget string
 	allowed     []string
@@ -120,35 +125,47 @@ func (g *mergeGraph) advance(r Review) []mergeCheck {
 			g.settle(i, c)
 			continue
 		}
-		check := mergeCheck{index: i, original: c, priorTarget: prior(c.Target), allowed: []string{id}}
+		check := mergeCheck{index: i, memoKey: g.memoKeys[id], original: c, priorTarget: prior(c.Target), allowed: []string{id}}
 		for _, m := range g.matches[id] {
 			if eligible(m.Candidate) {
 				check.allowed = append(check.allowed, m.Candidate)
 			}
+		}
+		if len(check.allowed) == 1 {
+			g.forced = append(g.forced, check)
+			g.settle(i, Decision{id, id, "high", "Wcześniejsze decyzje wykluczyły wszystkie cele scalenia. Obiekt pozostaje osobno."})
+			continue
 		}
 		checks = append(checks, check)
 	}
 	return checks
 }
 
-// Keep the original payload, target order and ticket so interrupted serial
-// reviews can resume from their already validated answers.
+// Constrained reviews use the same compact transport as the first pass.
 func (r Review) recheck(ctx context.Context, runner batchRunner, settings Settings, matches []Match, check mergeCheck, slot int) (Decision, error) {
 	id := check.original.Incoming
 	part := DecisionLog{Change: r.Change, Matches: matches, Profiles: map[string]*identityProfile{id: r.Profiles[id]}}
 	for _, m := range matches {
 		part.Profiles[m.Candidate] = r.Profiles[m.Candidate]
 	}
-	task, err := part.task(settings, r.Task.Ticket)
+	policy, err := newReviewPolicy(settings)
 	if err != nil {
 		return Decision{}, err
 	}
-	task.Prompt = "Re-evaluate this identity. A prior target would create a chained merge or collapse a relation. The only eligible targets are " + strings.Join(check.allowed, ", ") + ".\n" + task.Prompt
-	task.Ticket = digest([]byte(task.Ticket + task.Prompt))
+	policy.neighbors = identityNeighbors(ctx, part.Profiles)
+	req, err := policy.request(part, 0, check.allowed)
+	if err != nil {
+		return Decision{}, err
+	}
+	req.task.Ticket = digest([]byte(req.task.Ticket + check.memoKey))
+	prior, err := r.legacyRecheck(settings, check)
+	if err != nil {
+		return Decision{}, err
+	}
 	var choice Decision
 	err = runBatches(ctx, 1, 1, slot, func(ctx context.Context, _ int) (bool, error) {
-		return runner.run(ctx, *task, false, func(raw []byte) error {
-			updated, err := part.validateChoices(raw)
+		return runner.runWithPrior(ctx, req.task, prior, false, func(raw []byte) error {
+			updated, err := req.choices(part, raw)
 			if err != nil {
 				return err
 			}
@@ -160,15 +177,6 @@ func (r Review) recheck(ctx context.Context, runner batchRunner, settings Settin
 		})
 	})
 	return choice, err
-}
-
-func (r Review) checkMerges(ctx context.Context, runner batchRunner, opt ReviewOptions, keys []string, grouped map[string][]Match, choices []Decision) ([]Decision, error) {
-	d, err := readChange(runner.dir, r.Change)
-	if err != nil {
-		return nil, err
-	}
-	g := newMergeGraph(keys, grouped, choices, d.Relations)
-	return r.runMergeChecks(ctx, runner, opt, g)
 }
 
 func (r Review) runMergeChecks(ctx context.Context, runner batchRunner, opt ReviewOptions, g *mergeGraph) ([]Decision, error) {
@@ -193,11 +201,23 @@ func (r Review) runMergeChecks(ctx context.Context, runner batchRunner, opt Revi
 			return nil, err
 		}
 		limit, changed := workerCapacity(ctx, max(1, opt.workers))
+		before := len(g.forced)
 		newChecks := g.advance(r)
+		forced := g.forced[before:]
+		for _, c := range forced {
+			if opt.automatic != nil {
+				opt.automatic[c.original.Incoming] = true
+			}
+		}
 		queue = append(queue, newChecks...)
-		if len(newChecks) > 0 || last != nil {
+		if len(newChecks) > 0 || last != nil || len(forced) > 0 || active == 0 {
 			reportTask(ctx, func(p *TaskProgress) {
 				v := &p.Review
+				for _, c := range forced {
+					v.count(c.original, -1)
+					v.count(g.choices[c.index], 1)
+					v.Automatic++
+				}
 				v.Resolved = g.resolved
 				v.RecheckWorkers = limit
 				v.Waiting = len(g.choices) - g.resolved - active - len(queue) - failed
@@ -221,7 +241,7 @@ func (r Review) runMergeChecks(ctx context.Context, runner batchRunner, opt Revi
 		for active < limit && len(queue) > 0 {
 			check := queue[0]
 			queue = queue[1:]
-			slot := (len(g.choices)+reviewBatchSize-1)/reviewBatchSize + scheduled
+			slot := g.batches + scheduled
 			scheduled++
 			active++
 			wg.Go(func() {

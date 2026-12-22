@@ -3,9 +3,9 @@ package analysis
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,11 +34,12 @@ type Match struct {
 }
 type Review struct {
 	DecisionLog
-	Status string `json:"status"`
-	Index  string `json:"index"`
-	Audit  string `json:"audit,omitempty"`
-	Counts Counts `json:"counts"`
-	Task   *Task  `json:"task,omitempty"`
+	relations []relation
+	Status    string `json:"status"`
+	Index     string `json:"index"`
+	Audit     string `json:"audit,omitempty"`
+	Counts    Counts `json:"counts"`
+	Task      *Task  `json:"task,omitempty"`
 }
 
 var changeID = regexp.MustCompile("^[0-9a-f]{64}$")
@@ -154,33 +155,51 @@ func (d *delta) references(known []artifact) error {
 // Validate against the live extraction, even when a proposal was prepared
 // outside this process or the user switched branches since generation.
 func (s *source) checkDelta(d *delta, known []artifact) error {
-	_, report, err := s.readStructure()
+	return s.validateDelta(d, known, false)
+}
+
+func (s *source) validateDelta(d *delta, known []artifact, addContext bool) error {
+	st, report, err := s.readStructure()
 	if err != nil {
 		return err
 	}
 	r := d.Run
-	if fb := r.Fallback; fb != nil {
-		if fb.Provider != r.Provider || fb.Language != r.Language || fb.Model == r.Model {
-			return errors.New("invalid knowledge fallback settings")
+	assigned := map[int]bool{}
+	for name, choice := range map[string]*extractionModel{"simple": r.Simple, "fallback": r.Fallback} {
+		if choice == nil {
+			continue
+		}
+		if choice.Provider != r.Provider || choice.Language != r.Language || choice.Model == r.Model {
+			return fmt.Errorf("invalid knowledge %s settings", name)
 		}
 		last := 0
-		for _, batch := range fb.Batches {
-			if batch <= last || batch > len(r.Batches) {
-				return errors.New("invalid knowledge fallback batch number")
+		for _, batch := range choice.Batches {
+			if batch <= last || batch > len(r.Batches) || assigned[batch] {
+				return fmt.Errorf("invalid knowledge %s batch number", name)
 			}
+			assigned[batch] = true
 			last = batch
 		}
 	}
 	if r.Stage != "knowledge" || r.DocumentID != s.id || r.Revision != s.rev.Number || r.SourceSHA != s.rev.SHA256 || r.ExtractionSHA != s.extractionSHA || report.StructureSHA != d.StructureSHA {
 		return fmt.Errorf("proposal for %s is stale, analyze the current revision again", s.id)
 	}
-	for _, e := range d.Evidence {
+	for i := range d.Evidence {
+		e := &d.Evidence[i]
 		if e.DocumentID != s.id || e.Revision != r.Revision || e.SourceSHA != r.SourceSHA || e.Fragment < 1 || e.Fragment > len(s.fragments) {
 			return fmt.Errorf("invalid evidence origin %s", e.ID)
 		}
 		text := s.fragments[e.Fragment-1].Text
 		if e.Start < 0 || e.End <= e.Start || e.End > len(text) || text[e.Start:e.End] != e.Quote {
 			return fmt.Errorf("invalid source quotation %s", e.ID)
+		}
+		if addContext || e.Section != "" || e.Group != "" {
+			section, group := s.identityContext(st, *e)
+			if addContext {
+				e.Section, e.Group = section, group
+			} else if e.Section != section || e.Group != group {
+				return fmt.Errorf("invalid source context %s", e.ID)
+			}
 		}
 	}
 	if r.DomainSHA != "" {
@@ -227,7 +246,7 @@ func (s *source) prepareProposal(d *delta, result Result, dry bool, amendment *a
 	if err = s.domain.validateFacts(d, known); err != nil {
 		return Result{}, err
 	}
-	if err = s.checkDelta(d, known); err != nil {
+	if err = s.validateDelta(d, known, true); err != nil {
 		return Result{}, err
 	}
 	d.compact()
@@ -326,13 +345,14 @@ func ReviewChange(ctx context.Context, root, id string, accept bool, decisions m
 
 type ReviewOptions struct {
 	Settings
-	process  bool
-	workers  int
-	Auto     bool
-	Ticket   string
-	Answer   json.RawMessage
-	Override map[string]string
-	Reason   string
+	automatic map[string]bool
+	process   bool
+	workers   int
+	Auto      bool
+	Ticket    string
+	Answer    json.RawMessage
+	Override  map[string]string
+	Reason    string
 }
 
 // ReviewKnowledge inspects, automatically resolves, or overrides identities.
@@ -363,11 +383,18 @@ func ReviewKnowledge(ctx context.Context, root, id string, opt ReviewOptions, ge
 	} else if blank(opt.Provider) {
 		opt.Provider = "host"
 	}
+	if generate != nil && !opt.process && signals(ctx) == nil {
+		if enriched, err := withIndexes(ctx, root, "knowledge.review"); err == nil {
+			ctx = enriched
+		}
+	}
 	out, err := reviewLocked(ctx, root, id, opt, false, nil)
 	if err != nil || generate == nil || out.Task == nil {
 		return out, err
 	}
-	return standalone(ctx, root, Step{Action: "knowledge.review"}, opt.Settings, 1, generate, func(ctx context.Context, generate Generate) (Review, error) {
+	opt.workers = max(1, opt.workers)
+	opt.automatic = map[string]bool{}
+	return standalone(ctx, root, Step{Action: "knowledge.review"}, opt.Settings, opt.workers, generate, func(ctx context.Context, generate Generate) (Review, error) {
 		opt.Ticket = out.Task.Ticket
 		opt.Answer, err = out.generateChoices(ctx, root, opt, generate)
 		if err != nil {
@@ -445,6 +472,7 @@ func reviewLocked(ctx context.Context, root, id string, opt ReviewOptions, accep
 	}
 	out = newReview(id, &d, g.Artifacts)
 	if opt.Auto {
+		out.relations = d.Relations
 		out.semanticCandidates(signals(ctx), g.Artifacts, d.Artifacts)
 	}
 	out.Process = opt.process
@@ -470,11 +498,12 @@ func reviewLocked(ctx context.Context, root, id string, opt ReviewOptions, accep
 		if err != nil {
 			return Review{}, err
 		}
-		if len(choices) == 0 {
+		if len(choices) == len(opt.automatic) {
 			out.record("automatic", choices, nil, opt.Ticket)
 		} else {
 			out.record("ai", choices, &opt.Settings, opt.Ticket)
 		}
+		out.History[0].Automatic = slices.Sorted(maps.Keys(opt.automatic))
 	} else if !accept {
 		return out, nil
 	} else {

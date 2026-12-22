@@ -84,6 +84,9 @@ func runIndexes(action string, args []string, out, stderr io.Writer) int {
 		fmt.Fprint(out, r.Status)
 		if s := r.Index; s != nil {
 			fmt.Fprintf(out, " · %s · %s · %d nodes · %d edges · %d entries · %d embedded · %d reused\n%s", s.Backend, s.Phase, s.Nodes, s.Edges, s.Entries, s.Embedded, s.Reused, s.Generation)
+			if s.ReusedNodes > 0 || s.ReusedEdges > 0 {
+				fmt.Fprintf(out, "\nNeo4j reused %d nodes and %d edges", s.ReusedNodes, s.ReusedEdges)
+			}
 			if s.Backend != "neo4j" {
 				fmt.Fprintf(out, " · %s", s.Model)
 			}

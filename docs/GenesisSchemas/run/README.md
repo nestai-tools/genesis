@@ -8,7 +8,7 @@
 
 `skill_sha256` i `response_schema_sha256` identyfikują osadzone instrukcje i kontrakt odpowiedzi. Dla analizy każdy wpis `batches` to SHA-256 połączenia tekstowego identyfikatora zadania z dokładnymi bajtami zaakceptowanej odpowiedzi dla danej partii. W trybie sekwencyjnym kolejne zadanie uwzględnia skrót poprzedniej partii. Przy `knowledge revise` dochodzi wpis obliczany z identyfikatora poprzedniej propozycji i znormalizowanego JSON korekty. Zapis korekty zawiera skrót raportu.
 
-Jeżeli [ekstrakcja grupowa](../knowledge-batch/README.md) wykorzystała poprawną odpowiedź modelu zapasowego, opcjonalne pole `fallback` zawiera jego `provider`, `model`, `effort`, `language` i `batches`. Lista `fallback.batches` wskazuje rosnące numery wpisów w `run.batches`, liczone od 1 po podziałach i uporządkowaniu wyników według źródła. Pozostałe wpisy pochodzą z modelu głównego. Odrzucone próby nie tworzą wpisów w tej liście.
+W [ekstrakcji grupowej](../knowledge-batch/README.md) pole `simple` opisuje partie przekazane lżejszemu modelowi, a `fallback` poprawne odpowiedzi modelu zapasowego. Każde z tych opcjonalnych pól zawiera `provider`, `model`, `effort`, `language` i `batches`. Numery partii zaczynają się od 1 po podziałach i uporządkowaniu wyników według źródła. Listy są rosnące i rozłączne. Pozostałe wpisy pochodzą z modelu głównego. Odrzucone próby nie tworzą wpisów.
 
 Przy włączonym [profilu](../profile/README.md) opcjonalne pole `domain_schema_sha256` wskazuje plik `schemas/versions/<sha256>.json` z definicjami użytymi podczas ekstrakcji. Późniejsze rozszerzenia mają własne skróty. W starszych wynikach pole może być pominięte.
 

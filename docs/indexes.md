@@ -196,11 +196,31 @@ Pole `via` wskazuje źródło dopasowania. `graph` oznacza graf, `hybrid` rankin
 Wybierz `--backend both` (domyślnie), `pgvector` albo `neo4j`. Sam graf używa dopasowań tekstowych i powiązań, sam pgvector pomija rozszerzenie grafowe. Identyfikatory `workspace_id` i `generation` odczytaj z `project indexes --status --json`. Parametry `$space` i `$gen` w Browser ustaw na te wartości.
 
 ```cypher
-MATCH (a:Genesis {space:$space,generation:$gen,kind:'artifact'})-[r:LINK]->(b:Genesis)
+MATCH (m:GenesisSlot {space:$space,generation:$gen})
+MATCH (a:Genesis {space:$space,generation:m.slot,kind:'artifact'})-[r:LINK]->(b:Genesis)
 WHERE r.kind = 'relation' AND NOT a.draft AND NOT b.draft
 RETURN a.label, r.predicate, b.label, r.evidence LIMIT 20
 ```
 
-[Warstwa projekcji](../projection/indexes/runtime.go) buduje nową generację, sprawdza liczbę węzłów, wektorów i krawędzi oraz ponownie sprawdza wersję danych. Dopiero wtedy podmienia lokalny wskaźnik `.genesis/indexes.json`. [Trwały UUID projektu](workspaces.md) umożliwia przeniesienie katalogu z zachowaniem klucza bazy. Identyczne kopie mogą korzystać z jednej generacji. Format `genesis-navigation-v3` przy każdej zmianie publikuje cały graf i listę wpisów wyszukiwania. Przelicza wektory tylko dla nowych treści. Po zastąpieniu generacji sprawdza odwołania wszystkich lokalnych kopii przed usunięciem jej wpisów i nieużywanych wektorów. `--rebuild` wymusza publikację nawet przy tej samej wersji danych. Klucz wektora obejmuje workspace, wersję modelu i dokładną treść. `--disable` odłącza workspace, pozostawiając dane w bazach. Po przerwanym zapisie lub zmianie adapterów w wolumenach mogą pozostać wcześniejsze generacje. Sprawdź je przez [`genesis gc`](workspaces.md#sprzątanie).
+[Warstwa projekcji](../projection/indexes/runtime.go) buduje nową generację, sprawdza liczbę węzłów, wektorów i krawędzi oraz ponownie sprawdza wersję danych. Dopiero wtedy podmienia lokalny wskaźnik `.genesis/indexes.json`. [Trwały UUID projektu](workspaces.md) umożliwia przeniesienie katalogu z zachowaniem klucza bazy. Identyczne kopie mogą korzystać z jednej generacji. Format `genesis-navigation-v4` obsługuje przyrostowy zapis grafu. Lista wpisów pgvector powstaje dla każdej generacji, a przeliczenia wektorów wymagają tylko nowe treści. Po zastąpieniu generacji sprawdza odwołania wszystkich lokalnych kopii przed usunięciem jej wpisów i nieużywanych wektorów. `--rebuild` wymusza publikację nawet przy tej samej wersji danych. Klucz wektora obejmuje workspace, wersję modelu i dokładną treść. `--disable` odłącza workspace, pozostawiając dane w bazach. Po przerwanym zapisie lub zmianie adapterów w wolumenach mogą pozostać wcześniejsze generacje. Sprawdź je przez [`genesis gc`](workspaces.md#sprzątanie).
 
-Test integracyjny po uruchomieniu kontenerów wykonuje `GENESIS_TEST_INDEXES=1 go test -count=1 -run '^TestLocalIndexesWorkflow$' ./analysis`. Używa tymczasowych dokumentów, kontrolowanych odpowiedzi modelu generatywnego i rzeczywistych usług lokalnych.
+### Przyrostowe aktualizacje Neo4j
+
+Po włączeniu indeksów pełny przebieg publikuje strukturę dokumentów, a po analizie schematu dodaje połączenia `type_hint` z bloków do aktywnych typów `schema_type`. Każde wskazanie dotyczy konkretnej wersji struktury. Podpowiedź nie jest dowodem. W Identity Review model może zobaczyć do ośmiu sąsiadów każdego obiektu wraz z ich typami. Wspólny sąsiad nie wymusza scalenia.
+
+W trakcie zatwierdzania kolejnych dokumentów Genesis zachowuje jedną wycofaną kopię grafu do ponownego użycia. Bieżący graf pozostaje dostępny do czasu publikacji następnej generacji. Przy kolejnym zapisie Genesis porównuje właściwości węzłów oraz zbiory ich wychodzących relacji, uwzględniając cytaty i powtórzenia. Zapisuje zmienione węzły, zastępuje zmienione listy relacji i usuwa nieaktualne węzły. Przy braku wolnej kopii, pierwszej migracji z v3 lub `--rebuild` zapisuje pełny graf. Kopia używana przez inny projekt pozostaje chroniona.
+
+`genesis project indexes --status --json` pokazuje `reused_nodes` i `reused_edges`, kiedy udało się uniknąć części zapisów. Zmiana formatu wymaga jednorazowego odświeżenia przez `genesis project indexes` lub zwykły pełny przebieg `process`. Przebudowa indeksu nie wymaga ponownej analizy dokumentów przez model generatywny.
+
+### Porównanie na 19 dokumentach INNOSTART
+
+Dwie kopie historyczne obejmowały stan po zatwierdzeniu dokumentu `oswiadczenie-woli` i stan po zatwierdzeniu regulaminu, dwa dokumenty później. Docelowy graf zawierał 24 880 węzłów i 70 429 krawędzi, w tym 713 wskazań dla 94 typów. Przyrostowo zachowano 19 671 węzłów i 60 190 połączeń.
+
+| Pomiar | Pełny zapis | Zapis przyrostowy |
+| --- | ---: | ---: |
+| 1 | 11,88 s | 5,55 s |
+| 2 | 7,84 s | 3,12 s |
+
+Obie próby mierzyły zapis i walidację w lokalnym Neo4j po przygotowaniu danych. W drugim pomiarze porównano też punkty odniesienia do bloków, sąsiadów, nazwy i typy zwrócone do analiz. Obie metody dały takie same wyniki. Pomiary nie obejmują pracy modeli, przygotowania pełnego zbioru wejściowego, pgvector ani sprzątania poprzedniej generacji.
+
+Testy integracyjne po uruchomieniu kontenerów wykonuje `GENESIS_TEST_INDEXES=1 go test -count=1 -run 'TestLocalIndexesWorkflow|TestIncrementalNeo4j' ./analysis ./projection/indexes`. Używają tymczasowych danych, kontrolowanych odpowiedzi modelu generatywnego i rzeczywistych usług lokalnych.

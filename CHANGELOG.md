@@ -1,5 +1,33 @@
 # Historia zmian
 
+## 2026-12-22 · Aktualizacje Neo4j
+
+- [Neo4j](docs/indexes.md#przyrostowe-aktualizacje-neo4j) przechowuje podpowiedzi typów z analizy schematu, przekazuje kontekst do przeglądu tożsamości i ponownie wykorzystuje wycofane wersje grafu podczas zatwierdzania dokumentów.
+
+## 2026-12-22 · Analiza zdarzeń i terminów
+
+- [Temporal](docs/GenesisSchemas/temporal/README.md#grupowanie-i-recenzja) z dostawcą AI korzysta z dat z wcześniejszej ekstrakcji, łączy małe fragmenty i uruchamia recenzje w trakcie analizy. Przy zmianie wydania może odtworzyć wyniki niezmienionych fragmentów oraz oceny powiązanych zdarzeń. Wiersz `LOCAL` w podglądzie pokazuje oba liczniki.
+
+## 2026-12-22 · Przypisania pól do grup i sekcji
+
+- [Structural Discovery](docs/GenesisSchemas/structural-discovery/README.md#grupowanie-i-ponowne-użycie-ocen) z dostawcą AI domyślnie łączy fragmenty dokumentu, wykorzystuje kontekst grup z ekstrakcji i odtwarza sprawdzone oceny pojedynczych kart. Obie kontrole globalne korzystają ze skróconego zapisu pełnej hierarchii. Wiersz `LOCAL` pokazuje liczbę odtworzonych ścieżek.
+
+## 2026-12-22 · Relacje między dokumentami
+
+- [Relation Discovery](docs/GenesisSchemas/discovery/README.md#grupowanie-porównań) domyślnie łączy porównania według rozmiaru danych, przekazuje kontekst sekcji i grup oraz używa krótkich identyfikatorów u dostawcy AI. Genesis zapamiętuje również porównania bez nowych relacji. Osobna recenzja sprawdza konkurencyjne propozycje w obrębie grupy.
+
+## 2026-12-22 · Kontekst pól i przegląd tożsamości
+
+- Ekstrakcja wiedzy zapisuje sekcję i grupę nadrzędną cytatu, gdy można je ustalić z układu źródła. [Przegląd tożsamości](docs/knowledge.md#równoległa-kontrola-scaleń) z dostawcą AI domyślnie pomija niemożliwe scalenia, skraca dane zapytań i wykorzystuje ponownie oceny pojedynczych obiektów. Historia wskazuje decyzje podjęte lokalnie.
+
+## 2026-12-22 · Ekstrakcja wartości i ponowne użycie wyników
+
+- `genesis process` z dostawcą AI domyślnie [grupuje sekcje podczas ekstrakcji wiedzy](docs/process.md#wartości-i-kolejne-wersje-dokumentu). Genesis rozpoznaje liczby i daty lokalnie, dobiera model do partii, dzieli trudniejsze fragmenty i sprawdza, które odpowiedzi można wykorzystać w kolejnej wersji źródła. Widok `status --watch` pokazuje wywołania lżejszego modelu i liczbę odzyskanych partii.
+
+## 2026-12-22 · Dobór typów do fragmentów dokumentu
+
+- Genesis zapisuje [miejsca występowania typów](docs/profiles.md#mapa-wystąpień-typów) przy wykrywaniu schematu. Podczas ekstrakcji wiedzy skraca opisy typów mniej istotnych dla danej partii. Zachowuje cały tekst źródłowy i sprawdza wyniki według pełnego profilu.
+
 ## v0.2.2 · 2026-12-20 · Licencja Apache 2.0
 
 - Kod Genesis jest dostępny na [licencji Apache 2.0](LICENSE). Archiwa dla Linuksa i Windows zawierają plik `LICENSE`, a jego sumę kontrolną znajdziesz w `SHA256SUMS`.

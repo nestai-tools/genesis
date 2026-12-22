@@ -339,7 +339,7 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root, schema Sche
 	}
 	if ready {
 		audit, err := v.discoveryWork(ctx, dir, inv.crosscheckID(), schema, func(group discoveryGroup) {
-			data, _ := json.Marshal(group)
+			data := group.providerInput()
 			inv.DiscoveryGroups++
 			inv.DiscoveryComparisons += group.comparisons()
 			inv.discoveryTokens += projection.Tokens(string(data))
@@ -363,8 +363,16 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root, schema Sche
 		}
 		if v.Temporal == nil {
 			tokens := 0
-			for _, group := range v.temporalGroups() {
-				data, _ := json.Marshal(group)
+			groups := v.temporalGroups()
+			for len(groups) > 0 {
+				group := groups[0]
+				groups = groups[1:]
+				if len(groups) > 0 {
+					if joined, ok := pairTemporal(group, groups[0]); ok {
+						group, groups = joined, groups[1:]
+					}
+				}
+				data, _ := json.Marshal(newLocalRefs().temporalRequest(group))
 				tokens += projection.Tokens(string(data))
 			}
 			if tokens > 0 {

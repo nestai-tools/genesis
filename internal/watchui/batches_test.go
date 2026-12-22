@@ -181,7 +181,7 @@ func TestBlockedTiles(t *testing.T) {
 func TestExtractionFallbackProgress(t *testing.T) {
 	m := &model{height: 28}
 	p := &analysis.Progress{Stage: "analyze.knowledge", Workers: 2, Phase: "running", Tasks: []analysis.TaskProgress{
-		{ID: "one", Total: 2, Cells: "c!", Extraction: analysis.ExtractionProgress{FallbackModel: "backup", FallbackCalls: 1, FallbackReused: 1}},
+		{ID: "one", Total: 2, Cells: "c!", Extraction: analysis.ExtractionProgress{SimpleModel: "light", SimpleCalls: 2, RevisionReused: 3, FallbackModel: "backup", FallbackCalls: 1, FallbackReused: 1}},
 		{ID: "two", Total: 1, Cells: "d", Extraction: analysis.ExtractionProgress{FallbackModel: "backup", FallbackCalls: 1, FallbackValidated: 1}},
 	}}
 	for _, w := range []int{32, 96} {
@@ -192,7 +192,7 @@ func TestExtractionFallbackProgress(t *testing.T) {
 			}
 		}
 		got := ansi.Strip(strings.Join(rows, " "))
-		for _, want := range []string{"FALLBACK", "backup", "1/2 validated", "1 reused"} {
+		for _, want := range []string{"SIMPLE", "light", "2 calls", "REVISION", "3 reused", "FALLBACK", "backup", "1/2 validated", "1 reused"} {
 			if !strings.Contains(got, want) {
 				t.Fatal(got)
 			}
