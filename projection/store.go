@@ -261,32 +261,64 @@ func SaveFeedback(root, target, name string, raw []byte) (string, error) {
 	return path, writeAtomic(dir, path, raw)
 }
 
-func stageFiles(dir *os.Root, s Release, files Files) error {
+// A generation is never updated in place. Only immutable regular outputs
+// created by the runtime are eligible for linking. A filesystem without
+// hard links, a writable legacy file or an edited file needs a fresh copy.
+func stageFiles(dir *os.Root, s Release, files Files, prev Published, immutable map[string]bool) (int, error) {
 	base := s.Directory()
 	if err := ensureDirs(dir, path.Dir(base)); err != nil {
-		return err
+		return 0, err
 	}
 	if err := dir.Mkdir(base, 0700); err != nil {
-		return err
+		return 0, err
 	}
+	shared := 0
 	for name, body := range files {
 		dest := base + "/" + name
 		if err := ensureDirs(dir, path.Dir(dest)); err != nil {
-			return err
+			return 0, err
 		}
-		if err := writeAtomic(dir, dest, []byte(body)); err != nil {
-			return err
+		linked := false
+		if prev.Files[name] == body {
+			old := prev.Directory() + "/" + name
+			if st, err := dir.Lstat(old); err == nil && st.Mode().IsRegular() && st.Mode().Perm() == 0400 {
+				linked = dir.Link(old, dest) == nil
+			}
+		}
+		if linked {
+			shared++
+			if err := syncFolder(dir, path.Dir(dest)); err != nil {
+				return 0, err
+			}
+		} else {
+			mode := fs.FileMode(0600)
+			if immutable[name] || prev.Files[name] == body {
+				mode = 0400
+			}
+			f, err := dir.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_EXCL, mode)
+			if err != nil {
+				return 0, err
+			}
+			if _, err = f.WriteString(body); err == nil {
+				err = f.Sync()
+			}
+			if err = errors.Join(err, f.Close()); err != nil {
+				return 0, err
+			}
+			if err := syncFolder(dir, path.Dir(dest)); err != nil {
+				return 0, err
+			}
 		}
 		data, err := dir.ReadFile(dest)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if !bytes.Equal(data, []byte(body)) {
-			return fmt.Errorf("staged output %s changed", name)
+			return 0, fmt.Errorf("staged output %s changed", name)
 		}
 	}
 	if err := syncFolder(dir, base); err != nil {
-		return err
+		return 0, err
 	}
-	return syncFolder(dir, path.Dir(base))
+	return shared, syncFolder(dir, path.Dir(base))
 }

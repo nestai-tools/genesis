@@ -61,7 +61,26 @@ func (p *Progress) StageElapsed(at time.Time) time.Duration {
 	return max(0, at.Sub(p.StageStarted)-p.PausedFor)
 }
 
+// ProjectionProgress contains counters only. No prompts, file contents or responses.
+type ProjectionProgress struct {
+	InputReused   bool    `json:"input_reused,omitempty"`
+	InputMS       float64 `json:"input_ms,omitempty"`
+	Stage         string  `json:"stage,omitempty"`
+	Action        string  `json:"action,omitempty"`
+	ElapsedMS     float64 `json:"elapsed_ms,omitempty"`
+	Calls         int64   `json:"ai_calls,omitempty"`
+	PromptBytes   int64   `json:"prompt_bytes,omitempty"`
+	ResponseBytes int64   `json:"response_bytes,omitempty"`
+	Rendered      int     `json:"markdown_rendered,omitempty"`
+	Reused        int     `json:"markdown_reused,omitempty"`
+	Nodes         int     `json:"nodes,omitempty"`
+	Edges         int     `json:"edges,omitempty"`
+	ReusedNodes   int     `json:"reused_nodes,omitempty"`
+	ReusedEdges   int     `json:"reused_edges,omitempty"`
+	SharedFiles   int     `json:"shared_files,omitempty"`
+}
 type TaskProgress struct {
+	Projection   ProjectionProgress `json:"projection,omitzero"`
 	GlobalTypes  int                `json:"global_schema_types,omitempty"`
 	Revision     int                `json:"revision,omitempty"`
 	StructureSHA string             `json:"structure_sha256,omitempty"`

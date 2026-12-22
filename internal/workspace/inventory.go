@@ -156,6 +156,9 @@ func RecordPublication(root, space, previous string, drop func() error) error {
 		if err := copy.check(); err != nil {
 			return nil
 		}
+		if pinned, err := releasePinned(copy.Path, space, previous); err != nil || pinned {
+			return nil
+		}
 		v, err := readReceipt(copy.Path)
 		if os.IsNotExist(err) {
 			continue

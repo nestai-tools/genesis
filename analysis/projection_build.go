@@ -41,6 +41,9 @@ func buildRecipe(ctx context.Context, root string, b projection.Bundle, opt proj
 	}
 	if generate != nil {
 		r.Generate = func(ctx context.Context, _ string, prompt string, schema json.RawMessage) (json.RawMessage, error) {
+			if err := checkpoint(ctx); err != nil {
+				return nil, err
+			}
 			return generate(ctx, Task{Prompt: "Answer in " + settings.Language + ".\n" + prompt, Schema: schema})
 		}
 	}

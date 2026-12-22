@@ -9,23 +9,27 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 type result struct {
-	step   Step
-	files  Files
-	action string
-	err    error
+	metrics Metrics
+	step    Step
+	files   Files
+	action  string
+	err     error
 }
 
 // Run executes independent definitions concurrently in topological layers.
 // A checkpoint is durable before downstream work starts. A failed stage
 // leaves current.json untouched, including all its external generation IDs.
-func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (Report, error) {
-	report := Report{Head: s.Commit, Target: o.Target, Actions: map[string]string{}}
+func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (report Report, runErr error) {
+	started := time.Now()
+	defer func() { report.ElapsedMS = elapsed(started) }()
+	report = Report{Metrics: map[string]Metrics{}, Head: s.Commit, Target: o.Target, Actions: map[string]string{}}
 	if s.Commit == "" || s.ID == "" || !validID.MatchString(o.Target) {
 		return report, errors.New("projection requires a target, snapshot and commit")
 	}
@@ -72,6 +76,18 @@ func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (Report, error)
 	// A checkpoint is scoped to its exact attempt, unlike content reuse from
 	// a validated previous release (which may cross input commits).
 	attempt := fingerprint([]any{releaseSchema, o.Target, s.Commit, s.ID, prev.Generation, o.Rebuild})
+	total := len(r.Materializers)
+	for _, ids := range layers {
+		total += len(ids)
+	}
+	record := func(name, action string, m Metrics) {
+		report.Order = append(report.Order, name)
+		report.Actions[name] = action
+		report.Metrics[name] = m
+		if r.Observe != nil && !o.Plan {
+			r.Observe(name, action, m, len(report.Order), total)
+		}
+	}
 	for _, ids := range layers {
 		if err := ctx.Err(); err != nil {
 			return report, err
@@ -93,26 +109,32 @@ func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (Report, error)
 				return report, fmt.Errorf("%s: %w", id, res.err)
 			}
 			results[id] = res
-			report.Order = append(report.Order, id)
-			report.Actions[id] = res.action
+			record(id, res.action, res.metrics)
 			next.Steps[id] = res.step
 			maps.Copy(files, res.files)
 		}
 	}
 	for _, a := range r.Materializers {
 		name := "adapter:" + a.ID
-		report.Order = append(report.Order, name)
+		started := time.Now()
 		if o.Plan {
-			report.Actions[name] = "verify-or-prepare"
+			record(name, "verify-or-prepare", Metrics{})
 			continue
 		}
-		key := fingerprint([]any{a.ID, a.Version, a.Key, next.Snapshot, next.Steps})
-		rec, action, err := materialize(ctx, dir, base+"cache/adapter-"+a.ID+".json", a, prev.Adapters[a.ID], attempt, key, files, o.Rebuild)
+		key, inputs := adapterInputs(a, next, files)
+		rec, action, err := materialize(ctx, dir, base+"cache/adapter-"+a.ID+".json", a, prev.Adapters[a.ID], attempt, key, inputs, o.Rebuild)
 		if err != nil {
 			return report, fmt.Errorf("%s: %w", name, err)
 		}
 		next.Adapters[a.ID] = rec
-		report.Actions[name] = action
+		m := Metrics{ElapsedMS: elapsed(started)}
+		if a.Stats != nil {
+			a.Stats(rec.Data, &m)
+			if action != "prepare" {
+				m.ReusedNodes, m.ReusedEdges = m.Nodes, m.Edges
+			}
+		}
+		record(name, action, m)
 	}
 	if o.Plan {
 		report.Status = "plan"
@@ -123,7 +145,15 @@ func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (Report, error)
 	}
 	identical := !o.Rebuild && prev.Commit == next.Commit && prev.Snapshot == next.Snapshot && fingerprint(prev.Steps) == fingerprint(next.Steps) && fingerprint(prev.Adapters) == fingerprint(next.Adapters)
 	if !identical {
-		if err := stageFiles(dir, next, files); err != nil {
+		immutable := map[string]bool{}
+		for id, step := range next.Steps {
+			if defs[id].ShareKey != "" {
+				for name := range step.Outputs {
+					immutable[name] = true
+				}
+			}
+		}
+		if report.SharedFiles, err = stageFiles(dir, next, files, prev, immutable); err != nil {
 			return report, err
 		}
 	}
@@ -164,6 +194,8 @@ func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (Report, error)
 }
 
 func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snapshot, o Options, prev Published, done map[string]result, attempt string) (out result) {
+	started := time.Now()
+	defer func() { out.metrics.ElapsedMS = elapsed(started) }()
 	if err := ctx.Err(); err != nil {
 		return result{err: err}
 	}
@@ -175,7 +207,6 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 			return result{err: fmt.Errorf("missing selector %q", k)}
 		}
 		input.Values[k] = value
-		step.Inputs[k] = Hash([]byte(value))
 	}
 	unresolved := false
 	for _, dep := range d.Depends {
@@ -184,11 +215,24 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 			unresolved = true
 		}
 		input.Dependencies[dep] = up.files
-		step.Upstream[dep] = fingerprint(up.step.Outputs)
+		if d.recipe == nil {
+			step.Upstream[dep] = fingerprint(up.step.Outputs)
+		}
+	}
+	if !unresolved {
+		var err error
+		ctx, err = d.prepareInput(ctx, &input, &step, &out.metrics)
+		if err != nil {
+			return result{err: err}
+		}
 	}
 	if d.Model != "" && r.Generate != nil {
 		input.Generate = func(ctx context.Context, prompt string, schema json.RawMessage) (json.RawMessage, error) {
-			return r.Generate(ctx, d.Model, prompt, schema)
+			atomic.AddInt64(&out.metrics.Calls, 1)
+			atomic.AddInt64(&out.metrics.PromptBytes, int64(len(prompt)))
+			response, err := r.Generate(ctx, d.Model, prompt, schema)
+			atomic.AddInt64(&out.metrics.ResponseBytes, int64(len(response)))
+			return response, err
 		}
 	}
 	old := prev.Steps[d.ID]
@@ -200,9 +244,14 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 	}
 	cache := storage + o.Target + "/cache/node-" + d.ID + ".json"
 	key := fingerprint([]any{attempt, step})
-	var cached checkpoint
+	var cached, shared checkpoint
+	sharedName, sharedKey := d.sharedCache(step)
 	if !unchanged || o.Rebuild {
 		cached = restore(dir, cache, key)
+		if cached.Files == nil && sharedName != "" && !o.Rebuild && !unresolved {
+			shared = restore(dir, sharedName, sharedKey)
+			shared.Files = d.cacheFiles(shared.Files, false)
+		}
 	}
 	switch {
 	case unchanged && !o.Rebuild:
@@ -211,6 +260,9 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 	case cached.Files != nil && !unresolved:
 		out.action = "resume"
 		out.files = cached.Files
+	case shared.Files != nil:
+		out.action = "shared"
+		out.files = shared.Files
 	case unresolved && o.Plan:
 		out.action = "depends"
 	case compatible && !o.Rebuild && d.ApplyDelta != nil:
@@ -240,6 +292,7 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 		}
 	}
 	for name, data := range out.files {
+		out.metrics.Bytes += len(data)
 		step.Outputs[name] = Hash([]byte(data))
 	}
 	out.step = step
@@ -248,11 +301,23 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 	}
 	// Validation runs even on cache hits and must never bill a second model call.
 	input.Generate = nil
+	if w, _ := ctx.Value(workKey{}).(*recipeWork); w != nil && (out.action == "reuse" || out.action == "shared" || out.action == "resume") {
+		for _, o := range d.recipe.Outputs {
+			if o.Markdown != "" {
+				w.metrics.MarkdownReused += len(w.selected[o.Path])
+				w.rendered[o.Markdown] = out.files[o.Markdown]
+			}
+		}
+	}
 	if err := d.Validate(ctx, input.clone(), maps.Clone(out.files)); err != nil {
 		return result{err: fmt.Errorf("validation: %w", err)}
 	}
 	if out.action == "build" || out.action == "delta" {
 		out.err = save(dir, cache, checkpoint{Key: key, Files: out.files})
+		if out.err == nil && sharedName != "" && ensureDirs(dir, sharedDir) == nil {
+			// A portable cache miss or eviction must never block publication.
+			_ = save(dir, sharedName, checkpoint{Key: sharedKey, Files: d.cacheFiles(out.files, true)})
+		}
 	}
 	return out
 }
@@ -261,8 +326,14 @@ func materialize(ctx context.Context, dir *os.Root, name string, a Materializer,
 	if err := ctx.Err(); err != nil {
 		return Receipt{}, "", err
 	}
-	if !rebuild && old.Key == key && a.Validate(ctx, old.Data) == nil {
-		return old, "reuse", nil
+	if !rebuild && old.Key == key {
+		var err error
+		if a.Refresh != nil {
+			old.Data, err = a.Refresh(slices.Clone(old.Data))
+		}
+		if err == nil && json.Valid(old.Data) && a.Validate(ctx, old.Data) == nil {
+			return old, "reuse", nil
+		}
 	}
 	checkpointKey := fingerprint([]string{attempt, key})
 	c := restore(dir, name, checkpointKey)
@@ -291,4 +362,36 @@ func materialize(ctx context.Context, dir *os.Root, name string, a Materializer,
 		return Receipt{}, "", errors.Join(err, a.Discard(clean, data))
 	}
 	return rec, "prepare", nil
+}
+
+func elapsed(s time.Time) float64 { return float64(time.Since(s).Microseconds()) / 1000 }
+
+func adapterInputs(a Materializer, next Release, files Files) (string, Files) {
+	if a.Inputs == nil {
+		return fingerprint([]any{a.ID, a.Version, a.Key, next.Snapshot, next.Steps}), files
+	}
+	selected := Files{}
+	digests := map[string]string{}
+	for _, p := range a.Inputs {
+		selected[p] = files[p]
+		step, _ := next.Explain(p)
+		digests[p] = step.Outputs[p]
+	}
+	return fingerprint([]any{a.ID, a.Version, a.Key, digests}), selected
+}
+
+// Keep just the last validated result per transformation. This cache is
+// workspace-local, separate from the per-attempt recovery checkpoints.
+const sharedDir = storage + "shared/cache"
+
+func (d Definition) sharedCache(step Step) (string, string) {
+	if d.ShareKey == "" {
+		return "", ""
+	}
+	identity := fingerprint([]string{d.ShareKey, d.Model})
+	if d.recipe == nil {
+		identity = fingerprint([]any{d.ShareKey, d.Descriptor, d.Filters})
+	}
+	name := sharedDir + "/content-" + Hash([]byte(identity)) + ".json"
+	return name, fingerprint([]any{identity, step.Inputs, step.Upstream})
 }

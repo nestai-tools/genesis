@@ -108,6 +108,8 @@ genesis project status grants.fields
 
 ## AI przy budowaniu wyniku
 
+Przy projektowaniu fragmentu grafu użyj [zakresu wyszukiwania](GenesisSchemas/projection-definition/README.md#zakres-wyszukiwania). [Atlas lokacji](projection-sdk.md#atlas-lokacji-krok-po-kroku) pokazuje budowę, odczyt i ponowne użycie kart oraz indeksów.
+
 Do generowania adnotacji służą `enrich` i `instructions`. Zwykłe zestawienia można przeliczać bez dostawcy. Model otrzymuje wskazane pola, maksymalnie 24 wiersze w partii i około 60 kB JSON. Adnotacje są tekstem. Pola źródłowe pozostają pod kontrolą kodu. Wynik obliczeń modelu wymaga oceny semantycznej. Istniejące adnotacje są przenoszone po identyczności wszystkich wybranych wartości, więc w `fields` trzeba ująć pełny kontekst potrzebny do decyzji.
 
 ```bash

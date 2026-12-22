@@ -245,3 +245,59 @@ func TestRecipeRebuildAfterRevision(t *testing.T) {
 		t.Fatal("unstable automatic publication")
 	}
 }
+
+func TestScopedProjectionInputsAndProgress(t *testing.T) {
+	root := releaseFixture(t)
+	ctx := t.Context()
+	spec := strings.Replace(strings.Replace(sampleRecipe, `"auto":true`, `"auto":false`, 1), `"path":"names.json"`, `"path":"names.json","markdown":"names.md"`, 1)
+	if _, err := analysis.ImportProjection(root, []byte(spec), analysis.InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	build := func(rebuild bool) projection.Report {
+		t.Helper()
+		rep, err := analysis.BuildNamedProjection(ctx, root, projection.Options{Target: "people", Rebuild: rebuild}, "none", analysis.Settings{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+	first := build(false)
+	if first.InputReused || first.Metrics["people"].MarkdownRendered != 1 {
+		t.Fatal(first)
+	}
+	cached := build(false)
+	if !cached.InputReused || cached.Status != "current" {
+		t.Fatal(cached)
+	}
+	progress, err := analysis.ReadProgress(root)
+	if err != nil || progress == nil || progress.Stage != "project.build" || progress.Phase != "complete" || len(progress.Tasks) != 1 {
+		t.Fatal(progress, err)
+	}
+	task := progress.Tasks[0]
+	if task.Total != 1 || task.Reused != 1 || !task.Projection.InputReused || task.Projection.Reused != 1 || !task.Finished {
+		t.Fatal(task)
+	}
+	cache, err := filepath.Glob(filepath.Join(root, ".genesis/projection-*.json"))
+	if err != nil || len(cache) != 1 {
+		t.Fatal(err, cache)
+	}
+	if err := os.WriteFile(cache[0], []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if repaired := build(false); repaired.InputReused || repaired.Status != "current" || !build(false).InputReused {
+		t.Fatal(repaired)
+	}
+	if rebuilt := build(true); rebuilt.InputReused || rebuilt.Metrics["people"].MarkdownRendered != 1 {
+		t.Fatal(rebuilt)
+	}
+	extra := filepath.Join(t.TempDir(), "extra.txt")
+	if err := os.WriteFile(extra, []byte("More text"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := genesis.Add(root, extra, "extra", nil); err != nil {
+		t.Fatal(err)
+	}
+	if changed := build(false); changed.InputReused || changed.Actions["people"] != "reuse" {
+		t.Fatal(changed)
+	}
+}

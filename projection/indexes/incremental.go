@@ -38,11 +38,11 @@ func (g *Graph) reserve(ctx context.Context, s State, rebuild bool) (State, bool
 		// Lock the record before rechecking eligibility. Two builds may run
 		// concurrently when two checkouts share a space.
 		rows, err := g.rawQuery(ctx, s, `MATCH (m:GenesisSlot {space:$space})
-  WHERE m.available = true WITH m.slot AS candidate LIMIT 1
+  WHERE m.available = true AND coalesce(m.pool,'')=$pool WITH m.slot AS candidate LIMIT 1
   MATCH (writer:GenesisSlot {space:$space,slot:candidate})
   SET writer.lease = coalesce(writer.lease,0)+1
   WITH writer WHERE writer.available = true
-  SET writer.available=false,writer.generation=$gen RETURN writer.slot`, nil)
+  SET writer.available=false,writer.generation=$gen RETURN writer.slot`, params{"pool": s.Pool})
 		if err != nil {
 			return s, false, err
 		}
@@ -56,7 +56,7 @@ func (g *Graph) reserve(ctx context.Context, s State, rebuild bool) (State, bool
 		}
 	}
 	slot := uuid.NewString()
-	_, err := g.rawQuery(ctx, s, `CREATE (:GenesisSlot {space:$space,slot:$slot,generation:$gen,available:false})`, params{"slot": slot})
+	_, err := g.rawQuery(ctx, s, `CREATE (:GenesisSlot {space:$space,slot:$slot,generation:$gen,pool:$pool,available:false})`, params{"slot": slot, "pool": s.Pool})
 	s.Generation = slot
 	return s, false, err
 }
@@ -72,7 +72,7 @@ func (r *Runtime) Recycle(ctx context.Context, s State) error {
 		return r.Drop(ctx, s)
 	}
 	rows, err := r.graph.rawQuery(ctx, s, `MATCH (m:GenesisSlot {space:$space,generation:$gen})
- WHERE NOT EXISTS { MATCH (:GenesisSlot {space:$space,available:true}) }
+ WHERE NOT EXISTS { MATCH (other:GenesisSlot {space:$space,available:true}) WHERE coalesce(other.pool,'')=coalesce(m.pool,'') }
  SET m.available=true,m.generation=$spare RETURN m.slot`, params{"spare": uuid.NewString()})
 	if err != nil {
 		return err

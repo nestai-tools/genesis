@@ -14,6 +14,7 @@ Jedna definicja opisuje sposób uzyskania plików z zatwierdzonej wiedzy. Walida
 | `auto` | Włącza automatyczną przebudowę lokalnego celu. Domyślnie `false`. |
 | `extends` | Dokładna wersja rodzica. Dziecko przejmuje pliki i zależności, definiuje własne profile i automatyzację. |
 | `depends_on` | Dokładne wersje projekcji, których wyniki wchodzą do tego samego zestawu. |
+| `graph` | Opcjonalny zakres indeksów Neo4j i pgvector. Jest dziedziczony, można go zastąpić w całości. |
 | `outputs` | Do 32 opisów wyników w jednej definicji. Pusta lista wymaga rodzica. |
 
 ### Pojedynczy wynik
@@ -34,6 +35,16 @@ Jedna definicja opisuje sposób uzyskania plików z zatwierdzonej wiedzy. Walida
 `types` filtruje pole `type` według dokładnej wartości. `fields` wybiera pola wiersza. Pusta lista zachowuje wszystkie. Brak opcjonalnej wartości dla wybranego klucza daje `null`. `required` wymaga wartości różnej od `null` i niepustej przy zapisie jako tekst. `unique_by` wymaga obecności klucza bez powtórzeń. `min_rows` sprawdza liczbę rekordów po filtracji. Te warunki muszą być spełnione przed publikacją.
 
 `enrich` to lista dodatkowych pól tekstowych wypełnianych przez AI. Wymaga jawnego `fields` oraz `instructions`. Blokada nadpisywania kluczy źródłowych chroni tożsamość wierszy. Używaj pełnych danych potrzebnych do adnotacji. W szczególności wybierz `facts`, gdy interpretacja ma uwzględniać cytaty.
+
+### Zakres wyszukiwania
+
+```json
+{"graph":{"types":["Location"],"neighbors":["Object"],"inferred":false}}
+```
+
+`types` wybiera typy początkowe. Opcjonalne `neighbors` dodaje sąsiadów podanych typów po jednym przejściu relacji. Domyślne `inferred` dla jawnego zakresu wynosi `false`. Wybranie `{"graph":{"full":true}}` włącza indeks całego projektu. Bez jawnego zakresu Genesis używa sumy filtrów typów, gdy wszystkie pierwotne źródła to filtrowane `entities` lub `cards`. Ten automatyczny zakres obejmuje również relacje wnioskowane. W pozostałych przypadkach pozostaje pełny indeks.
+
+[Przykład atlasu](../../examples/projections/alicja.atlas.json) oddziela zakres indeksów od zawartości wynikowych plików.
 
 ### Własne rozszerzenie
 

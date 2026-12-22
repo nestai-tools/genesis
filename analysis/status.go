@@ -94,6 +94,16 @@ type inventory struct {
 }
 
 func inspect(ctx context.Context, root string, fn func(*os.Root, *workspace.RevisionLock, *inventory) error) error {
+	return inspectLocked(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock) error {
+		inv, err := readInventory(ctx, dir)
+		if err != nil {
+			return err
+		}
+		return fn(dir, lock, inv)
+	})
+}
+
+func inspectLocked(ctx context.Context, root string, fn func(*os.Root, *workspace.RevisionLock) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -110,11 +120,7 @@ func inspect(ctx context.Context, root string, fn func(*os.Root, *workspace.Revi
 		return err
 	}
 	defer dir.Close()
-	inv, err := readInventory(ctx, dir)
-	if err != nil {
-		return err
-	}
-	return fn(dir, lock, inv)
+	return fn(dir, lock)
 }
 
 func readInventory(ctx context.Context, dir *os.Root) (*inventory, error) {

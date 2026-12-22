@@ -256,6 +256,7 @@ func ProjectionAI(ctx context.Context, root, stage string, opt DesignerOptions, 
 				Description string                    `json:"description"`
 				Rationale   string                    `json:"rationale"`
 				Depends     []string                  `json:"depends_on"`
+				Graph       *projection.GraphScope    `json:"graph"`
 				Outputs     []projection.RecipeOutput `json:"outputs"`
 			}
 			if err := json.Unmarshal(raw, &reply); err != nil {
@@ -264,7 +265,7 @@ func ProjectionAI(ctx context.Context, root, stage string, opt DesignerOptions, 
 			if blank(reply.Rationale) || len(reply.Outputs) == 0 {
 				return errors.New("missing proposed outputs or rationale")
 			}
-			recipe := projection.Recipe{Schema: projection.RecipeSchema, ID: opt.Name, Version: opt.Version, Description: reply.Description, Profiles: opt.Profiles, Auto: opt.Auto, Extends: opt.Base, Depends: reply.Depends, Outputs: reply.Outputs}
+			recipe := projection.Recipe{Schema: projection.RecipeSchema, ID: opt.Name, Version: opt.Version, Description: reply.Description, Profiles: opt.Profiles, Auto: opt.Auto, Extends: opt.Base, Depends: reply.Depends, Outputs: reply.Outputs, Graph: reply.Graph}
 			proposal, err := l.pack(recipe)
 			if err != nil {
 				return err

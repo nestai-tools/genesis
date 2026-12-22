@@ -29,6 +29,7 @@ type Recipe struct {
 	Extends     string         `json:"extends,omitempty"`
 	Depends     []string       `json:"depends_on,omitempty"`
 	Outputs     []RecipeOutput `json:"outputs"`
+	Graph       *GraphScope    `json:"graph,omitempty"`
 }
 type RecipeOutput struct {
 	Path         string   `json:"path"`
@@ -110,6 +111,9 @@ func (r Recipe) check() error {
 	if r.Schema != RecipeSchema || !ValidName(r.ID) || !ValidVersion(r.Version) || strings.TrimSpace(r.Description) == "" || len(r.Outputs) > 32 || len(r.Outputs) == 0 && r.Extends == "" {
 		return fmt.Errorf("invalid projection recipe %q (expected id, x.y.z, description and outputs)", r.Ref())
 	}
+	if err := r.Graph.check(); err != nil {
+		return err
+	}
 	for _, ref := range r.Depends {
 		if ref == "" {
 			return errors.New("empty dependency")
@@ -174,7 +178,7 @@ func Unpack(raw []byte) (Bundle, error) {
 type Lookup func(ref string) (Recipe, error)
 
 // Pack resolves exact dependencies once. Inheritance replaces outputs by
-// path and adds new paths. A child always controls its own scope and auto flag.
+// path and adds new paths. Graph settings are inherited unless overridden; profile and auto flags are local.
 func Pack(root Recipe, lookup Lookup) (Bundle, error) {
 	var list []Recipe
 	seen := map[string]bool{}
@@ -255,6 +259,9 @@ func (b Bundle) Compile(model string) ([]Definition, error) {
 			base, err := expand(r.Extends)
 			if err != nil {
 				return r, err
+			}
+			if r.Graph == nil {
+				r.Graph = base.Graph
 			}
 			paths := map[string]RecipeOutput{}
 			for _, o := range base.Outputs {
@@ -364,10 +371,12 @@ func (b Bundle) Compile(model string) ([]Definition, error) {
 				}
 			}
 		}
-		def := Definition{Descriptor: d, Build: r.build, Validate: r.validate}
-		if d.Model != "" {
-			def.ApplyDelta = r.delta
+		def := Definition{Descriptor: d, Build: r.build, Validate: r.validate, ApplyDelta: r.delta, recipe: &r, Graph: r.Graph}
+		canonical := make([]RecipeOutput, len(r.Outputs))
+		for i, o := range r.Outputs {
+			canonical[i] = canonicalOutput(i, o)
 		}
+		def.ShareKey = fingerprint([]any{"recipe-cache/v1", canonical, d.Model})
 		defs = append(defs, def)
 		return nil
 	}
@@ -473,47 +482,102 @@ func (o RecipeOutput) enrich(ctx context.Context, in Input, rows []row) error {
 func (r Recipe) build(ctx context.Context, in Input) (Files, error) {
 	return r.delta(ctx, in, Previous{})
 }
+
+type previousRow struct {
+	item row
+	body string
+}
+
+// Rows can move or repeat. Keep the ordinal outside the cached body and
+// consume matches once, preserving distinct AI annotations for duplicates.
+func (o RecipeOutput) previous(files Files) (map[string][]previousRow, error) {
+	raw, ok := files[o.Path]
+	if !ok || o.Markdown == "" && len(o.Enrich) == 0 {
+		return nil, nil
+	}
+	var before []row
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	if dec.Decode(&before) != nil {
+		return nil, ErrRebuild
+	}
+	var bodies []string
+	if o.Markdown != "" {
+		// JSON encodes newlines inside values. Only headings start on a new line.
+		parts := strings.Split(files[o.Markdown], "\n## ")
+		if len(parts) != len(before)+1 {
+			return nil, ErrRebuild
+		}
+		bodies = parts[1:]
+	}
+	byHash := map[string][]previousRow{}
+	for i, prior := range before {
+		key := prior
+		if len(o.Enrich) > 0 {
+			key = maps.Clone(prior)
+			for _, k := range o.Enrich {
+				delete(key, k)
+			}
+		}
+		var body string
+		if bodies != nil {
+			var ok bool
+			body, ok = strings.CutPrefix(bodies[i], strconv.Itoa(i+1)+"\n\n")
+			if !ok {
+				return nil, ErrRebuild
+			}
+		}
+		h := fingerprint(key)
+		byHash[h] = append(byHash[h], previousRow{prior, body})
+	}
+	return byHash, nil
+}
+
 func (r Recipe) delta(ctx context.Context, in Input, prev Previous) (Files, error) {
 	files := Files{}
+	w, _ := ctx.Value(workKey{}).(*recipeWork)
 	for _, o := range r.Outputs {
-		rows, err := o.selectRows(in)
+		selected, err := o.rows(ctx, in)
 		if err != nil {
 			return nil, err
 		}
+		index, err := o.previous(prev.Files)
+		if err != nil {
+			return nil, err
+		}
+		rows := selected
 		if len(o.Enrich) > 0 {
-			// Reuse a model annotation only when every selected source field is
-			// identical and the SDK has verified recipe, model and prior release.
-			pending := rows
-			if raw, ok := prev.Files[o.Path]; ok {
-				var before []row
-				dec := json.NewDecoder(strings.NewReader(raw))
-				dec.UseNumber()
-				if dec.Decode(&before) != nil {
-					return nil, ErrRebuild
-				}
-				byHash := map[string][]row{}
-				for _, prior := range before {
-					key := maps.Clone(prior)
-					for _, k := range o.Enrich {
-						delete(key, k)
-					}
-					h := fingerprint(key)
-					byHash[h] = append(byHash[h], prior)
-				}
-				pending = nil
-				for _, current := range rows {
-					h := fingerprint(current)
-					matches := byHash[h]
-					if len(matches) == 0 {
-						pending = append(pending, current)
-						continue
-					}
-					for _, k := range o.Enrich {
-						current[k] = matches[0][k]
-					}
-					byHash[h] = matches[1:]
+			rows = make([]row, len(selected))
+		}
+		var pending []row
+		var bodies map[int]string
+		if o.Markdown != "" {
+			bodies = map[int]string{}
+		}
+		for i, current := range selected {
+			var prior *previousRow
+			if len(index) > 0 {
+				h := fingerprint(current)
+				if matches := index[h]; len(matches) > 0 {
+					prior = &matches[0]
+					index[h] = matches[1:]
 				}
 			}
+			if prior != nil && bodies != nil {
+				bodies[i] = prior.body
+			}
+			if len(o.Enrich) > 0 {
+				rows[i] = maps.Clone(current)
+				if prior == nil {
+					pending = append(pending, rows[i])
+				} else {
+					for _, k := range o.Enrich {
+						rows[i][k] = prior.item[k]
+					}
+				}
+			}
+		}
+		if len(pending) > 0 {
 			if err := o.enrich(ctx, in, pending); err != nil {
 				return nil, err
 			}
@@ -524,30 +588,43 @@ func (r Recipe) delta(ctx context.Context, in Input, prev Previous) (Files, erro
 		}
 		files[o.Path] = string(raw) + "\n"
 		if o.Markdown != "" {
-			files[o.Markdown] = o.markdown(rows)
+			files[o.Markdown] = o.markdown(rows, bodies)
+			if w != nil {
+				w.rendered[o.Markdown] = files[o.Markdown]
+				w.metrics.MarkdownReused += len(bodies)
+				w.metrics.MarkdownRendered += len(rows) - len(bodies)
+			}
 		}
 	}
 	return files, nil
 }
-func (o RecipeOutput) markdown(rows []row) string {
+
+var escapeMarkdown = strings.NewReplacer("[", "\\[", "]", "\\]", "`", "\\`", "*", "\\*", "_", "\\_")
+
+func (o RecipeOutput) markdown(rows []row, bodies map[int]string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n%d records\n", o.Path, len(rows))
+	keys := append(slices.Clone(o.Fields), o.Enrich...)
 	for i, item := range rows {
 		fmt.Fprintf(&b, "\n## %d\n\n", i+1)
-		fields := append(slices.Clone(o.Fields), o.Enrich...)
+		if body, ok := bodies[i]; ok {
+			b.WriteString(body)
+			continue
+		}
+		fields := keys
 		if len(fields) == 0 {
 			fields = slices.Sorted(maps.Keys(item))
 		}
 		for _, k := range fields {
 			raw, _ := json.Marshal(item[k])
-			fmt.Fprintf(&b, "- **%s** %s\n", k, strings.NewReplacer("[", "\\[", "]", "\\]", "`", "\\`", "*", "\\*", "_", "\\_").Replace(string(raw)))
+			fmt.Fprintf(&b, "- **%s** %s\n", k, escapeMarkdown.Replace(string(raw)))
 		}
 	}
 	return b.String()
 }
 func (r Recipe) validate(ctx context.Context, in Input, files Files) error {
 	for _, o := range r.Outputs {
-		expected, err := o.selectRows(in)
+		expected, err := o.rows(ctx, in)
 		if err != nil {
 			return err
 		}
@@ -557,8 +634,21 @@ func (r Recipe) validate(ctx context.Context, in Input, files Files) error {
 		if err := dec.Decode(&rows); err != nil || rows == nil || len(rows) != len(expected) {
 			return fmt.Errorf("invalid row count in %s", o.Path)
 		}
-		if o.Markdown != "" && files[o.Markdown] != o.markdown(rows) {
-			return fmt.Errorf("inconsistent Markdown for %s", o.Path)
+		if o.Markdown != "" {
+			w, _ := ctx.Value(workKey{}).(*recipeWork)
+			var rendered string
+			if w != nil {
+				rendered = w.rendered[o.Markdown]
+			}
+			if rendered == "" {
+				rendered = o.markdown(rows, nil)
+				if w != nil {
+					w.metrics.MarkdownRendered += len(rows)
+				}
+			}
+			if files[o.Markdown] != rendered {
+				return fmt.Errorf("inconsistent Markdown for %s", o.Path)
+			}
 		}
 		unique := map[string]bool{}
 		for n, item := range rows {

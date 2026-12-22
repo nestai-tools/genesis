@@ -39,6 +39,9 @@ func TestGCRetainsPublishedSDKAdapters(t *testing.T) {
 	if _, err := r.Run(t.Context(), projection.Snapshot{Commit: "head", ID: "test"}, projection.Options{Target: "knowledge"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := RecordPublication(a.Path, a.Space, db.Generation, func() error { t.Fatal("retired published release"); return nil }); err != nil {
+		t.Fatal(err)
+	}
 	if got, err := Collect(t.Context(), store, false); err != nil || got.Retained != 1 {
 		t.Fatal(got, err)
 	}

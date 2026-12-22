@@ -58,6 +58,7 @@ func (d *Dataset) checkpoint(ctx context.Context) error {
 const Format = "genesis-navigation-v4"
 
 type State struct {
+	Pool        string    `json:"slot_pool,omitempty"`
 	Format      string    `json:"format,omitempty"`
 	Head        string    `json:"git_trees_sha256,omitempty"`
 	Entries     int       `json:"search_entries"`

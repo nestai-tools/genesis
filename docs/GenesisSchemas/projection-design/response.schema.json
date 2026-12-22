@@ -14,6 +14,22 @@
         "type": "string"
       }
     },
+    "graph": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "types": {"type": "array", "items": {"type": "string"}},
+            "neighbors": {"type": "array", "items": {"type": "string"}},
+            "inferred": {"type": "boolean"},
+            "full": {"type": "boolean"}
+          },
+          "required": ["types", "neighbors", "inferred", "full"]
+        }
+      ]
+    },
     "outputs": {
       "type": "array",
       "items": {

@@ -38,7 +38,15 @@ type Input struct {
 
 type Definition struct {
 	Descriptor
-	Build func(context.Context, Input) (Files, error)
+	// Filters narrow JSON arrays before hashing and passing them to Go code.
+	Filters map[string]Filter
+	// ShareKey opts pure definitions into workspace-local content reuse.
+	// Change it when implementation details outside Descriptor change.
+	ShareKey string
+	// Graph limits the optional search backend, independently of file layout.
+	Graph  *GraphScope
+	recipe *Recipe
+	Build  func(context.Context, Input) (Files, error)
 	// ApplyDelta can return ErrRebuild when the previous state is incompatible.
 	ApplyDelta func(context.Context, Input, Previous) (Files, error)
 	Validate   func(context.Context, Input, Files) error
@@ -55,9 +63,16 @@ type Previous struct {
 // its receipt current. Prepare owns cleanup on error. Discard must only
 // remove a newly prepared, invalid generation owned by this invocation.
 type Materializer struct {
-	ID       string
-	Version  string
-	Key      string
+	// Refresh updates publication metadata for identical content. The
+	// refreshed receipt is validated before it can become current.
+	Refresh func(json.RawMessage) (json.RawMessage, error)
+	ID      string
+	Version string
+	Key     string
+	// Inputs lists the only files consumed by Prepare. An explicit empty list
+	// means Key describes all external data. Nil retains legacy invalidation.
+	Inputs   []string
+	Stats    func(json.RawMessage, *Metrics)
 	Prepare  func(context.Context, Files) (json.RawMessage, error)
 	Validate func(context.Context, json.RawMessage) error
 	Discard  func(context.Context, json.RawMessage) error
@@ -68,6 +83,8 @@ type Runtime struct {
 	Definitions   []Definition
 	Materializers []Materializer
 	Generate      Generate
+	// Observe is called serially after each completed stage.
+	Observe func(name, action string, metrics Metrics, done, total int)
 	// Guard rechecks the input revision and holds a short lease over the
 	// final pointer swap. Never held while calling an AI or database.
 	Guard func() (io.Closer, error)
@@ -109,7 +126,28 @@ type Release struct {
 	Checksum   string             `json:"manifest_sha256,omitempty"`
 }
 
+type Metrics struct {
+	ElapsedMS        float64 `json:"elapsed_ms"`
+	Bytes            int     `json:"output_bytes,omitempty"`
+	Rows             int     `json:"rows,omitempty"`
+	MarkdownRendered int     `json:"markdown_rendered,omitempty"`
+	MarkdownReused   int     `json:"markdown_reused,omitempty"`
+	Calls            int64   `json:"ai_calls,omitempty"`
+	PromptBytes      int64   `json:"prompt_bytes,omitempty"`
+	ResponseBytes    int64   `json:"response_bytes,omitempty"`
+	Nodes            int     `json:"nodes,omitempty"`
+	Edges            int     `json:"edges,omitempty"`
+	ReusedNodes      int     `json:"reused_nodes,omitempty"`
+	ReusedEdges      int     `json:"reused_edges,omitempty"`
+}
+
 type Report struct {
+	InputReused bool               `json:"input_reused,omitempty"`
+	InputMS     float64            `json:"input_ms,omitempty"`
+	Metrics     map[string]Metrics `json:"metrics,omitempty"`
+	SharedFiles int                `json:"shared_files,omitempty"`
+	ElapsedMS   float64            `json:"elapsed_ms,omitempty"`
+
 	Status    string            `json:"status"`
 	Head      string            `json:"head"`
 	Target    string            `json:"target"`
@@ -183,12 +221,27 @@ func (r Runtime) schedule(target string) (map[string]Definition, [][]string, err
 				return nil, nil, fmt.Errorf("invalid output %q", name)
 			}
 		}
+		for k := range d.Filters {
+			if !slices.Contains(d.Inputs, k) {
+				return nil, nil, fmt.Errorf("%s: filter for undeclared input %q", d.ID, k)
+			}
+		}
+		if err := d.Graph.check(); err != nil {
+			return nil, nil, err
+		}
 		defs[d.ID] = d
 	}
 	adapters := map[string]bool{}
 	for _, a := range r.Materializers {
 		if !validID.MatchString(a.ID) || adapters[a.ID] || a.Key == "" || a.Version == "" || a.Prepare == nil || a.Validate == nil || a.Discard == nil {
 			return nil, nil, fmt.Errorf("invalid or duplicate adapter %q", a.ID)
+		}
+		seen := map[string]bool{}
+		for _, name := range a.Inputs {
+			if !validOutput.MatchString(name) || seen[name] {
+				return nil, nil, fmt.Errorf("%s: invalid or repeated input %q", a.ID, name)
+			}
+			seen[name] = true
 		}
 		adapters[a.ID] = true
 	}
@@ -237,6 +290,15 @@ func (r Runtime) schedule(target string) (map[string]Definition, [][]string, err
 		for _, d := range r.Definitions {
 			if _, err := visit(d.ID); err != nil {
 				return nil, nil, err
+			}
+		}
+	}
+	if target != "" {
+		for _, a := range r.Materializers {
+			for _, name := range a.Inputs {
+				if paths[name] == "" {
+					return nil, nil, fmt.Errorf("%s: undeclared input %q", a.ID, name)
+				}
 			}
 		}
 	}

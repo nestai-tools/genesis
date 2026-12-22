@@ -160,7 +160,7 @@ func (m *model) progress(width int) []string {
 	p := s.Progress
 	w := width - 4
 	if workspaceReady(s) {
-		if !m.batchView || p == nil {
+		if p == nil || !m.batchView && p.Stage != "project.build" {
 			return progressBox(width, readyRows(s, w))
 		}
 		t = totals(p)
@@ -192,7 +192,9 @@ func (m *model) progress(width int) []string {
 	summary := fmt.Sprintf("%d documents", len(s.Documents))
 	if p != nil {
 		summary = fmt.Sprintf("%d validated batches", t.Done)
-		if x := p.IndexBuild(); x != nil && x.Phase != "embedding" {
+		if p.Stage == "project.build" {
+			summary = fmt.Sprintf("%d / %d stages", t.Done, t.Total)
+		} else if x := p.IndexBuild(); x != nil && x.Phase != "embedding" {
 			summary = clean(x.Backend)
 			if x.Backend == "both" {
 				summary = "pgvector + Neo4j"
@@ -225,9 +227,16 @@ func (m *model) progress(width int) []string {
 			rows = append(rows, strings.Split(ansi.Wrap(line, w, ""), "\n")...)
 		}
 	}
+	if p != nil && p.Stage == "project.build" {
+		for _, task := range p.Tasks {
+			for _, line := range ProjectionDetails(task.Projection) {
+				rows = append(rows, strings.Split(ansi.Wrap(line, w, ""), "\n")...)
+			}
+		}
+	}
 	rows = append(rows, m.timingRows(w)...)
 	updatedRow := len(rows) - 1
-	showBatches := p.IndexBuild() == nil || p.IndexBuild().Phase == "embedding" || m.batchView
+	showBatches := (p == nil || p.Stage != "project.build") && (p.IndexBuild() == nil || p.IndexBuild().Phase == "embedding" || m.batchView)
 	if p != nil && showBatches && (t.Total > 0 || p.MergeReview() != nil) {
 		batches := m.batchMap(p, w)
 		if p.Workers > 0 && p.IndexBuild() == nil && len(batches) > 0 {
@@ -527,4 +536,26 @@ func (m *model) View() tea.View {
 	v := tea.NewView(m.screen())
 	v.AltScreen = true
 	return v
+}
+
+// ProjectionDetails is shared by the terminal dashboard and stream output.
+func ProjectionDetails(x analysis.ProjectionProgress) []string {
+	if x.Stage == "" {
+		return nil
+	}
+	lines := []string{fmt.Sprintf("%s · %s · %.1f ms · %d AI calls · %d B in / %d B out", clean(x.Stage), clean(x.Action), x.ElapsedMS, x.Calls, x.PromptBytes, x.ResponseBytes)}
+	if x.InputMS > 0 {
+		action := "selected"
+		if x.InputReused {
+			action = "reused"
+		}
+		lines = append(lines, fmt.Sprintf("Inputs %s · %.1f ms · %d files shared", action, x.InputMS, x.SharedFiles))
+	}
+	if x.Rendered+x.Reused > 0 {
+		lines = append(lines, fmt.Sprintf("Markdown · %d rendered · %d reused", x.Rendered, x.Reused))
+	}
+	if x.Nodes+x.Edges > 0 {
+		lines = append(lines, fmt.Sprintf("Neo4j · %d/%d nodes reused · %d/%d edges reused", x.ReusedNodes, x.Nodes, x.ReusedEdges, x.Edges))
+	}
+	return lines
 }

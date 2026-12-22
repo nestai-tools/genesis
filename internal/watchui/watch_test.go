@@ -381,3 +381,20 @@ func TestLocalStreamNeverCallsProvider(t *testing.T) {
 		t.Fatal(err, out.String())
 	}
 }
+
+func TestProjectionPanel(t *testing.T) {
+	now := time.Now()
+	s := fixture(1)
+	s.Progress = &analysis.Progress{Stage: "project.build", Phase: "complete", Updated: now, Tasks: []analysis.TaskProgress{
+		{Total: 2, Done: 2, Reused: 1, Finished: true, Projection: analysis.ProjectionProgress{Stage: "adapter:neo4j", Action: "reuse", InputMS: 4, InputReused: true, ElapsedMS: 12.4, Rendered: 1, Reused: 43, SharedFiles: 2, Nodes: 74, Edges: 21, ReusedNodes: 74, ReusedEdges: 21, Calls: 1, PromptBytes: 900, ResponseBytes: 40}},
+	}}
+	m := &model{now: now, height: 28}
+	m.surface.Root = defaultRoot()
+	m.surface.Data = newData(s, Data{}, now)
+	text := ansi.Strip(strings.Join(m.progress(118), "\n"))
+	for _, want := range []string{"12.4 ms", "900 B in", "Inputs reused", "1 rendered", "43 reused", "2 files shared", "74/74 nodes reused", "21/21 edges reused"} {
+		if !strings.Contains(text, want) {
+			t.Fatal(want, text)
+		}
+	}
+}

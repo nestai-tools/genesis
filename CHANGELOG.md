@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 2026-12-22 · Przyrostowe projekcje
+
+- [Projection SDK](docs/projection-sdk.md#atlas-lokacji-krok-po-kroku) filtruje wejścia, ponownie wykorzystuje karty Markdown i identyczne wyniki między projekcjami. Adapter może wskazać konkretne pliki. Receptury obsługują zakres grafu, aktualizacje przyrostowe Neo4j i liczniki w `status --watch`.
+
 ## 2026-12-22 · Aktualizacje Neo4j
 
 - [Neo4j](docs/indexes.md#przyrostowe-aktualizacje-neo4j) przechowuje podpowiedzi typów z analizy schematu, przekazuje kontekst do przeglądu tożsamości i ponownie wykorzystuje wycofane wersje grafu podczas zatwierdzania dokumentów.

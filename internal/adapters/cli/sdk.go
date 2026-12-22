@@ -226,7 +226,33 @@ func runProjections(command string, args []string, out, stderr io.Writer) int {
 	case projection.Report:
 		fmt.Fprintf(out, "%s · %s · HEAD %s\n", printable(r.Target), r.Status, r.Head)
 		for _, id := range r.Order {
-			fmt.Fprintf(out, "  %-22s %s\n", id, r.Actions[id])
+			fmt.Fprintf(out, "  %-22s %s", id, r.Actions[id])
+			if m, ok := r.Metrics[id]; ok && r.Status != "plan" {
+				fmt.Fprintf(out, " · %.1f ms", m.ElapsedMS)
+				if m.Rows > 0 {
+					fmt.Fprintf(out, " · %d rows", m.Rows)
+				}
+				if m.MarkdownRendered+m.MarkdownReused > 0 {
+					fmt.Fprintf(out, " · Markdown %d rendered, %d reused", m.MarkdownRendered, m.MarkdownReused)
+				}
+				if m.Nodes+m.Edges > 0 {
+					fmt.Fprintf(out, " · reused %d/%d nodes, %d/%d edges", m.ReusedNodes, m.Nodes, m.ReusedEdges, m.Edges)
+				}
+				if m.Calls > 0 {
+					fmt.Fprintf(out, " · %d AI calls, %d B in, %d B out", m.Calls, m.PromptBytes, m.ResponseBytes)
+				}
+			}
+			fmt.Fprintln(out)
+		}
+		if r.InputMS > 0 && r.Status != "plan" {
+			action := "selected"
+			if r.InputReused {
+				action = "reused"
+			}
+			fmt.Fprintf(out, "Inputs %s · %.1f ms · ", action, r.InputMS)
+		}
+		if r.ElapsedMS > 0 && r.Status != "plan" {
+			fmt.Fprintf(out, "Runtime %.1f ms · %d files shared\n", r.ElapsedMS, r.SharedFiles)
 		}
 		if p := r.Published; p != nil {
 			fmt.Fprintf(out, "Published commit %s\n%s/\n", printable(p.Commit), r.Directory)

@@ -226,13 +226,18 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		return nil, err
 	}
 	// CLI structured outputs require all properties. Legacy hosts and
-	// submitted responses can still omit the optional occurrence hints.
-	if stage == "schema-discovery" && generate != nil && (opt.Provider == "codex" || opt.Provider == "claude") {
+	// submitted responses can omit occurrence hints and graph scope.
+	projectionDesign := stage == "projection-design" || stage == "projection-enhance"
+	if (stage == "schema-discovery" || projectionDesign) && generate != nil && (opt.Provider == "codex" || opt.Provider == "claude") {
 		var contract map[string]json.RawMessage
 		if err := json.Unmarshal(schema, &contract); err != nil {
 			return nil, err
 		}
-		contract["required"] = json.RawMessage(`["proposals","occurrences"]`)
+		if projectionDesign {
+			contract["required"] = json.RawMessage(`["description","rationale","depends_on","outputs","graph"]`)
+		} else {
+			contract["required"] = json.RawMessage(`["proposals","occurrences"]`)
+		}
 		schema, err = json.Marshal(contract)
 		if err != nil {
 			return nil, err

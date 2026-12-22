@@ -42,6 +42,16 @@
       },
       "uniqueItems": true
     },
+    "graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "types": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "neighbors": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "inferred": {"type": "boolean"},
+        "full": {"type": "boolean"}
+      }
+    },
     "outputs": {
       "type": "array",
       "maxItems": 32,

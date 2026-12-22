@@ -37,6 +37,13 @@ func progressLine(p *analysis.Progress) string {
 	if p.ReviewTotal > 0 {
 		parts = append(parts, fmt.Sprintf("review %d/%d", p.ReviewNumber, p.ReviewTotal))
 	}
+	if p.Stage == "project.build" {
+		for _, t := range p.Tasks {
+			parts = append(parts, fmt.Sprintf("%d/%d stages · %d reused", t.Done, t.Total, t.Reused))
+			parts = append(parts, watchui.ProjectionDetails(t.Projection)...)
+		}
+		return strings.Join(parts, " · ")
+	}
 	if x := p.IndexBuild(); x != nil {
 		parts = append(parts, watchui.IndexPhase(x.Phase))
 		if x.Phase == "embedding" && p.Tasks[0].Total > 0 {

@@ -1,0 +1,36 @@
+{
+  "schema": "genesis.projection/v1",
+  "id": "alicja.atlas",
+  "version": "1.0.0",
+  "description": "Indeks lokacji, karty ze źródłami i słownik przedmiotów. Graf obejmuje lokacje i bezpośrednio powiązane przedmioty.",
+  "graph": {
+    "types": ["Location"],
+    "neighbors": ["Object"]
+  },
+  "outputs": [
+    {
+      "path": "indeks.json",
+      "markdown": "indeks.md",
+      "source": "entities",
+      "types": ["Location"],
+      "fields": ["id", "label", "description", "card"],
+      "required": ["id", "label", "card"],
+      "unique_by": "id",
+      "min_rows": 1
+    },
+    {
+      "path": "lokacje.json",
+      "source": "cards",
+      "types": ["Location"],
+      "fields": ["id", "label", "facts", "inferred"],
+      "unique_by": "id"
+    },
+    {
+      "path": "przedmioty.json",
+      "source": "entities",
+      "types": ["Object"],
+      "fields": ["id", "label", "description", "card"],
+      "unique_by": "id"
+    }
+  ]
+}
