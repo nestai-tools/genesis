@@ -2,6 +2,7 @@
 
 ## 2026-12-22 · Graf instancji i osobne repozytoria
 
+- [Projekcje workspace](docs/projection-sdk.md#projekcje-w-repozytorium-workspace) korzystają z Git workspace. Nowe instancje lokalne mają własny Git w `instances/<id>/`. CLI odnajduje je po ID i nadal obsługuje wcześniejszy magazyn.
 - [Samodzielna projekcja](docs/projection-sdk.md#samodzielna-projekcja) może mieć własne repozytorium Git i wersjonowane publikacje. Opcje `--project-dir` oraz `--instance-dir` pozwalają przechowywać prywatną instancję osobno i migrować ją po sprawdzeniu planu.
 - [Instancje](docs/instances.md#graf-rozszerzeń-instancji) zapisują własne obiekty, relacje i adnotacje. CLI, Go i HTTP udostępniają trzy widoki, eksport JSON i HTML oraz opcjonalną synchronizację przyrostową z Neo4j. Migracja wykrywa brakujące odwołania i kolizje identyfikatorów.
 

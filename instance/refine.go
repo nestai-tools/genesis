@@ -12,11 +12,18 @@ import (
 // RefinementFocus resolves a single published artifact reference. No field
 // names, user answers, history or model inferences cross this boundary.
 func RefinementFocus(ctx context.Context, root, id, path string) (string, string, error) {
-	s, err := (Files{Root: root}).Load(ctx, id)
+	return (Engine{Root: root}).RefinementFocus(ctx, id, path)
+}
+
+func (e Engine) RefinementFocus(ctx context.Context, id, path string) (string, string, error) {
+	if e.Store == nil {
+		e.Store = Local{Root: e.Root}
+	}
+	s, err := e.Store.Load(ctx, id)
 	if err != nil {
 		return "", "", err
 	}
-	owner, err := workspace.ProjectID(root)
+	owner, err := workspace.ProjectID(e.Root)
 	if err != nil || owner == "" || s.Workspace != owner || hash(s.Definition) != s.DefinitionSHA {
 		return "", "", errors.New("invalid instance or workspace")
 	}
@@ -24,7 +31,7 @@ func RefinementFocus(ctx context.Context, root, id, path string) (string, string
 	if err != nil || f.Private {
 		return "", "", errors.New("expected a non-private instance field")
 	}
-	pub, err := projection.OpenPinned(root, s.Release)
+	pub, err := projection.OpenPinned(e.publicationRoot(), s.Release)
 	if err != nil {
 		return "", "", err
 	}

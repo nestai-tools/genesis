@@ -20,7 +20,7 @@ import (
 const instanceUsage = `Usage: genesis instance <command> [id] [options]
 
   create     Pin a published --projection with an optional --schema file.
-  list       List instances in this workspace.
+  list       List local and legacy instances in this workspace.
   read       Inspect state or a single --path.
   update     Patch --values from a file or --set JSON at --revision.
   record     Append an interaction at --revision.
@@ -55,14 +55,14 @@ func runInstance(args []string, out, stderr io.Writer) int {
 	f.SetOutput(stderr)
 	f.StringVar(&selected, "workspace", "", "Registered workspace.")
 	f.StringVar(&in.ProjectDir, "project-dir", "", "Standalone projection directory.")
-	f.StringVar(&in.InstanceDir, "instance-dir", "", "Private directory for this instance.")
+	f.StringVar(&in.InstanceDir, "instance-dir", "", "Override the default private instances/<id> directory.")
 	f.Bool("json", false, "Write JSON (default).")
 	switch cmd {
 	case "list", "read", "context", "impact":
 	case "graph.read", "graph.export", "graph.add-node", "graph.add-edge", "graph.annotate", "graph.remove", "graph.sync":
 		instanceGraphFlags(f, cmd, &in, &destination)
 	case "create":
-		f.BoolVar(&in.NoGit, "no-git", false, "Skip git init in the new --instance-dir.")
+		f.BoolVar(&in.NoGit, "no-git", false, "Skip Git initialization for this instance.")
 		f.StringVar(&in.Name, "projection", "", "Published projection name (required).")
 	case "update":
 		f.StringVar(&values, "values", "", "Path to JSON object of answers. Use null to clear.")
@@ -140,9 +140,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 	if cmd == "create" && in.Name == "" {
 		return invalid("--projection required")
 	}
-	if in.NoGit && in.InstanceDir == "" {
-		return invalid("--no-git needs --instance-dir")
-	}
+
 	if inline != "" && values != "" {
 		return invalid("choose --values or --set")
 	}

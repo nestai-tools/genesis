@@ -322,3 +322,37 @@ func stageFiles(dir *os.Root, s Release, files Files, prev Published, immutable 
 	}
 	return shared, syncFolder(dir, path.Dir(base))
 }
+
+// TrackRelease opts one embedded projection into versioning. The ignore
+// rules for other targets, caches and temporary files remain untouched.
+func TrackRelease(root, target string) error {
+	if !ValidName(target) {
+		return errors.New("invalid projection name")
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	base := storage + target
+	if err := ensureDirs(dir, base); err != nil {
+		return err
+	}
+	for name, body := range map[string]string{
+		".gitignore":     "!/current.json\n!/sets/\n/cache/\n/build.lock\n/.tmp-*\n",
+		".gitattributes": "/current.json -text\n/sets/** -text\n",
+	} {
+		f, err := dir.OpenFile(base+"/"+name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		_, err = f.WriteString(body)
+		if err = errors.Join(err, f.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
+}

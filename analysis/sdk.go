@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -224,7 +225,8 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 	started := time.Now()
 	var inputReused bool
 	var snap projection.Snapshot
-	var trees string
+	var trees, startHead string
+	embedded := project != "" && r.Root == root
 	var state indexes.State
 	var data *indexes.Dataset
 	err = inspectLocked(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock) error {
@@ -234,6 +236,13 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 		commit, err := lock.Head()
 		if err != nil {
 			return err
+		}
+		startHead = commit
+		if embedded {
+			commit, err = workspace.InputRevision(root)
+			if err != nil {
+				return err
+			}
 		}
 		trees = workspace.ProjectionHead(root)
 		if commit == "" || trees == "" {
@@ -298,9 +307,8 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 	if err != nil {
 		return empty, err
 	}
-	r.Root = root
-	if project != "" {
-		r.Root = project
+	if project == "" {
+		r.Root = root
 	}
 	r.Materializers = slices.Clone(r.Materializers)
 	for _, id := range []string{"pgvector", "neo4j"} {
@@ -326,7 +334,7 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 			return nil, err
 		}
 		head, err := lock.Head()
-		if err != nil || head != snap.Commit || workspace.ProjectionHead(root) != trees {
+		if err != nil || head != startHead || workspace.ProjectionHead(root) != trees {
 			lock.Close()
 			return nil, errors.New("workspace changed during projection build, retry")
 		}
@@ -355,6 +363,11 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 	}
 	inputMS := float64(time.Since(started).Microseconds()) / 1000
 	if project != "" {
+		if embedded && !opt.Plan {
+			if err := projection.TrackRelease(root, opt.Target); err != nil {
+				return empty, err
+			}
+		}
 		report, err := r.Run(ctx, snap, opt)
 		report.InputMS = inputMS
 		return report, err
@@ -389,6 +402,16 @@ func ProjectionStatus(root, target string) (projection.Report, error) {
 	rep.Published = &s.Release
 	rep.Directory = s.Directory()
 	rep.Status = "current"
+	if s.WorkspaceID != "" {
+		rep.Head, err = workspace.InputRevision(root)
+		if err != nil {
+			return rep, err
+		}
+		rev, err := workspace.ProjectRevision(filepath.Join(root, "projections", target))
+		if err != nil || rev == "" || rev != s.ProjectCommit {
+			rep.Status = "stale"
+		}
+	}
 	if rep.Head != s.Commit || workspace.ProjectionHead(root) == "" {
 		rep.Status = "stale"
 	}

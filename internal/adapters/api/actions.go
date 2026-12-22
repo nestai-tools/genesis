@@ -105,6 +105,8 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 		return
 	}
 	in.Root = root
+	// A workspace API token does not grant access to local private repositories.
+	in.InstanceStore = instance.Files{Root: root}
 	in.SkipAutoStart = !s.opts.Write
 	if in.Workers < 0 || in.Workers > 32 || in.Limit < 0 || in.Offset < 0 || in.Depth < 0 || in.Budget < 0 || in.GroupSize < 0 || in.GroupSize > 100 {
 		problem(w, 400, "invalid bounds for action")

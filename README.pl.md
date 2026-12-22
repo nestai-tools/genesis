@@ -298,7 +298,7 @@ Po zatwierdzeniu artefaktów użyj `genesis project validate --workspace library
 
 Instancja może przechowywać wniosek grantowy, wybory czytelnika albo odpowiedzi ucznia. Każda ma własny stan, historię i przypiętą wersję publikacji. Po edycji pola Genesis sprawdza reguły lokalne i wskazuje inne pola, na które wpływa zmiana. Opcjonalna recenzja AI porównuje odpowiedzi ze sobą i z opublikowanymi źródłami.
 
-`genesis instance --help` pokazuje 11 poleceń. [Wypróbuj przykład z dwoma zadaniami](docs/instances.md), [definicją](docs/examples/grants/instance.json) i [odpowiedziami](docs/examples/grants/values.json). Zrób oddzielną kopię zapasową `.genesis/instances/` poza Git. Token lokalnego API pozwala odczytać całą historię instancji, w tym prywatne pola.
+`genesis instance --help` pokazuje dostępne polecenia. [Wypróbuj przykład z dwoma zadaniami](docs/instances.md), [definicją](docs/examples/grants/instance.json) i [odpowiedziami](docs/examples/grants/values.json). [Projekcje](docs/projection-sdk.md#projekcje-w-repozytorium-workspace) należą do repozytorium workspace. CLI tworzy osobny Git w `instances/<id>/`. Zapisuj i zabezpieczaj te repozytoria osobno. Token API pozwala odczytać instancje w `.genesis/instances/`, w tym prywatne pola i historię.
 
 ### Doskonalenie wiedzy podczas pracy
 

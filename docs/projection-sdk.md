@@ -6,14 +6,28 @@ Do budowania tablic JSON i Markdown z zatwierdzonych danych służą również [
 
 Od 18 grudnia 2026 r. aplikacja może zbudować kilka powiązanych plików i indeksów, sprawdzić je i opublikować jako jedną generację. SDK to publiczny pakiet Go [`projection`](../projection/sdk.go). [Runtime](../projection/runtime.go) wykonuje definicje i obsługuje wznowienia. [Integracja z workspace](../analysis/sdk.go) udostępnia zatwierdzoną wiedzę i sprawdza aktualność wejść w Git.
 
-## Samodzielna projekcja
+## Projekcje w repozytorium workspace
 
-Zarejestrowany workspace zachowuje wersjonowane źródła wiedzy. W osobnym repozytorium projekcji przechowuj reguły, kod prezentacji i publikowane generacje. Indywidualne odpowiedzi oraz twórcze dopiski należą do [instancji](instances.md#osobne-repozytorium-instancji).
+Dokumenty, wiedzę, kod projekcji i jej wydania możesz trzymać w jednym repozytorium. Katalogi powyżej workspace służą wyłącznie do porządkowania plików. Każdy nabór może mieć oddzielny workspace z własną projekcją formularza. Zmiany regulaminu jednego naboru można zapisać jako kolejne wersje w tym samym repozytorium.
 
-Poniższy przykład zakłada workspace `demo` z zaakceptowanymi obiektami. Polecenia wykonaj z katalogu, w którym chcesz umieścić `projections/` i `instances/`.
+```text
+Nabory/
+└── nabor-001/                   Git workspace
+    ├── genesis.init.json
+    ├── documents/
+    ├── knowledge/
+    ├── projections/
+    │   ├── formularz/           definicja i kod
+    │   └── runtime/formularz/   wydania
+    └── instances/               pomijane przez Git workspace
+        └── wniosek-001/         osobny Git
+```
+
+Przykład w Bash uruchom w katalogu workspace z zaakceptowanymi obiektami. Nazwa katalogu projekcji odpowiada polu `id`.
 
 ```bash
-cat > katalog.json <<'JSON'
+plik=$(mktemp)
+cat > "$plik" <<'JSON'
 {
   "schema": "genesis.projection/v1",
   "id": "katalog",
@@ -22,26 +36,30 @@ cat > katalog.json <<'JSON'
   "outputs": [{"path":"items.json","source":"entities","fields":["id","type","label"],"min_rows":1}]
 }
 JSON
-genesis project init projections/katalog --from katalog.json
-git -C projections/katalog add .
-git -C projections/katalog commit -m "Zdefiniuj katalog"
-genesis project publish projections/katalog --workspace demo --plan
-genesis project publish projections/katalog --workspace demo
-git -C projections/katalog status --short
+genesis project init katalog --from "$plik"
+git add projections/katalog
+git commit -m "Zdefiniuj katalog"
+genesis project list
+genesis project build katalog --plan
+genesis project build katalog
+git status --short
 ```
 
-Po przejrzeniu wyników zapisz publikację w osobnym commicie.
+Po przejrzeniu plików zachowaj wydanie w Git. Do takiej publikacji można dodać [prywatną instancję](instances.md#osobne-repozytorium-instancji).
 
 ```bash
-git -C projections/katalog add projections/runtime/katalog
-git -C projections/katalog commit -m "Opublikuj katalog 1.0.0"
+git add projections/runtime/katalog
+git commit -m "Opublikuj katalog 1.0.0"
+genesis project status katalog
 ```
 
 Genesis zapisuje w manifeście identyfikator workspace, commit wiedzy, commit źródeł projekcji, wersję, generację i sumy kontrolne. Przed publikacją zapisz zmiany kodu i definicji w Git. Commity zawierające tylko pliki z `projections/runtime/` nie zmieniają wersji kodu. Zachowaj katalogi `sets/` przy kolejnych publikacjach, bo korzystają z nich starsze instancje. Zawartość wyjściowa może obejmować cytaty lub dane prywatne. Sprawdź ją przed udostępnieniem repozytorium.
 
-Opcja `project init --no-git` pomija inicjalizację Git w projekcji. W takim katalogu manifest pomija commit źródeł projekcji. Receptura w `projection.json` powinna być samodzielna i działać bez wywołań modelu. Ta ścieżka publikuje pliki lokalnie. Dotychczasowe `project build` i indeksy workspace działają niezależnie.
+Dla aplikacji Go utwórz katalog przez `genesis project init NAZWA` bez `--from`. Aplikacja sama uruchamia [analysis.BuildProject](../analysis/standalone.go) z katalogiem workspace, katalogiem projekcji, `projection.Runtime` i `projection.Options`. Funkcja `instance.GraphFromFiles` pozwala zbudować graf z tabel pośrednich i opublikować gotowy `graph.json`. Po publikacji projekt SDK jest widoczny przez `project list`, `status` i `read`. Genesis nie uruchamia automatycznie znalezionego kodu Go.
 
-Dla własnej aplikacji Go wywołaj `genesis project init KATALOG` bez `--from`. Aplikacja sama uruchamia [analysis.BuildProject](../analysis/standalone.go) z katalogiem źródeł, katalogiem projekcji, `projection.Runtime` i `projection.Options`. Funkcja `instance.GraphFromFiles` pozwala zbudować graf z tabel pośrednich, a następnie opublikować wyłącznie gotowy `graph.json`. Genesis nie wykonuje kodu znalezionego w katalogu projekcji.
+## Samodzielna projekcja
+
+Nadal można wskazać katalog poza workspace przez `genesis project init /ścieżka/do/katalogu --from PLIK`. Domyślnie otrzyma własny Git. Opcja `--no-git` pomija jego inicjalizację. Użyj `genesis project publish /ścieżka/do/katalogu --workspace NAZWA` do publikacji oraz `--project-dir /ścieżka/do/katalogu` w poleceniach `instance`. Receptura w `projection.json` powinna być samodzielna i działać bez wywołań modelu. Ta ścieżka publikuje pliki lokalnie.
 
 ## Pierwsze uruchomienie
 

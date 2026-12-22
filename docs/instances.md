@@ -10,23 +10,25 @@ Instancja może dopisywać obiekty, relacje i adnotacje do opublikowanego grafu.
 
 ### Osobne repozytorium instancji
 
-Dla własnej wersji projektu wybierz katalog przez `--instance-dir`. Przy tworzeniu Genesis inicjuje w nim lokalny Git, chyba że podasz `--no-git`. Zwykłe formularze bez tego parametru nadal trafiają do `.genesis/instances/` w swoim workspace. W aplikacji Go możesz wybrać własną implementację `Store`.
+CLI i Go domyślnie tworzą instancję w `instances/<id>/` z własnym repozytorium Git. Git workspace pomija cały katalog `instances/`. Użyj `--no-git`, żeby utworzyć instancję bez repozytorium. Także wtedy jej stan jest wyłączony z Git workspace. Własny magazyn danych możesz podłączyć przez `instance.Store`.
 
-Przykład w Bash zakłada [samodzielną publikację](projection-sdk.md#samodzielna-projekcja) o nazwie `katalog` i zarejestrowany workspace `demo`. Katalog instancji powinien być nowy lub pusty.
+Przykład w Bash uruchom z katalogu workspace po [opublikowaniu katalogu](projection-sdk.md#projekcje-w-repozytorium-workspace).
 
 ```bash
-opcje=(--workspace demo --project-dir projections/katalog --instance-dir instances/szkic)
-genesis instance create szkic --projection katalog "${opcje[@]}"
-genesis instance graph read szkic --view base "${opcje[@]}"
-genesis instance graph add-node szkic --id uwaga --type Note --label "Do sprawdzenia" --revision 1 "${opcje[@]}"
-genesis instance graph export szkic --view merged --format html --out szkic.html "${opcje[@]}"
+genesis instance create szkic --projection katalog
+genesis instance list
+genesis instance graph read szkic --view base
+genesis instance graph add-node szkic --id uwaga --type Note --label "Do sprawdzenia" --revision 1
+genesis instance graph export szkic --view merged --format html --out instances/szkic/widok.html
 git -C instances/szkic add .gitattributes .gitignore instance.json
 git -C instances/szkic commit -m "Zapisz prywatny szkic"
 ```
 
-Przekazuj obie ścieżki także przy następnych operacjach. `instance.json` zawiera przypięty manifest publikacji, historię, formularz i dodatki. Pliki źródłowe pozostają w repozytorium projekcji. Udostępnienie prywatnego repozytorium ujawnia także wcześniejsze wersje danych. Genesis nie wykonuje automatycznych commitów ani wysyłki do zdalnego repozytorium instancji.
+Poza workspace podaj `--workspace NAZWA`. Genesis znajduje lokalne projekcje i instancje po identyfikatorach. Dla niezależnych katalogów dostępne są `--instance-dir` oraz `--project-dir`. Starsze pliki `.genesis/instances/<id>.json` są nadal widoczne i edytowane w dotychczasowym miejscu.
 
-`genesis instance migrate szkic "${opcje[@]}"` pokazuje plan przejścia na nowszą generację. Przejrzyj go, a następnie użyj `--apply --revision NUMER --migration TOKEN`. Publikacja nowej wersji sama nie zmienia instancji.
+`instance.json` zawiera przypięty manifest publikacji, historię, formularz i dodatki. Repozytorium instancji wymaga osobnej kopii zapasowej. Genesis inicjuje Git, a wybór treści commitów i ewentualnego udostępnienia pozostawia użytkownikowi.
+
+`genesis instance migrate szkic` pokazuje plan przejścia na nowszą generację. Przejrzyj go, a następnie użyj `--apply --revision NUMER --migration TOKEN`. Publikacja nowej wersji sama nie zmienia instancji.
 
 | Widok | Treść |
 | --- | --- |
@@ -196,9 +198,9 @@ Użyj `instance.list`, `instance.read`, `instance.history`, `instance.impact`, `
 
 W Go użyj `genesis.Invoke` albo [instance.Engine](../instance/engine.go) z własnym `Store`. Magazyn dostarcza odizolowaną kopię stanu, listę identyfikatorów oraz atomowy zapis stanu z historią po sprawdzeniu rewizji. Rewizja 0 oznacza utworzenie. Host może przekazać model przez `Generate`.
 
-Domyślny [magazyn plikowy](../instance/store.go) przechowuje stan, kolejkę i historię razem w `.genesis/instances/<id>.json`. Zapis używa blokady, sumy kontrolnej i atomowej podmiany pliku. Git ignoruje ten katalog. Zrób oddzielną kopię zapasową. Usunięcie wartości przez `null` zachowuje poprzednie odpowiedzi w historii. Pliki nie są szyfrowane, a kopiowanie całego katalogu przenosi również dane instancji.
+[Magazyn lokalny](../instance/local.go) przechowuje stan, kolejkę i historię razem w `instances/<id>/instance.json`. Zapis używa blokady, sumy kontrolnej i atomowej podmiany pliku. Usunięcie wartości przez `null` zachowuje poprzednie odpowiedzi w historii. Pliki nie są szyfrowane. Kopiowanie całego workspace przez system plików przenosi również prywatne instancje. Klon Git workspace obejmuje tylko wspólne pliki.
 
-Token serwera pozwala odczytać wszystkie instancje dostępnych projektów, także pola prywatne i historię. `actor` to opis podany przez klienta. Autoryzację użytkowników, filtrowanie odpowiedzi, politykę retencji i separację klientów zapewnia aplikacja. Przy wielu klientach stosuj odrębne granice dostępu lub własny magazyn transakcyjny.
+HTTP korzysta z [magazynu serwera](../instance/store.go) w `.genesis/instances/`. Token daje dostęp do instancji w tym magazynie, w tym ich historii i pól prywatnych. Osobne katalogi `instances/<id>/` są poza zakresem API. `actor` to opis podany przez klienta. Autoryzację użytkowników, filtrowanie odpowiedzi, politykę retencji i separację klientów zapewnia aplikacja. Przy wielu klientach stosuj odrębne granice dostępu lub własny magazyn transakcyjny.
 
 ## Ten sam mechanizm w innych projektach
 

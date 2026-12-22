@@ -27,7 +27,14 @@ func (e Engine) syncGraph(ctx context.Context, s *State, extra Graph) (*IndexSta
 	}
 	// Copies can share a public graph while their private revisions diverge.
 	namespace := hash([]string{binding.InstanceID, s.Workspace, s.Projection, s.ID})
-	if store, ok := e.Store.(interface{ instanceDirectory() string }); ok {
+	store := e.Store
+	if local, ok := store.(Local); ok {
+		store, err = local.store(ctx, s.ID, false)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if store, ok := store.(interface{ instanceDirectory() string }); ok {
 		path, err := filepath.Abs(store.instanceDirectory())
 		if err != nil {
 			return nil, err

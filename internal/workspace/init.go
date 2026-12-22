@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	configFile    = "genesis.init.json"
-	schemaVersion = 1
+	workspaceIgnore = "/.genesis/\n/instances/\n"
+	configFile      = "genesis.init.json"
+	schemaVersion   = 1
 )
 
 type config struct {
@@ -74,7 +75,7 @@ func Init(directory string) (string, error) {
 	}
 	if head == "" {
 		paths = append(paths, configFile)
-		if ignore, err := os.ReadFile(filepath.Join(root, ".gitignore")); err == nil && string(ignore) == "/.genesis/\n" {
+		if ignore, err := os.ReadFile(filepath.Join(root, ".gitignore")); err == nil && string(ignore) == workspaceIgnore {
 			paths = append(paths, ".gitignore")
 		}
 	}
@@ -109,7 +110,7 @@ func prepareWorkspace(directory string) (string, error) {
 		return root, configErr
 	}
 
-	for _, name := range []string{"sources", "documents", "knowledge", "projections", ".genesis"} {
+	for _, name := range []string{"sources", "documents", "knowledge", "projections", "instances", ".genesis"} {
 		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
 			return "", err
 		}
@@ -117,7 +118,7 @@ func prepareWorkspace(directory string) (string, error) {
 	if configErr == nil {
 		return root, nil
 	}
-	if err := createFile(filepath.Join(root, ".gitignore"), []byte("/.genesis/\n")); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := createFile(filepath.Join(root, ".gitignore"), []byte(workspaceIgnore)); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", err
 	}
 	exists, err := repositoryReady(filepath.Join(root, ".git"))

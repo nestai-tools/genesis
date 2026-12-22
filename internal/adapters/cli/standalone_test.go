@@ -13,7 +13,10 @@ import (
 	"github.com/nestai-tools/genesis/projection"
 )
 
-func TestStandalonePublicationAndInstance(t *testing.T) {
+const exampleRecipe = `{"schema":"genesis.projection/v1","id":"index","version":"1.0.0","description":"List","outputs":[{"source":"entities","path":"items.json","fields":["id","label"]}]}`
+
+func workspaceFixture(t *testing.T) (func(bool, ...string), func(string, ...string) string, func(string)) {
+	t.Helper()
 	home := t.TempDir()
 	for _, key := range []string{"XDG_DATA_HOME", "XDG_CONFIG_HOME", "APPDATA"} {
 		t.Setenv(key, home)
@@ -47,13 +50,17 @@ func TestStandalonePublicationAndInstance(t *testing.T) {
 		git(dir, "add", ".")
 		git(dir, "commit", "-qm", "save")
 	}
-	const recipe = `{"schema":"genesis.projection/v1","id":"index","version":"1.0.0","description":"List","outputs":[{"source":"entities","path":"items.json","fields":["id","label"]}]}`
 	write("sample.txt", "Hello world.")
 	for _, ws := range []string{"source", "other"} {
 		run(true, "add", "sample.txt", "--workspace", ws, "--id", "sample")
 	}
-	write("recipe.json", recipe)
+	write("recipe.json", exampleRecipe)
 	write("schema.json", `{"schema":"genesis.instance/v1","graph_only":true,"fields":{},"extraction":"off"}`)
+	return run, git, commit
+}
+
+func TestStandalonePublicationAndInstance(t *testing.T) {
+	run, git, commit := workspaceFixture(t)
 	head := git("source", "rev-parse", "HEAD")
 	run(true, "project", "init", "project", "--from", "recipe.json")
 	run(false, "project", "init", "project", "--from", "recipe.json")
@@ -87,7 +94,9 @@ func TestStandalonePublicationAndInstance(t *testing.T) {
 	if git("private", "ls-files", "instance.json") != "instance.json" {
 		t.Fatal("missing state")
 	}
-	write("project/projection.json", strings.Replace(recipe, "1.0.0", "1.1.0", 1))
+	if err := os.WriteFile("project/projection.json", []byte(strings.Replace(exampleRecipe, "1.0.0", "1.1.0", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
 	run(false, publish...)
 	commit("project")
 	second := runJSON[projection.Report](t, publish...)
@@ -120,5 +129,61 @@ func TestStandalonePublicationAndInstance(t *testing.T) {
 		if _, err := os.Stat(filepath.FromSlash(name)); !os.IsNotExist(err) {
 			t.Fatal(name, err)
 		}
+	}
+}
+func TestWorkspaceProjectionAndPrivateRepository(t *testing.T) {
+	run, git, commit := workspaceFixture(t)
+	before := git("source", "rev-parse", "HEAD")
+	run(false, "project", "init", "mismatch", "--workspace", "source", "--from", "recipe.json")
+	run(true, "project", "init", "index", "--workspace", "source", "--from", "recipe.json")
+	run(false, "project", "import", "recipe.json", "--workspace", "source")
+	run(true, "project", "import", "recipe.json", "--workspace", "other")
+	run(false, "project", "init", "index", "--workspace", "other", "--from", "recipe.json")
+	const folder = "source/projections/index"
+	if git(folder, "rev-parse", "--show-toplevel") != git("source", "rev-parse", "--show-toplevel") {
+		t.Fatal("nested projection Git")
+	}
+	publish := []string{"project", "build", "index", "--workspace", "source", "--json"}
+	run(false, publish...)
+	commit("source")
+	code := git("source", "rev-parse", "HEAD")
+	if defs := runJSON[[]projection.Descriptor](t, "project", "list", "--workspace", "source", "--json"); len(defs) != 4 || defs[3].ID != "index" {
+		t.Fatal(defs)
+	}
+	r := runJSON[projection.Report](t, publish...)
+	if r.Status != "published" || r.Published.ProjectCommit != code || r.Published.Commit != before {
+		t.Fatal(r)
+	}
+	commit("source")
+	second := runJSON[projection.Report](t, publish...)
+	if second.Status != "current" || second.Published.Generation != r.Published.Generation {
+		t.Fatal(second)
+	}
+	run(true, "instance", "create", "one", "--workspace", "source", "--projection", "index", "--schema", "schema.json")
+	run(true, "instance", "create", "offline", "--workspace", "source", "--projection", "index", "--schema", "schema.json", "--no-git")
+	run(true, "instance", "graph", "add-node", "one", "--workspace", "source", "--id", "x", "--revision", "1", "--type", "Note", "--label", "Private")
+	if list := runJSON[instance.Result](t, "instance", "list", "--workspace", "source"); strings.Join(list.Instances, ",") != "offline,one" {
+		t.Fatal(list)
+	}
+	if _, err := os.Stat("source/instances/offline/.git"); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	git("source", "add", ".")
+	if git("source", "status", "--porcelain") != "" || git("source", "ls-files", "instances") != "" {
+		t.Fatal("private state entered workspace")
+	}
+	commit("source/instances/one")
+	git(".", "clone", "-q", "--no-hardlinks", "source", "copy")
+	if _, err := os.Stat("copy/instances/one"); !os.IsNotExist(err) {
+		t.Fatal("copied private instance")
+	}
+	if _, err := projection.OpenRelease("copy", "index"); err != nil {
+		t.Fatal(err)
+	}
+	git(".", "clone", "-q", "--no-hardlinks", "source/instances/one", "copy/instances/one")
+	t.Chdir("copy/instances/one")
+	read := runJSON[instance.Result](t, "instance", "graph", "read", "one")
+	if read.Revision != 2 || len(read.Graph.Nodes) != 1 || read.Graph.Nodes[0].Label != "Private" {
+		t.Fatal(read)
 	}
 }

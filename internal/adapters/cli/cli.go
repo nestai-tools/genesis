@@ -43,8 +43,8 @@ Commands:
   retrieve <query>   Find indexed passages using hybrid search and graph neighbors.
   graph <name|uuid>  Trace accepted Neo4j links as a tree with optional source quotes.
   project knowledge  Plan or build the workspace projections.
-  project init       Create a standalone projection directory with optional Git.
-  project publish    Publish a standalone recipe into its directory.
+  project init       Create a workspace projection or a standalone directory.
+  project publish    Publish a local recipe from its directory.
   project list       List available projection definitions.
   project registry   Inspect libraries and pinned versions.
   project use        Pin a library definition and dependencies.

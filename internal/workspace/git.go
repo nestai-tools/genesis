@@ -454,7 +454,7 @@ func ProjectionHead(root string) string {
 	}
 	// Use only the Git trees that back the graph. Generated delta reports,
 	// agent instructions and UI projections change independently of this index.
-	paths := []string{"sources", "documents", "projection-inputs", "knowledge/artifacts", "knowledge/changes", "knowledge/reviews", "knowledge/accepted", "knowledge/superseded", "knowledge/relations", "knowledge/assertions", "knowledge/mentions", "knowledge/evidence", "knowledge/discoveries", "knowledge/structural-discovery", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.json", "schemas/state.json"}
+	paths := projectionInputPaths()
 	tree, err := r.git(append([]string{"ls-tree", "-z", "HEAD", "--"}, paths...)...)
 	if err != nil || len(tree) == 0 {
 		return ""
@@ -464,4 +464,18 @@ func ProjectionHead(root string) string {
 		return ""
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(tree))
+}
+
+func projectionInputPaths() []string {
+	return []string{"sources", "documents", "projection-inputs", "knowledge/artifacts", "knowledge/changes", "knowledge/reviews", "knowledge/accepted", "knowledge/superseded", "knowledge/relations", "knowledge/assertions", "knowledge/mentions", "knowledge/evidence", "knowledge/discoveries", "knowledge/structural-discovery", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.json", "schemas/state.json"}
+}
+
+// InputRevision ignores commits that only publish or edit projections.
+// ProjectionHead separately verifies that the input trees are clean.
+func InputRevision(root string) (string, error) {
+	r, err := openRepository(root)
+	if err != nil {
+		return "", err
+	}
+	return r.text(append([]string{"log", "-1", "--format=%H", "--"}, projectionInputPaths()...)...)
 }

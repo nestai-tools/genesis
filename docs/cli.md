@@ -560,7 +560,7 @@ Te trzy polecenia domyślnie korzystają z AI. Wspólne opcje dostawcy to `--pro
 ### Publikowanie zestawów projekcji
 
 ```text
-genesis project init KATALOG [--from PLIK] [--no-git]
+genesis project init NAZWA_LUB_KATALOG [--workspace NAZWA] [--from PLIK] [--no-git]
 genesis project publish KATALOG [--workspace <nazwa>] [--plan] [--rebuild]
 genesis project list [--workspace <nazwa>] [--json]
 genesis project build <nazwa> [--workers <n>] [--backend none|neo4j|pgvector|both] [--plan] [--rebuild] [--ai]
@@ -569,7 +569,7 @@ genesis project read <nazwa> <plik>
 genesis project read <nazwa> --query <fraza> [--limit <n>]
 ```
 
-[Projection SDK i Runtime](projection-sdk.md) publikują razem pliki oraz wybrane indeksy. `project list` wyświetla wbudowane definicje i wybrane definicje bibliotek. Przy pierwszej budowie wspólnego wzoru przypnij go przez `project use`. Dla [samodzielnych projekcji](projection-sdk.md#samodzielna-projekcja) użyj `project init` i `project publish`. Cele `catalog` i `relations` produkują odpowiednio `catalog.json` i `relations.json`. Cel `knowledge` buduje oba i dodaje `index.md`.
+[Projection SDK i Runtime](projection-sdk.md) publikują razem pliki oraz wybrane indeksy. `project list` wyświetla wbudowane definicje i wybrane definicje bibliotek. Przy pierwszej budowie wspólnego wzoru przypnij go przez `project use`. Polecenie `project init NAZWA` tworzy [projekcję workspace](projection-sdk.md#projekcje-w-repozytorium-workspace) w `projections/NAZWA/`. Dla [samodzielnych projekcji](projection-sdk.md#samodzielna-projekcja) użyj `project init` i `project publish`. Cele `catalog` i `relations` produkują odpowiednio `catalog.json` i `relations.json`. Cel `knowledge` buduje oba i dodaje `index.md`.
 
 ```bash
 genesis project list
@@ -676,7 +676,7 @@ genesis instance graph export ID [--view base|extension|merged] [--format json|h
 genesis instance graph sync ID
 ```
 
-Przy [osobnym repozytorium instancji](instances.md#osobne-repozytorium-instancji) polecenia `instance` przyjmują `--project-dir KATALOG` oraz `--instance-dir KATALOG`. Przy tworzeniu instancji można wyłączyć inicjalizację Git przez `--no-git`.
+CLI domyślnie tworzy [osobne repozytorium instancji](instances.md#osobne-repozytorium-instancji) w `instances/ID/`. Aby wskazać inne ścieżki, użyj `--project-dir KATALOG` oraz `--instance-dir KATALOG`. Przy tworzeniu instancji można wyłączyć inicjalizację Git przez `--no-git`.
 
 [Graf rozszerzeń instancji](instances.md#graf-rozszerzeń-instancji) korzysta z tej samej rewizji co formularz. Zmiany grafu przyjmują `--actor NAME` i `--neo4j`. Przy dodawaniu obiektu lub relacji można kilka razy podać `--property klucz=wartość`. Odczyt i eksport domyślnie łączą obie warstwy. Eksport wypisuje wynik na standardowe wyjście albo tworzy nowy plik.
 

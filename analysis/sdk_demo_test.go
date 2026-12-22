@@ -60,6 +60,8 @@ func TestAliceProjectionSDK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The clone may already contain the source workspace's published SDK atlas.
+	recipe.ID = "test.locations"
 	install := func() {
 		raw, err := json.Marshal(recipe)
 		if err != nil {

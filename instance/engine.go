@@ -28,7 +28,7 @@ func (e Engine) Run(ctx context.Context, action string, q Request) (Result, erro
 		return out, errors.New("run genesis init to assign a workspace UUID")
 	}
 	if e.Store == nil {
-		e.Store = Files{Root: e.Root}
+		e.Store = Local{Root: e.Root}
 	}
 	if q.Offset < 0 || q.Limit < 0 || q.Limit > 1000 || q.Budget < 0 || q.Budget > 1000000 || len(q.Intent) > 1024 || len(q.Actor) > 128 || len(q.Note) > 8192 {
 		return out, errors.New("invalid instance limits")

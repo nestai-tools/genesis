@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,6 +22,25 @@ func TestInstanceActions(t *testing.T) {
 	call(s, 200, `{"action":"project.build","input":{"name":"knowledge"}}`)
 	create := `{"action":"instance.create","input":{"id":"a","name":"knowledge","definition":{"schema":"genesis.instance/v1","fields":{"answer":{"label":"Answer","type":"string"}}}}}`
 	call(s, 200, create)
+	// Local private repositories must not be readable over the workspace API.
+	var local struct{ Input json.RawMessage }
+	if err := json.Unmarshal([]byte(create), &local); err != nil {
+		t.Fatal(err)
+	}
+	var input genesis.Input
+	if err := json.Unmarshal(local.Input, &input); err != nil {
+		t.Fatal(err)
+	}
+	input.ID = "personal"
+	input.Root = filepath.Join(root, "books")
+	if _, err := genesis.Invoke(t.Context(), "instance.create", input, nil); err != nil {
+		t.Fatal(err)
+	}
+	call(s, 404, `{"action":"instance.read","input":{"id":"personal"}}`)
+	if got := call(s, 200, `{"action":"instance.list"}`); strings.Contains(got, "personal") {
+		t.Fatal("exposed private instance")
+	}
+
 	call(s, 409, create)
 	call(s, 404, `{"action":"instance.read","input":{"id":"none"}}`)
 	call(s, 400, `{"action":"instance.update","input":{"id":"a","values":{"answer":"test"}}}`)

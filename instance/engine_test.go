@@ -125,10 +125,10 @@ func TestIsolationConcurrentEditsAndEvents(t *testing.T) {
 	if !slices.Equal(r.Impact, []string{"y", "z"}) || len(run(t, e, "read", Request{}).Values) != 0 {
 		t.Fatal(r)
 	}
-	if err := exec.Command("git", "-C", e.Root, "check-ignore", "-q", ".genesis/instances/one.json").Run(); err != nil {
+	if err := exec.Command("git", "-C", e.Root, "check-ignore", "-q", "instances/one/instance.json").Run(); err != nil {
 		t.Fatal("private state visible to git", err)
 	}
-	file := filepath.Join(e.Root, ".genesis", "instances", "one.json")
+	file := filepath.Join(e.Root, "instances", "one", "instance.json")
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)

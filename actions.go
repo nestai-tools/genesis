@@ -18,15 +18,16 @@ import (
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
 	// Only trusted hosts may select local storage paths.
-	ProjectDir  string               `json:"-"`
-	InstanceDir string               `json:"-"`
-	NoGit       bool                 `json:"-"`
-	Refine      bool                 `json:"refine,omitempty"`
-	Page        int                  `json:"page,omitempty"`
-	Block       int                  `json:"block,omitempty"`
-	Focus       string               `json:"focus,omitempty"`
-	InstanceID  string               `json:"instance_id,omitempty"`
-	Proposal    *analysis.Refinement `json:"proposal,omitempty"`
+	InstanceStore instance.Store       `json:"-"`
+	ProjectDir    string               `json:"-"`
+	InstanceDir   string               `json:"-"`
+	NoGit         bool                 `json:"-"`
+	Refine        bool                 `json:"refine,omitempty"`
+	Page          int                  `json:"page,omitempty"`
+	Block         int                  `json:"block,omitempty"`
+	Focus         string               `json:"focus,omitempty"`
+	InstanceID    string               `json:"instance_id,omitempty"`
+	Proposal      *analysis.Refinement `json:"proposal,omitempty"`
 	// A read-only host may query available indexes but must not start Docker.
 	SkipAutoStart      bool                              `json:"-"`
 	Version            string                            `json:"version,omitempty"`
@@ -168,7 +169,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 				return nil, fmt.Errorf("instance discovery requires only instance_id and path")
 			}
 			var err error
-			opt.Focus, opt.ExpectedSnapshot, err = instance.RefinementFocus(ctx, in.Root, in.InstanceID, in.Path)
+			opt.Focus, opt.ExpectedSnapshot, err = (instance.Engine{Root: in.Root, Store: in.InstanceStore, ProjectDir: in.ProjectDir}).RefinementFocus(ctx, in.InstanceID, in.Path)
 			if err != nil {
 				return nil, err
 			}
@@ -176,9 +177,11 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		return analysis.Refine(ctx, in.Root, sub, opt, generate)
 	}
 	if sub, ok := strings.CutPrefix(action, "instance."); ok {
-		engine := instance.Engine{Root: in.Root, ProjectDir: in.ProjectDir, Generate: generate}
+		engine := instance.Engine{Root: in.Root, Store: in.InstanceStore, ProjectDir: in.ProjectDir, Generate: generate}
 		if in.InstanceDir != "" {
 			engine.Store = instance.Directory{Root: in.InstanceDir, NoGit: in.NoGit}
+		} else if in.NoGit && engine.Store == nil {
+			engine.Store = instance.Local{Root: in.Root, NoGit: true}
 		}
 		return engine.Run(ctx, sub, instance.Request{
 			Options: in.Options, ID: in.ID, Name: in.Name, Path: in.Path,

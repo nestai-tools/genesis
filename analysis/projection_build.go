@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/nestai-tools/genesis/internal/workspace"
@@ -25,6 +26,21 @@ func BuildNamedProjection(ctx context.Context, root string, opt projection.Optio
 	}
 	b, ok := l.selected[opt.Target]
 	if !ok {
+		dir, err := workspaceRecipe(root, opt.Target)
+		if err != nil {
+			return projection.Report{}, err
+		}
+		if dir != "" {
+			if backend != "" && backend != "none" {
+				return projection.Report{}, errors.New("workspace file recipes only support --backend none")
+			}
+			return PublishProject(ctx, root, dir, opt)
+		}
+		if localProjectName(opt.Target) {
+			if _, err := os.Stat(filepath.Join(root, "projections", opt.Target, "go.mod")); err == nil {
+				return projection.Report{}, fmt.Errorf("run the trusted SDK application in projections/%s to publish it", opt.Target)
+			}
+		}
 		return projection.Report{}, fmt.Errorf("unknown local projection %q, run genesis project use first", opt.Target)
 	}
 	return buildRecipe(ctx, root, b, opt, backend, settings, generate)

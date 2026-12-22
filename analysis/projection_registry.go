@@ -310,7 +310,7 @@ func ListProjections(root string) ([]projection.Descriptor, error) {
 		}
 		list = append(list, defs[len(defs)-1].Descriptor)
 	}
-	return list, nil
+	return listEmbedded(root, list)
 }
 func ExportProjection(root, name string) (projection.Bundle, error) {
 	l, err := loadLibrary(root, true)
@@ -395,6 +395,14 @@ func installProjection(root string, b projection.Bundle, opt InstallOptions) (In
 		return info, err
 	}
 	defer dir.Close()
+	if localProjectName(id) {
+		path := filepath.Join("projections", id)
+		if st, err := dir.Lstat(path); err == nil && st.IsDir() {
+			return info, fmt.Errorf("workspace projection %q already exists at %s", id, path)
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return info, err
+		}
+	}
 	before := map[string][]byte{}
 	old, err := dir.ReadFile(info.Path)
 	if err == nil {

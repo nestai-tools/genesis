@@ -81,7 +81,7 @@ func TestInstanceGraphViewsAndHistory(t *testing.T) {
 	if !reflect.DeepEqual(base, read("one", "base")) || !reflect.DeepEqual(read("two", "extension"), initial) || len(read("two", "merged").Nodes) != 2 {
 		t.Fatal("leak across graphs")
 	}
-	raw, err := os.ReadFile(filepath.Join(e.Root, ".genesis", "instances", "one.json"))
+	raw, err := os.ReadFile(filepath.Join(e.Root, "instances", "one", "instance.json"))
 	if err != nil || strings.Contains(string(raw), "Original description") {
 		t.Fatal("copied pinned content", err)
 	}
