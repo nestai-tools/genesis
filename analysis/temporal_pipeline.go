@@ -219,6 +219,13 @@ func runTemporalPipeline(ctx context.Context, root, snapshot string, groups []te
 		}
 		doc.queue = append(doc.queue, job)
 	}
+	// Each job enters exchangePhase independently. Prepare the shared
+	// checkpoint directory once, before workers can race on a fresh workspace.
+	if len(jobs) > 0 && opt.retryCheck == nil {
+		if err := cache.dir.MkdirAll(".genesis/analysis", 0700); err != nil {
+			return 0, err
+		}
+	}
 	count, total := len(jobs), len(jobs)
 	reportTotal(ctx, total)
 	ctx, cancel := context.WithCancelCause(ctx)

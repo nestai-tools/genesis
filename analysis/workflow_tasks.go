@@ -97,7 +97,7 @@ func workers(ctx context.Context, n, limit int, work func(context.Context, int) 
 }
 
 type workflowBatch struct {
-	scheduled      bool   // Progress slot already reserved by the Temporal pipeline.
+	scheduled      bool   // Temporal prepared the checkpoint directory and progress slot.
 	local          bool   // All comparison results were restored before scheduling.
 	response       string // optional transport schema for a group of independent jobs
 	pages          []PageRef
@@ -308,7 +308,8 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		return nil, err
 	}
 	defer dir.Close()
-	if len(batches) == 0 || !batches[0].scheduled {
+	scheduled := len(batches) > 0 && batches[0].scheduled
+	if !scheduled {
 		if offset == 0 {
 			reportTotal(ctx, len(batches))
 		} else {
@@ -362,7 +363,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 	}
 	if generate != nil {
 		runner := batchRunner{dir, generate}
-		if opt.retryCheck == nil {
+		if opt.retryCheck == nil && !scheduled {
 			if err := dir.MkdirAll(".genesis/analysis", 0700); err != nil {
 				return nil, err
 			}

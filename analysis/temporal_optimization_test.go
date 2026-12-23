@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -184,6 +186,22 @@ func TestTemporalRevisionAndComponentReuse(t *testing.T) {
 	run(changed, "extract", "review 3+1")
 	opt.Model = "new model"
 	run(changed, "extract", "review 3+1")
+}
+
+func TestTemporalPipelineChecksDirectoryBeforeScheduling(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".genesis"), []byte("occupied"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	gen := func(context.Context, Task) (json.RawMessage, error) {
+		calls.Add(1)
+		return nil, errors.New("unexpected provider call")
+	}
+	jobs, err := runTemporalPipeline(t.Context(), root, "", []temporalGroup{temporalEdition(1, 1)}, WorkflowOptions{Workers: 2}, gen)
+	if err == nil || jobs != 0 || calls.Load() != 0 {
+		t.Fatal("expected a directory error before scheduling", jobs, err, calls.Load())
+	}
 }
 
 func TestTemporalPipelineOverlapsWithinWorkerLimit(t *testing.T) {
