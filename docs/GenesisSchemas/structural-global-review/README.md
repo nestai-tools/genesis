@@ -5,9 +5,9 @@ Końcowa część [Structural Discovery](../structural-discovery/README.md) por�
 ## Uruchomienie
 
 ```sh
-genesis knowledge structural-discovery --workspace innostart-2 --plan --json
-genesis knowledge structural-discovery --workspace innostart-2 --provider codex --workers 4
-genesis status --workspace innostart-2 --watch
+genesis knowledge structural-discovery --plan --json
+genesis knowledge structural-discovery --provider codex --workers 4
+genesis status --watch
 ```
 
 Plan działa lokalnie. Gdy starszy raport zawiera decyzje lokalne, `groups=0` i `global=1` oznaczają, że Genesis przeprowadzi tylko wspólną recenzję. `items` liczy elementy hierarchii, `subjects` wcześniejsze decyzje, a `pages` dostępne strony. Po zapisaniu recenzji ponowne wykonanie korzysta z raportu, dopóki obowiązuje jego migawka. Zmiana podstawy wiedzy, raportu relacji lub aktywnego schematu może wymagać nowej analizy.
@@ -33,12 +33,12 @@ Oba zadania u dostawcy AI zachowują pełną listę elementów, również chroni
 
 ## Kontrola i cofnięcie
 
-W `knowledge/structural-discovery/<sha256>/index.md` sprawdź uzasadnienia i cytaty. Liczba zaakceptowanych korekt różni się od liczby przypisanych kart, ponieważ jedna korekta może zmieniać wiele ścieżek. W [przykładzie INNOSTART](../../grantoza.md#kontrola-przynależności-pól) jedna decyzja dotyczy dwóch kolumn tabeli.
+W `knowledge/structural-discovery/<sha256>/index.md` sprawdź uzasadnienia i cytaty. Liczba zaakceptowanych korekt różni się od liczby przypisanych kart, ponieważ jedna korekta może zmieniać wiele ścieżek. W [formularzu](../../grantoza.md#kontrola-przynależności-pól) jedna decyzja może dotyczyć dwóch kolumn tabeli.
 
 Aby wycofać korektę, użyj UUID z `global_review.changes[].id`. Przykład w powłoce Bash zakłada, że zmienna `ID` zawiera ten identyfikator.
 
 ```sh
-genesis knowledge structural-discovery --workspace innostart-2 --override "$ID=reject" --reason "Przywrócenie pierwotnego przypisania po kontroli źródła"
+genesis knowledge structural-discovery --override "$ID=reject" --reason "Przywrócenie pierwotnego przypisania po kontroli źródła"
 ```
 
 Przed ręczną zmianą decyzji lokalnej objętej aktywną korektą wycofaj tę korektę. Możesz przekazać kilka opcji `--override` w jednej komendzie. Historia zachowuje autora, werdykt, datę i uzasadnienie. Pełny przebieg można odtworzyć z Git przez `genesis project validate`.

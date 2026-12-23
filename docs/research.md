@@ -2,15 +2,15 @@
 
 Opcjonalne `--refine` dodaje do [kolejki etapu H](refinement.md) adresy bloków z potwierdzonych cytatów. Pytanie i odpowiedź pozostają poza kolejką.
 
-[Flagi i limity CLI](cli.md#pytania-do-ai) · [Praca z agentem](#obsługa-bez-osobnego-dostawcy) · [Od cytatów do interaktywnej sceny](demo1-scene.md)
+[Flagi i limity CLI](cli.md#pytania-do-ai) · [Praca z agentem](#obsługa-bez-osobnego-dostawcy)
 
 `research` służy do porównań, sprawdzania hipotez oraz pytań, w których kolejny krok zależy od przeczytanych fragmentów. Dla prostego pytania z cytatami wystarczy [ask](ask.md). Do samego odszukania źródła służą [retrieve i context](indexes.md).
 
 ## Uruchomienie
 
 ```bash
-genesis research "Czy zegarek Białego Królika i zegarek zanurzony w herbacie to ten sam przedmiot? Porównaj sceny." --workspace demo1 --trace
-genesis research "Porównaj początek Beautiful Soup w powieści i śpiewniku. Jak zapisano evening?" --workspace demo1 --rounds 3 --budget 4200 --json
+genesis research "Czy instrukcja i karta serwisowa przewidują ten sam termin przeglądu?" --trace
+genesis research "Porównaj wyjątki od obowiązku przeglądu w obu dokumentach." --rounds 3 --budget 4200 --json
 ```
 
 Genesis wysyła pytanie, wybrane nazwy z katalogu, dane o znalezionych obiektach, fragmenty i robocze twierdzenia do skonfigurowanego dostawcy. Domyślne ustawienia workspace można zmienić dla pojedynczej komendy przez `--provider codex|claude`, `--model`, `--effort` oraz `--language`. Do obsługi przez bieżącego agenta użyj [genesis-research](../skills/genesis-research/SKILL.md) i protokołu poniżej.
@@ -36,27 +36,16 @@ Badanie korzysta tylko z zatwierdzonych danych i bieżących wydań. Nie urucham
 ```bash
 umask 077
 work=$(mktemp -d)
-question="Jaką rolę pełnią oba zegarki?"
-genesis research "$question" --workspace demo1 --prepare > "$work/step1.json"
+question="Które części trzeba wymieniać podczas przeglądu?"
+genesis research "$question" --prepare > "$work/step1.json"
 # Host przygotowuje reply1.json według task.prompt i task.schema.
-genesis research "$question" --workspace demo1 --state "$work/step1.json" --submit "$work/reply1.json" > "$work/step2.json"
+genesis research "$question" --state "$work/step1.json" --submit "$work/reply1.json" > "$work/step2.json"
 ```
 
 Dopóki wynik ma `status=pending`, podawaj ostatni pełny wynik jako `--state` i nową odpowiedź jako `--submit`. Opcjonalnie można przypiąć `--ticket` z pola `task.ticket`. Zachowaj parametry badania. Genesis ponownie wykonuje odczyty i kontroluje zgodność kolejnych zadań. Jeżeli zmieniły się dane, zakres lub wyniki indeksu, przygotuj badanie ponownie. Chroń pliki tymczasowe, bo zawierają fragmenty źródeł i robocze propozycje.
 
 W Go wywołaj `genesis.Invoke(ctx, "research", in, nil)` z `Root` i `Query`. W następnym wywołaniu dodaj `History` z wyniku, `Ticket` z zadania i `Answer` z modelu. Można też przekazać funkcję `analysis.Generate` do pełnego przebiegu. Limit czasu ustala kontekst hosta.
 
-## Sprawdzone przykłady
+## Jak ocenić wynik porównania
 
-W `demo1` w teście Codex CLI porównanie zegarków zajęło dwie rundy. Po pierwszych wyszukaniach agent sprawdził relacje obu UUID i rozszerzył jeden z bloków. Drugi test zestawił pisownię w powieści i śpiewniku. Po dwóch rundach agent przytoczył cztery cytaty z powieści oraz trzy ze śpiewnika. Wszystkie 18 cytatów z obu testów sprawdzono względem Markdown i pozycji w ekstrakcji. Jest to test działania na wybranych przykładach. Inne przebiegi modelu mogą dobrać inne źródła.
-
-### Próba z Qwen3 na haśle „o bieganiu”
-
-```bash
-genesis retrieve "o bieganiu" --workspace demo1 --json
-genesis research "o bieganiu" --workspace demo1 --provider codex --effort medium --budget 6000 --rounds 3 --trace
-```
-
-W próbie z 16 grudnia 2026 r. oba polecenia otrzymały wyłącznie powyższe hasło. `retrieve` umieścił kartę biegu Alicji z Czerwoną Królową na miejscu 5, a sekcję 15 na miejscu 6. Wśród 12 wyników były bloki 129 i 133 z tej sekcji. Szukanego zdania z bloku 138 wśród tych fragmentów nie było.
-
-`research` przeprowadził własne wyszukiwanie, m.in. dla `running`, `ran` i `race`. Po przeczytaniu wyników otworzył sekcję, sprawdził sąsiednie fragmenty i wykonał kolejne wyszukanie. Po dwóch rundach uwzględnił 29 bloków. W trzecim twierdzeniu przytoczył słowa Czerwonej Królowej o biegnięciu w miejscu, wskazując `documents/through-the-looking-glass/sections/0015.md`, wydanie 1, blok 138. Wszystkie 11 cytatów sprawdzono w Markdown i ekstrakcji. Ten przykład rozróżnia odnalezienie tematu, lokalizację dowodu oraz odpowiedź z cytatem.
+Jeśli w jednym dokumencie znalazł się termin przeglądu, a w drugim termin wymiany konkretnej części, różne daty mogą być zgodne. Otwórz cytowane fragmenty i sprawdź podmiot, czynność, warunki oraz okres obowiązywania. W `--trace` możesz zobaczyć, czy agent szukał w obu źródłach. Jeśli jednego brakuje, zadaj węższe pytanie, używając jego terminologii. Brak cytatu w odpowiedzi nie przesądza o braku informacji w dokumencie.

@@ -65,11 +65,11 @@ Nadal można wskazać katalog poza workspace przez `genesis project init /ście�
 
 ```bash
 genesis project list
-genesis project build knowledge --workspace demo1 --plan
-genesis project build knowledge --workspace demo1 --workers 2
-genesis project status knowledge --workspace demo1
-genesis project read knowledge index.md --workspace demo1
-genesis project read knowledge relations.json --workspace demo1 --json
+genesis project build knowledge --plan
+genesis project build knowledge --workers 2
+genesis project status knowledge
+genesis project read knowledge index.md
+genesis project read knowledge relations.json --json
 ```
 
 | Cel | Wejścia | Pliki w opublikowanym zestawie |
@@ -85,35 +85,34 @@ Dotychczasowe `project knowledge` i automatyczny `process` nadal utrzymują stan
 ## Bazy i odczyt
 
 ```bash
-genesis project build knowledge --workspace demo1 --backend both
-genesis project read knowledge --workspace demo1 --query "Alicja" --limit 5 --json
-genesis project build knowledge --workspace demo1 --backend none
+genesis project build knowledge --backend both
+genesis project read knowledge --query "raport" --limit 5 --json
+genesis project build knowledge --backend none
 ```
 
 Pierwszy przebieg bez `--backend` tworzy tylko pliki. Kolejne zachowują poprzedni wybór dla tego celu. `neo4j`, `pgvector` i `both` wymagają odpowiednich [usług lokalnych](indexes.md). Przy `both` obie bazy muszą przejść walidację. `--backend none` świadomie publikuje wersję plikową. Nie zmienia ustawień zwykłego `project indexes`.
 
 Bazy korzystają z danych tego samego workspace i jego mechanizmu indeksowania. Każdy adapter ma własny identyfikator generacji w manifeście, niezależny od `.genesis/indexes.json`. Oznacza to dodatkowe miejsce na indeksy, z możliwością wykorzystania istniejących wektorów. Zapytanie przeszukuje zakres danej publikacji i pomija propozycje robocze. Wbudowany zestaw `knowledge` obejmuje cały projekt. Zwraca wyniki oddzielnie dla każdego adaptera. Adresy dotyczą `published_commit`. Po zmianie dokumentu odczytaj cytat z tego commita albo opublikuj nową wersję. `graph` i `retrieve` nadal korzystają z bieżącej nawigacji.
 
-## Atlas lokacji krok po kroku
+## Zakres grafu i ponowne użycie wyników
 
-[Przykład dla Alicji](examples/projections/alicja.atlas.json) tworzy indeks lokacji, JSON z faktami i ich źródłami oraz słownik wszystkich przedmiotów. Identyfikator z relacji w `lokacje.json` pozwala znaleźć nazwę przedmiotu w `przedmioty.json`. Przy uruchomieniu z katalogu repozytorium i zarejestrowanym projekcie `demo1` użyj poniższych poleceń.
+Zawartość plików i zakres indeksów możesz dobrać osobno. Na przykład w katalogu urządzeń plik JSON może zawierać wszystkie karty części do wyszukania po ID, a graf tylko urządzenia oraz części bezpośrednio z nimi powiązane. Wybierz typy obecne w swoim workspace. [Definicja projekcji](GenesisSchemas/projection-definition/README.md#zakres-wyszukiwania) opisuje dostępne filtry.
 
-```bash
-genesis project import docs/examples/projections/alicja.atlas.json --workspace demo1
-genesis project build alicja.atlas --workspace demo1 --plan
-genesis project build alicja.atlas --workspace demo1 --backend neo4j
-genesis project read alicja.atlas indeks.md --workspace demo1
-genesis project read alicja.atlas --query "Sala z drzwiami" --workspace demo1
-genesis project build alicja.atlas --workspace demo1 --json
+Po zmianie filtrów sprawdź plan. Podstaw nazwę z `genesis project list`. Publikacja z `--backend neo4j` wymaga działającej usługi.
+
+```sh
+genesis project build NAZWA --plan
+genesis project build NAZWA --backend neo4j --json
+genesis project status NAZWA
 ```
 
-Dla wersji plikowej wybierz `--backend none`. Drugi terminal z `genesis status --watch --workspace demo1` pokaże ostatni etap, czas, liczbę wywołań AI, rozmiar wysłanych promptów i odebranych odpowiedzi w bajtach oraz ponowne użycie kart i grafu. Zliczane są wywołania generatora SDK. Opłaty dostawcy i wewnętrzne ponowienia poza SDK pozostają poza tym pomiarem.
+Dla wersji plikowej wybierz `--backend none`. Drugi terminal z `genesis status --watch` pokaże ostatni etap, czas, liczbę wywołań AI, rozmiar wysłanych promptów i odebranych odpowiedzi w bajtach oraz ponowne użycie kart i grafu. Zliczane są wywołania generatora SDK. Opłaty dostawcy i wewnętrzne ponowienia poza SDK pozostają poza tym pomiarem.
 
 1. `types` i `fields` wybierają wiersze i pola dla każdego pliku. Zmiana pominiętego pola nie zmienia skrótu wejścia. Dla kart Genesis ogranicza również dane przed serializacją. W projekcjach z ograniczonym grafem lokalna pamięć w `.genesis/` przechowuje jeden zestaw wejść na cel. Muszą zgadzać się drzewa wejściowe Git, filtry, zakres i suma kontrolna.
-2. `graph.types` wybiera lokacje. `graph.neighbors` dodaje tylko przedmioty połączone z lokacją w jednym kroku w dowolnym kierunku. W indeksie znajdują się relacje między wybranymi węzłami i dowody. `graph.inferred` pozwala uwzględnić wnioski. Zakres indeksu jest niezależny od pól JSON, więc karta może nadal zawierać fakt o postaci.
+2. `graph.types` wybiera typy początkowe. `graph.neighbors` dodaje obiekty wskazanych typów połączone z nimi w jednym kroku w dowolnym kierunku. W indeksie znajdują się relacje między wybranymi węzłami i dowody. `graph.inferred` pozwala uwzględnić wnioski. Zakres indeksu jest niezależny od pól JSON, więc karta może nadal zawierać fakt o postaci.
 3. Dla zmienionej listy Markdown runtime dopasowuje treść wierszy do poprzedniego wyniku. Ponownie oblicza numerację i nagłówek, renderuje zmienione fragmenty i składa cały plik. Identyczny plik w kolejnej generacji może korzystać z dowiązania twardego do pliku tylko do odczytu. Jeśli system plików na to nie pozwala, runtime zapisuje kopię. Do edycji zrób własną kopię.
 4. Zmiana nazwy Markdown nie wymusza przebudowy bazy. Neo4j może zastosować zmiany w wycofanej generacji tego samego celu po sprawdzeniu aktywnych odczytów i kopii workspace. Po pierwszej publikacji pierwsza zmiana grafu zwykle wymaga drugiego pełnego zapisu. Dopiero kolejna może użyć wolnej generacji. Liczniki dotyczą faktycznie użytej generacji.
-5. `--json` podaje czas przygotowania wejść w `input_ms`, czas runtime w `elapsed_ms`, statystyki kroków w `metrics` oraz liczbę współdzielonych plików w `shared_files`. Liczniki o wartości zero mogą zostać pominięte. Wartość `rows` sumuje rekordy wszystkich wyników JSON, więc jedna lokacja w dwóch zestawieniach liczy się dwukrotnie.
+5. `--json` podaje czas przygotowania wejść w `input_ms`, czas runtime w `elapsed_ms`, statystyki kroków w `metrics` oraz liczbę współdzielonych plików w `shared_files`. Liczniki o wartości zero mogą zostać pominięte. Wartość `rows` sumuje rekordy wszystkich wyników JSON, więc jedna karta w dwóch zestawieniach liczy się dwukrotnie.
 
 ## Spójność i wznowienie
 
@@ -231,12 +230,3 @@ GENESIS_TEST_INDEXES=1 go test ./analysis -run '^TestProjectionReleaseDatabases$
 ```
 
 Ostatnia próba wymaga lokalnych Neo4j, pgvector i Qwen3. Używa fikcyjnego dokumentu w osobnym workspace. [Test integracyjny](../analysis/sdk_test.go) przerywa końcową walidację po przygotowaniu baz, sprawdza poprzedni zestaw, wznawia oba adaptery i wyszukuje w opublikowanych generacjach. [Test restartu](../projection/runtime_test.go) kończy proces w trakcie budowania grafu zależności i wznawia pracę w innym procesie.
-
-Na kopii `demo1` uzyskano 365 kart, 908 relacji bezpośrednich i 55 wnioskowanych. Ponowienie wykorzystało trzy wyniki. [Projekt eksportu Grantozy](grantoza.md) opisuje kolejny przypadek użycia. Przykład `report.fields` uruchomiony na kopii `innostart-2` wybrał 227 kart danego typu. Zestaw `knowledge` w tym projekcie obejmował 2346 kart, 2548 relacji bezpośrednich i 668 wnioskowanych. Pełne ułożenie wzoru i jego ocena stanowią osobny etap.
-
-
-Opcjonalny [test atlasu](../analysis/sdk_demo_test.go) wykonuje klon Git, przydziela mu odrębną lokalną przestrzeń baz, porównuje wynik przyrostowy z pełną przebudową i usuwa testowe generacje. Wymaga wydania `demo1` z trzema źródłami i 44 lokacjami oraz lokalnych usług.
-
-```bash
-GENESIS_TEST_ALICE="$PWD/demo1" GENESIS_TEST_INDEXES=1 go test -count=1 -v ./analysis -run '^TestAliceProjectionSDK$'
-```

@@ -6,6 +6,8 @@ Projekcja opisuje wspólny wzór. Instancja przechowuje konkretny sposób jego u
 
 ## Graf rozszerzeń instancji
 
+[Od dokumentu do własnej instancji](korzystanie-z-wiedzy.md) wyjaśnia, kiedy wystarczy pytanie do źródeł, a kiedy potrzebne są prywatne dodatki lub formularz.
+
 Instancja może dopisywać obiekty, relacje i adnotacje do opublikowanego grafu. Każda zmiana zwiększa rewizję. Inne instancje tej samej projekcji mają osobny stan.
 
 ### Osobne repozytorium instancji
@@ -62,7 +64,7 @@ result, err := engine.Run(ctx, "graph.read", instance.Request{
 })
 ```
 
-W [HTTP](serve.md) i `genesis.Invoke` użyj akcji `instance.graph.read`, `instance.graph.export`, `instance.graph.add-node`, `instance.graph.add-edge`, `instance.graph.annotate`, `instance.graph.remove` oraz `instance.graph.sync`. Podaj obiekt `node`, `edge` lub `annotation`, a przy usuwaniu `element_id`. Eksport `"format":"html"` zwraca tekst w polu `html`. Ścieżki lokalne są dostępne przez CLI i Go. HTTP obsługuje magazyn workspace. Przykład dla istniejącego obiektu `uwaga` w instancji z tego magazynu można wysłać do `POST /v1/workspaces/demo/actions`.
+W [HTTP](serve.md) i `genesis.Invoke` użyj akcji `instance.graph.read`, `instance.graph.export`, `instance.graph.add-node`, `instance.graph.add-edge`, `instance.graph.annotate`, `instance.graph.remove` oraz `instance.graph.sync`. Podaj obiekt `node`, `edge` lub `annotation`, a przy usuwaniu `element_id`. Eksport `"format":"html"` zwraca tekst w polu `html`. Ścieżki lokalne są dostępne przez CLI i Go. HTTP obsługuje magazyn workspace. Przykład dla istniejącego obiektu `uwaga` w instancji z tego magazynu można wysłać do `POST /v1/workspaces/<alias>/actions`.
 
 ```json
 {
@@ -75,44 +77,36 @@ W [HTTP](serve.md) i `genesis.Invoke` użyj akcji `instance.graph.read`, `instan
 }
 ```
 
-Odczyt i edycja działają lokalnie bez bazy. `genesis instance graph sync szkic --workspace demo` synchronizuje dodatki z [Neo4j](indexes.md). Możesz też podać `--neo4j` przy konkretnej zmianie. Kopia w bazie przechowuje tylko dodatki i identyfikatory źródłowe. `graph_index.scope` rozdziela kopie projektu, projekcje i instancje. Liczniki `written`, `removed` i `reused` dotyczą rekordów bazy. Przy awarii po zapisie lokalnym zobaczysz `graph_index.status=pending`. Ponów samo `graph sync`. Po zmianach bez tej opcji lub migracji również użyj `sync`, aby odświeżyć kopię. Dostęp do bazy może ujawnić treści instancji.
+Odczyt i edycja działają lokalnie bez bazy. `genesis instance graph sync szkic` synchronizuje dodatki z [Neo4j](indexes.md). Możesz też podać `--neo4j` przy konkretnej zmianie. Kopia w bazie przechowuje tylko dodatki i identyfikatory źródłowe. `graph_index.scope` rozdziela kopie projektu, projekcje i instancje. Liczniki `written`, `removed` i `reused` dotyczą rekordów bazy. Przy awarii po zapisie lokalnym zobaczysz `graph_index.status=pending`. Ponów samo `graph sync`. Po zmianach bez tej opcji lub migracji również użyj `sync`, aby odświeżyć kopię. Dostęp do bazy może ujawnić treści instancji.
 
-## Próba lokalna z dwoma zadaniami
+## Odpowiedzi i zależności w formularzu
 
-Uruchom w katalogu repozytorium. Przykład używa [fikcyjnego dokumentu](examples/grants/zasady.md), [gotowej definicji](examples/grants/instance.json) oraz [danych testowych](examples/grants/values.json). Wystarczy Genesis i Git. Przykład sprawdza sam mechanizm instancji. Przygotowany formularz jest ilustracją, nie wynikiem automatycznej ekstrakcji wymagań naboru.
+W formularzu opis zadania może wpływać na oczekiwany rezultat, a wyniki kilku zadań na wspólne streszczenie. Do pola w powtarzalnej grupie odwołujesz się przez nazwę i identyfikator wiersza. Jeśli opis ma ścieżkę `task/t1`, zmiana tego opisu może wymagać ponownego sprawdzenia `result/t1` oraz `summary`. Wynik innego, niezależnego zadania zachowuje ważność. Zakres zależy od [definicji formularza](GenesisSchemas/instance/README.md).
 
-```sh
-genesis init demo-grant
-genesis add docs/examples/grants/zasady.md --workspace demo-grant --id rules
-genesis project build knowledge --workspace demo-grant
-genesis instance create grant --workspace demo-grant --projection knowledge --schema docs/examples/grants/instance.json
-genesis instance update grant --workspace demo-grant --revision 1 --values docs/examples/grants/values.json --complete
-genesis instance impact grant --workspace demo-grant --path task/t1
-genesis instance context grant --workspace demo-grant --path summary
-genesis instance validate grant --workspace demo-grant
-```
-
-Pierwszy zapis daje rewizję 2, kolejkę 13 odpowiedzi i poprawną sumę 1500. Zmiana `task/t1` wpływa na `result/t1` i `summary`. Wynik drugiego zadania pozostaje aktualny. Streszczenie korzysta z wyników obu zadań. Poniższe polecenia w Bash lub PowerShell wprowadzają celowy błąd.
+Poniżej `ID` oznacza istniejącą instancję, `POLE` ścieżkę z jej definicji, a `N` odczytaną rewizję. Plik `odpowiedzi.json` zawiera wartości według identyfikatorów pól. Użyj pliku przechowywanego poza wspólnym repozytorium, aby dane nie trafiły do historii poleceń.
 
 ```sh
-genesis instance update grant --workspace demo-grant --revision 2 --set '{"total":2000}'
-genesis instance validate grant --workspace demo-grant --path total
-genesis instance history grant --workspace demo-grant --offset 1
+genesis instance read ID
+genesis instance impact ID --path POLE
+genesis instance context ID --path POLE
+genesis instance update ID --revision N --values odpowiedzi.json
+genesis instance validate ID
+genesis instance history ID
 ```
 
-Walidator zwróci `issues`, przyczynę `sum rule failed for total` i ścieżki `total`, `cost/t1`, `cost/t2`. Stan można poprawić w kolejnej rewizji. Do danych poufnych używaj pliku `--values` lub API, aby treść nie pojawiła się w historii powłoki.
+Zapis sprawdza poprawność pojedynczych wartości. Walidacja całej instancji wykrywa także rozbieżności między nimi. Na przykład dwie pozycje o wartościach 1250,10 i 249,90 spełniają regułę sumy 1500. Jeśli wpiszesz 2000 jako sumę, wynik `issues` wskaże pole sumy i obie pozycje. Zapisane dane pozostaną dostępne do poprawy w kolejnej rewizji.
 
 ## Co robią poszczególne elementy
 
 | Etap | Zachowanie |
 | --- | --- |
-| A · instancja | `create` przypina UUID projektu, nazwę, wersję, generację publikacji, manifest i skrót definicji. Każda instancja ma własne ID. |
-| B · stan i historia | `update` wykonuje jedną zmianę wielu pól. `record` dodaje zdarzenia aplikacji, np. wybór sceny. `read` zwraca bieżący stan, `history` zwraca kolejne zdarzenia, autorów, czas i zmiany. |
-| C · kontekst | `context` składa dane dla wskazanego pola, przeznaczenia i limitu. Zwraca użyte elementy oraz pominięcia. |
-| D · zależności | `impact` przechodzi od zmienianego pola do pól zależnych. Reguły tworzą dodatkowe zależności. Powiązania z deklaracji AI działają w obu kierunkach. |
-| E · walidacja lokalna | Zapis sprawdza typ i ograniczenia pojedynczego pola. `validate` sprawdza także kompletność, warunki, sumy, zgodność wartości i kolejność dat. |
-| F · wiedza pochodna | `extract` przetwarza tylko odpowiedzi bez aktualnej ekstrakcji. Zachowuje deklarację, cytat, ścieżkę, rewizję pola, SHA-256 i powiązania. |
-| G · spójność semantyczna | `validate --semantic` sprawdza wybrane pole z kontekstem lub całą widoczną instancję. Wynik wskazuje pola i uzasadnienie. Zmiana danych unieważnia powiązane oceny. |
+| instancja | `create` przypina UUID projektu, nazwę, wersję, generację publikacji, manifest i skrót definicji. Każda instancja ma własne ID. |
+| stan i historia | `update` wykonuje jedną zmianę wielu pól. `record` dodaje zdarzenia aplikacji, np. wybór sceny. `read` zwraca bieżący stan, `history` zwraca kolejne zdarzenia, autorów, czas i zmiany. |
+| kontekst | `context` składa dane dla wskazanego pola, przeznaczenia i limitu. Zwraca użyte elementy oraz pominięcia. |
+| zależności | `impact` przechodzi od zmienianego pola do pól zależnych. Reguły tworzą dodatkowe zależności. Powiązania z deklaracji AI działają w obu kierunkach. |
+| walidacja lokalna | Zapis sprawdza typ i ograniczenia pojedynczego pola. `validate` sprawdza także kompletność, warunki, sumy, zgodność wartości i kolejność dat. |
+| wiedza pochodna | `extract` przetwarza tylko odpowiedzi bez aktualnej ekstrakcji. Zachowuje deklarację, cytat, ścieżkę, rewizję pola, SHA-256 i powiązania. |
+| spójność semantyczna | `validate --semantic` sprawdza wybrane pole z kontekstem lub całą widoczną instancję. Wynik wskazuje pola i uzasadnienie. Zmiana danych unieważnia powiązane oceny. |
 
 Zatwierdzona wiedza bazowa pozostaje wspólna dla instancji. Sugestie i deklaracje użytkownika nie zmieniają jej automatycznie. Osobny [etap H](refinement.md) może wrócić do publicznego źródła pola przez `refine discover --instance ID --path FIELD`.
 
@@ -130,11 +124,76 @@ ID instancji zaczyna się od małej litery ASCII lub cyfry. Dozwolone są równi
 Nowa publikacja nie zmienia rozpoczętej pracy. Aby przejść na aktualną generację, najpierw obejrzyj plan. Jeśli definicja jest zewnętrzna, podaj ją w obu wywołaniach.
 
 ```sh
-genesis instance migrate grant --workspace demo-grant --schema next.json
-genesis instance migrate grant --workspace demo-grant --schema next.json --apply --revision 3 --migration TOKEN
+genesis instance migrate ID --schema next.json
+genesis instance migrate ID --schema next.json --apply --revision N --migration TOKEN
 ```
 
 Podstaw `revision` i `migration.token` z aktualnego podglądu. Plan pokazuje zmiany pól, skróty, nowe braki i ścieżki blokujące. Genesis blokuje usunięcie pola z odpowiedzią, zmianę jego grupy lub typu oraz niezgodność zapisanej wartości z nowymi limitami. Zmiana instancji, definicji albo publikacji unieważnia zgodę na poprzedni plan. Po migracji poprzednie deklaracje trafiają do historii, a recenzje dostają `stale`. Zachowuj przypięte katalogi `projections/runtime/<nazwa>/sets/<generacja>`, ponieważ zawierają źródła kontekstu.
+
+## Pytania do grafu instancji
+
+`graph-context` pokazuje lokalnie, jakie elementy zobaczy model. Podaj identyfikator obiektu przez `--target`, aby objąć go wraz z bezpośrednimi sąsiadami. Powtórz opcję dla kilku obiektów. Bez niej Genesis szereguje elementy według treści pytania, nazw, aliasów i sąsiedztwa. Domyślny budżet to 12 000 szacowanych tokenów. `omitted` podaje liczbę elementów pominiętych w tym zakresie.
+
+Podstaw `ID` z `genesis instance list` oraz `OBIEKT` z `graph.nodes[].id` w wybranym widoku. Poniższe polecenia umożliwiają porównanie tego, co trafi do odpowiedzi w dwóch zakresach.
+
+```sh
+genesis instance graph read ID --view base
+genesis instance graph-context ID --target OBIEKT --view base
+genesis instance graph-context ID --target OBIEKT --view merged
+genesis ask "Jakie uwagi dopisano do tego obiektu?" --instance ID --target OBIEKT --view merged --prepare
+```
+
+Usuń `--prepare`, aby wysłać pytanie i wybrane dane do dostawcy. Domyślny widok `merged` obejmuje również prywatne dodatki. `base` ogranicza dowody do przypiętej publikacji, a `extension` do dodatków wraz z ID ich powiązań. Genesis sprawdza parę ID i dosłownego cytatu z elementu grafu. Z zapisanego elementu pobiera `origin`, autora i rewizję. Jeśli opis w projekcji jest streszczeniem, sprawdź brzmienie oryginału przez [pytanie do dokumentów](ask.md).
+
+`genesis instance ask ID --query "Jakie uwagi dopisano?"` domyślnie przygotowuje zadanie w JSON. Dodaj `--ai` dla dostawcy lub prześlij odpowiedź przez `--submit odpowiedz.json --ticket TOKEN`. Zmiana rewizji unieważnia zadanie.
+
+## Generowanie dodatków i odpowiedzi
+
+Użyj `generate`, gdy chcesz najpierw obejrzeć propozycję i jej ocenę. Zacznij od jednego obiektu. Poniższy przykład w Bash wyświetla zadanie w terminalu, a wynik wywołania dostawcy w pliku tymczasowym. Plik może zawierać dane prywatne.
+
+```bash
+genesis instance generate ID --target OBIEKT --intent "Dodaj krótką notatkę o brakujących danych" --prepare
+```
+
+Jeśli wybrany kontekst jest właściwy, zleć przygotowanie i recenzję propozycji.
+
+```bash
+plan=$(mktemp)
+genesis instance generate ID --target OBIEKT \
+  --intent "Dodaj krótką notatkę o brakujących danych" --ai > "$plan"
+cat "$plan"
+```
+
+1. Zakres można poszerzyć, powtarzając `--target`. Opcja `--target-type TYP --limit 3` wybiera trzy obiekty danego typu z publikacji, w kolejności ID. Dla następnych trzech dodaj `--offset 3`. Bez selektora zakresem jest cały graf. Przy zbyt małym budżecie generowanie zatrzyma się przed wywołaniem modelu. Zmniejsz partię lub zwiększ `--budget`.
+2. Pierwsze wywołanie proponuje obiekty, relacje i adnotacje. Genesis sprawdza identyfikatory, połączenia, powtórzenia i pokrycie wskazanych celów. Drugie wywołanie tego samego dostawcy ocenia zgodność z udostępnionym kontekstem. Każdy element wymaga oceny. `issues` blokuje zapis. Przy `planned` przeczytaj `generation_plan.draft` i `generation_plan.findings`.
+3. Po sprawdzeniu zastosuj plan. Wstaw numer z pola `revision` zamiast `N`. Genesis ponownie weryfikuje plan i zapisuje całą partię w jednej rewizji z historią. Zmiana planu, instancji lub przypiętej generacji wymaga ponownej oceny. Zapis działa bez dostawcy.
+
+```bash
+genesis instance generate ID --plan "$plan" --apply --revision N
+```
+
+Zachowaj cały wynik aż do zatwierdzenia, po czym usuń plik tymczasowy. Dla formularza zmień cel na pole. Polecenie `genesis instance generate ID --path POLE --intent "Przygotuj streszczenie" --ai` wykorzysta kontekst pola, reguły i zależności. Model zwraca jedną propozycję wartości. Obowiązują typ, limity, wyłączenia `--exclude` oraz `private`. Zapis aktualizuje zależności tak jak zwykłe `update`.
+
+Przy pracy przez agenta użyj `--prepare` zamiast `--ai`. Powtórz parametry z `--submit szkic.json --ticket TOKEN1`. Zapisz cały wynik jako `etap2.json`. Zawiera szkic i zadanie recenzji. Wywołaj `genesis instance generate ID --plan etap2.json --submit ocena.json --ticket TOKEN2`. Zachowaj ten sam język. Plik zwrócony przez ostatnie polecenie służy do zatwierdzenia. Przekazuj wyłącznie zaufane plany, tak jak pliki z odpowiedziami.
+
+## Wpływ nowej publikacji
+
+```bash
+genesis instance impact --projection PROJEKCJA
+genesis instance impact ID
+genesis instance impact ID --semantic --prepare
+```
+
+Raport porównuje przypięte pliki z aktualnie opublikowaną generacją. `publication_status=stale` oznacza, że trzeba najpierw odświeżyć projekcję, aby uwzględnić ostatnie zmiany wiedzy. `unknown` oznacza brak potwierdzenia aktualności. Dla zewnętrznego formularza wskaż następną definicję przez `--schema`. W trybie zbiorczym raporty zawierają adresy zmian, bez tekstów odpowiedzi i dodatków.
+
+| Status w `reports` | Znaczenie |
+|---|---|
+| `unchanged` | Generacja i definicja są identyczne. |
+| `unaffected` | Publikacja się zmieniła. Brak wykrytego wpływu na zapisane dane i nowych naruszeń. |
+| `review` | Sprawdź `affected`, `changes` oraz `new_findings`. Zależność od zmienionego źródła jest powodem do weryfikacji. |
+| `blocked` | Zmiana unieważniłaby wartości lub powiązania wskazane w `blocked`. |
+
+Genesis śledzi zmiany reguł, pól, wskazanych plików i wierszy oraz przechodzi przez zależne odpowiedzi. Zmiana obiektu lub jego relacji wskazuje powiązane prywatne dodatki. Dla jednej instancji z wynikiem `review` opcja `--semantic --ai` oceni widoczne dane w świetle nowej publikacji. Ocena pozostaje w wyniku. Polecenie nie migruje instancji. Dotychczasowe `impact ID --path FIELD` nadal pokazuje zależności wewnątrz formularza.
 
 ## Kontekst i spójność
 
@@ -164,19 +223,31 @@ Kolejka jest trwała. Zmiana oczekującej wartości zastępuje starą pracę, a 
 Bez uruchamiania dostawcy można otrzymać zadanie do wykonania przez bieżącego agenta. Zachowaj parametry pierwotnego wywołania, uzupełnij `--ticket` z `task.ticket` i dostarcz odpowiedź zgodną z `task.schema`. `--prepare` nie zapisuje wyniku.
 
 ```sh
-genesis instance extract grant --workspace demo-grant --pending-only --prepare
-genesis instance extract grant --workspace demo-grant --pending-only --ticket TOKEN --submit answer.json
-genesis instance validate grant --workspace demo-grant --semantic --prepare
+genesis instance extract ID --pending-only --prepare
+genesis instance extract ID --pending-only --ticket TOKEN --submit answer.json
+genesis instance validate ID --semantic --prepare
 ```
 
 Poniższe warianty mogą przekazać dane dostawcy i zużyć limit konta. Uruchom jeden proces `--watch` na instancję, jeśli aplikacja ma obsługiwać kolejkę automatycznie. Proces działa w terminalu do Ctrl+C. Błąd dostawcy pozostawia dane w kolejce. Sam `genesis process` nie uruchamia tej pracy.
 
 ```sh
-genesis instance extract grant --workspace demo-grant --pending-only --ai
-genesis instance extract grant --workspace demo-grant --watch --ai
-genesis instance context grant --workspace demo-grant --path summary --mode agentic --ai
-genesis instance validate grant --workspace demo-grant --semantic --ai
+genesis instance extract ID --pending-only --ai
+genesis instance extract ID --watch --ai
+genesis instance context ID --path POLE --mode agentic --ai
+genesis instance validate ID --semantic --ai
 ```
+
+## Testy rozszerzeń
+
+Z katalogu repozytorium można odtworzyć próby na małych danych lokalnych. Testy korzystają z kontrolowanych odpowiedzi, dzięki czemu sprawdzają zapis i walidację niezależnie od dostępności dostawcy.
+
+```bash
+go test -count=1 ./instance -run 'TestGenerate|TestPublicationImpact|TestImpact'
+go test -count=1 ./analysis -run TestLinkedKnowledge
+go test -count=1 ./internal/adapters/... -run 'TestInstanceActions|TestWorkspaceLinks|TestInstanceCLI'
+```
+
+[Próby instancji](../instance/generate_test.go) obejmują zmianę rewizji, odrzucenie fałszywego cytatu i powtórzonej propozycji, dostęp do prywatnych pól, zmianę źródeł i konflikt po aktualizacji miejsca. [Próba łączenia workspace](../analysis/linked_test.go) używa takich samych identyfikatorów dokumentów i różnych treści. Sprawdza cytaty i utratę dostępu w trakcie zapytania.
 
 ## Aplikacja i prywatność
 
@@ -193,6 +264,8 @@ genesis instance validate grant --workspace demo-grant --semantic --ai
   }
 }
 ```
+
+Przy pytaniach i generowaniu w Go lub HTTP wybierz `instance.graph-context`, `instance.ask`, `instance.generate` lub `instance.impact`. Argument `targets` przyjmuje listę ID. Dla `instance.generate` można zamiast niej wskazać `type`, `limit` i `offset` w `genesis.Input`. Do zatwierdzenia podaj `id`, `revision`, `apply: true` i obiekt `generation_plan` z podglądu. Raport zbiorczy `instance.impact` wybiera projekcję argumentem `name`.
 
 Użyj `instance.list`, `instance.read`, `instance.history`, `instance.impact`, `instance.context`, `instance.graph.read` i `instance.graph.export` do odczytu. Pozostałe akcje wymagają serwera `--write`. Wywołanie dostawcy wymaga dodatkowo `--allow-ai` i `"ai":true`. Przy tworzeniu `input.name` to nazwa publikacji. Katalog `GET /v1/actions` zawiera dostępne argumenty. Serwer przyjmuje treść definicji i odpowiedzi, bez ścieżek do plików klienta. Synchroniczny konflikt rewizji zwraca HTTP 409, brak instancji 404.
 

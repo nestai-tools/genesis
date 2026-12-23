@@ -3,7 +3,7 @@
 Etap `research-plan` [agenta badawczego](../../research.md) korzysta ze [schematu odpowiedzi](response.schema.json). W pierwszej rundzie model otrzymuje nazwy z katalogu i identyfikatory dokumentów, w kolejnych widzi poprzednie działania oraz wybrane bloki. Zwraca maksymalnie pięć operacji. Pusta lista kończy wyszukiwanie.
 
 ```json
-{"actions":[{"tool":"search","query":"watch"},{"tool":"relations","query":"Zegarek Kapelusznika"}]}
+{"actions":[{"tool":"search","query":"filtr"},{"tool":"relations","query":"Filtr pompy"}]}
 ```
 
 | Operacja | Pole `query` |

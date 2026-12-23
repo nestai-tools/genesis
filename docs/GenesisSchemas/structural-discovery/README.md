@@ -5,10 +5,10 @@ Ten etap odpowiada na pytanie „do czego należy ta karta?”. Wykorzystuje [re
 ## Uruchomienie
 
 ```sh
-genesis knowledge discover --workspace innostart-2 --plan --json
-genesis knowledge structural-discovery --workspace innostart-2 --plan --json
-genesis knowledge structural-discovery --workspace innostart-2 --workers 4
-genesis status --workspace innostart-2 --watch
+genesis knowledge discover --plan --json
+genesis knowledge structural-discovery --plan --json
+genesis knowledge structural-discovery --workers 4
+genesis status --watch
 ```
 
 Pierwszy plan pokazuje ogólny bilans hierarchii i braki. Drugi podaje liczbę kart, dokumentów, grup i szacunkową liczbę tokenów danych wejściowych pierwszego przebiegu u dostawcy AI. Plan obejmuje też karty, których oceny mogą zostać odtworzone z pamięci. Osobny przebieg recenzuje nowe propozycje. Oba plany działają lokalnie. Trzecie polecenie wysyła partie do skonfigurowanego dostawcy AI. Podgląd można uruchomić w drugim terminalu.
@@ -37,9 +37,9 @@ Genesis zapisuje lokalną propozycję i jej recenzję osobno dla każdej karty. 
 Otwórz `index.md` ze ścieżki zwróconej przez polecenie. Przy każdej decyzji znajdziesz ścieżkę, cytaty i historię ocen. W `report.json` identyfikatorem lokalnej decyzji jest `findings[].id`, a globalnej korekty `global_review.changes[].id`. Przykład wycofania powiązania wykorzystuje zmienną powłoki z tym UUID.
 
 ```sh
-genesis knowledge structural-discovery --workspace innostart-2 --override "$ID=reject" --reason "Pole należy do odrębnego oświadczenia"
+genesis knowledge structural-discovery --override "$ID=reject" --reason "Pole należy do odrębnego oświadczenia"
 ```
 
 Dostępne decyzje to `accept`, `reject` i `ambiguous`. Można skorygować ocenę istniejącej ścieżki. Akceptacja pustej ścieżki jest zablokowana. Sekcja pozostaje widoczna, dopóki korzysta z niej choć jedna przyjęta ścieżka. Kolejne uruchomienie z tym samym stanem wiedzy, raportem relacji i profilem korzysta z zapisanego wyniku. Zmiana podstawy unieważnia bieżący wynik. Dawny raport pozostaje dostępny w historii.
 
-W SDK odczytaj `entities`, `cards` i `relations` lub użyj selektora `structural_discovery` do audytu wszystkich decyzji. W trybie agentowym dostępne są akcja `knowledge.structural-discovery`, `--prepare` oraz `--submit FILE --ticket TOKEN`. [Przykład z INNOSTART](../../grantoza.md#kontrola-przynależności-pól) pokazuje dwa pola o tej samej nazwie.
+W SDK odczytaj `entities`, `cards` i `relations` lub użyj selektora `structural_discovery` do audytu wszystkich decyzji. W trybie agentowym dostępne są akcja `knowledge.structural-discovery`, `--prepare` oraz `--submit FILE --ticket TOKEN`. [Przykład przypisania do formularza](../../grantoza.md#kontrola-przynależności-pól) pokazuje dwa pola o tej samej nazwie.

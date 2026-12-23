@@ -1,4 +1,4 @@
-"""Offline dense-only comparison on demo1. The input is JSON Lines from compare.sh."""
+"""Offline dense-only comparison for a selected workspace. The input is JSON Lines from compare.sh."""
 import json
 import sys
 import time

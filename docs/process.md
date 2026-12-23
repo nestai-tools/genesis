@@ -128,8 +128,6 @@ W JSON odpowiadają temu pola `extracted`, `documents[].extracted`, `counts` i `
 
 #### Mapa partii
 
-![Dwie siatki partii demo2 z podświetleniem aktywnych zadań](images/demo2-batch-map.gif)
-
 Prostokąty odpowiadają partiom w kolejności tekstu. Kilka wywołań może skończyć się w innej kolejności. Skala `1:3` oznacza, że jeden prostokąt obejmuje do trzech partii. Klawisz `b` otwiera mapę z osobnym prostokątem dla każdej partii i numerem pierwszej partii przy każdym wierszu. `W03` oznacza trzecie miejsce w puli, `#17` to numer partii w danym dokumencie. Obok widać czas bieżącego wywołania. Ponowne `b` przywraca pulpit.
 
 Kafelki są rozdzielone odstępami na tle terminala. Aktywne zadania pulsują co pół sekundy, zachowując położenie i rozmiar. Legenda pozostaje nieruchoma. Gdy dwa dokumenty mają dużo partii, na ekranie o szerokości co najmniej 80 kolumn w zwykłym układzie pojawiają się dwie siatki w tej samej skali. Nad każdą widać licznik i procent wykonanej pracy. W szczegółach `Home` przewija do początku mapy, a `End` do listy aktywnych wywołań.
@@ -186,7 +184,7 @@ genesis diff book --knowledge --from 1 --to 3 --workspace library --json
 
 Obie formy porównują zatwierdzone twierdzenia i relacje **dwóch wydań tego samego dokumentu**. Zwykłe `diff` porównuje tekst. Domyślna para to ostatnie wcześniejsze zatwierdzenie i bieżące zatwierdzone wydanie. Podaj `--to`, aby wybrać starsze wydanie. Jeśli pierwszą zatwierdzoną wersją jest r2, Delta zacznie działać dopiero przy kolejnym zatwierdzonym wydaniu. Bez poprzednika CLI zwraca `no_previous_revision` i pomija generowanie raportu oraz wywołania AI.
 
-Genesis pomija identyczne fakty. Model dostaje tylko potencjalne pary usuniętych i dodanych faktów dla tego samego podmiotu i rodzaju informacji. Kompletne porównanie dokumentów udostępnia [opcjonalny Reconcile](#opcjonalny-reconcile). Ocenę pojedynczych par na podstawie odkryć agenta przewiduje [planowane enhance](TODO.md#porównanie-pojedynczych-twierdzeń-w-enhance).
+Genesis pomija identyczne fakty. Model dostaje tylko potencjalne pary usuniętych i dodanych faktów dla tego samego podmiotu i rodzaju informacji. Kompletne porównanie dokumentów udostępnia [opcjonalny Reconcile](#opcjonalny-reconcile). Ocenę pojedynczych par na podstawie odkryć agenta przewiduje [planowane enhance](TODO.md#porównanie-pojedynczych-twierdzeń).
 
 [Raport zmian](GenesisSchemas/knowledge-delta/README.md) znajduje się w `knowledge/deltas/<sha>/index.md` i `report.json`. `knowledge/index.md` prowadzi do raportów. Powtórzenie przy identycznych danych zwraca zapisany wynik. Brak twierdzenia w analizie może wynikać z pominięcia przez model. Sprawdź dowody przed wyciągnięciem wniosku o zmianie treści.
 
@@ -273,7 +271,7 @@ Zwykły `process` ma ustawienie `--crosscheck off`. Włączenie indeksów, dodan
 
 W `process` z audytem Genesis szuka zgodnego raportu dla co najmniej dwóch dokumentów z tekstem. Sprawdza wydania, mapy bloków, objęte UUID i otwarte propozycje. Jeżeli brakuje odpowiedniego raportu, wykonuje kontrolę. Przy aktywnych indeksach `knowledge.verify` może następnie sprawdzić uzupełnienia otwartych propozycji przed przeglądem tożsamości. Przy wznowieniu z audytem powtórz opcję `--crosscheck`.
 
-Pasujący [raport](GenesisSchemas/crosscheck/README.md) może nadal dostarczać wskazówek do odkrywania relacji. Dowodami pozostają cytaty z dokumentów. [Pomiary dla demo1](crosscheck-cost.md) wyjaśniają decyzję o domyślnym pomijaniu audytu.
+Pasujący [raport](GenesisSchemas/crosscheck/README.md) może nadal dostarczać wskazówek do odkrywania relacji. Dowodami pozostają cytaty z dokumentów. Przed włączeniem audytu [porównaj zakres i koszt obu trybów](crosscheck-cost.md).
 
 ### Równoległe partie jednego dokumentu
 
@@ -306,8 +304,8 @@ Po usunięciu przyczyny przerwania uruchom ponownie `genesis process --workspace
 ### Wznowienie Relation Discovery
 
 ```bash
-genesis process --workspace demo2 --provider codex --workers 8 --discovery-fallback
-genesis status --workspace demo2 --watch
+genesis process --provider codex --workers 8 --discovery-fallback
+genesis status --watch
 ```
 
 Podgląd uruchom w drugim terminalu. Przy wznowieniu zachowaj ustawienia modelu podstawowego i ten sam sposób uruchomienia. `process` może korzystać ze wskazówek indeksów, więc osobna komenda `knowledge discover` może przygotować inne zadania. Genesis ponownie waliduje zapisane odpowiedzi. Jeżeli zgadzają się wejście, model, instrukcje i schemat, nie wysyła tych zadań do dostawcy.
@@ -335,8 +333,8 @@ Po dwóch błędach walidacji lub przekroczeniach czasu [Temporal](GenesisSchema
 Jeśli poprzedni proces zakończył się statusem `blocked`, powtórz tę samą komendę z tym samym modelem i ustawieniami indeksów. Zachowaj sposób uruchomienia, ponieważ `process` może dodawać kontekst z indeksów. Podgląd uruchom w drugim terminalu.
 
 ```bash
-genesis process --workspace demo2 --provider codex --workers 8 --adaptive-batching
-genesis status --workspace demo2 --watch
+genesis process --provider codex --workers 8 --adaptive-batching
+genesis status --watch
 ```
 
 W podglądzie `splits` liczy nowe podziały. W przypadku blokady `blocked[].part` wskazuje gałąź podziału, a `blocked[].detail` zawiera przyczynę odrzucenia. Szczegóły prób znajdziesz w `.genesis/analysis/<ticket>.failures`. Na początku recenzji liczba partii wzrasta o liczbę pierwotnych grup zawierających zdarzenia.

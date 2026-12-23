@@ -56,12 +56,10 @@ func TestAliceProjectionSDK(t *testing.T) {
 			}
 		}
 	}()
-	recipe, err := projection.ParseRecipe(read(t, "../docs/examples/projections/alicja.atlas.json"))
+	recipe, err := projection.ParseRecipe(read(t, "testdata/locations.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The clone may already contain the source workspace's published SDK atlas.
-	recipe.ID = "test.locations"
 	install := func() {
 		raw, err := json.Marshal(recipe)
 		if err != nil {

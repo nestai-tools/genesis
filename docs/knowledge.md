@@ -70,8 +70,8 @@ Każda uwaga zawiera `artifact`, `kind`, `block`, `quote` i `note`. Wzmianka (`m
 Po analizie i ewentualnych korektach wybierz końcową propozycję. Jej identyfikator to nazwa pliku w `knowledge/changes/` bez rozszerzenia. Samo `review` służy do odczytu. Dodanie `--auto` zleca AI rozstrzygnięcie wszystkich kolizji tożsamości i **zatwierdza całą propozycję** po sprawdzeniu odpowiedzi.
 
 ```bash
-genesis knowledge review "$change" --auto --workspace demo1
-genesis knowledge review "$change" --workspace demo1
+genesis knowledge review "$change" --auto
+genesis knowledge review "$change"
 ```
 
 Pierwsze polecenie używa ustawień AI z `genesis.init.json`. Można je zmienić przez `--provider codex|claude`, `--model`, `--effort` i `--language`. Genesis przekazuje dostawcy pasujące nazwy, opisy i do czterech cytatów na obiekt. Jedna partia obejmuje maksymalnie 12 przychodzących UUID i wszystkich ich kandydatów. Dopiero komplet prawidłowych odpowiedzi pozwala zapisać zmiany. Przy braku kolizji Genesis zatwierdza propozycję bez wywołania modelu.

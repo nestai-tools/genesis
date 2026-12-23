@@ -36,35 +36,12 @@ genesis analyze book --stage media --workspace library --submit answer.json --ti
 
 W bieżącej sesji korzystaj z [wymiany zadań](agents.md#analiza-w-bieżącej-sesji) aż do `complete` lub `no_context`. Wyniki pozostają sugestiami opartymi na tekście. Wartość `field=unresolved` oznacza brak podstaw do dopasowania. Brak przypisania nie usuwa obrazu. Ten etap nie tworzy artefaktów ani twierdzeń o zawartości obrazu.
 
-## Co pokazały trzy EPUB-y
+## Jak sprawdzić przypisanie obrazu
 
-| Dokument | JPEG | Obserwacja |
-| --- | ---: | --- |
-| `alice-in-wonderland` | 1 | Okładka |
-| `through-the-looking-glass` | 2 | Okładka i diagram pozycji szachowej |
-| `songs-from-through-the-looking-glass` | 59 | 26 obrazów z oznaczeniem `music` przy 19 utworach oraz 33 pozostałe pliki, w tym ilustracje w różnych rozdzielczościach |
+Przejdź ze spisu do `media/context.md` i porównaj podpis z nagłówkami przed obrazem i po nim. Ilustracja na początku rozdziału może poprzedzać jego tytuł. W takiej sytuacji najbliższy wcześniejszy nagłówek należy jeszcze do poprzedniego rozdziału.
 
-W EPUB-ie śpiewnika 19 zestawów etykiet `Listen`, `XML` i `PDF` występuje bez `href`. W archiwum nie ma MIDI, MusicXML ani PDF. [Wydanie HTML w Project Gutenberg](https://www.gutenberg.org/files/36308/36308-h/36308-h.htm) ma działające odsyłacze do materiałów towarzyszących. [Katalog muzyki](https://www.gutenberg.org/files/36308/36308-h/music/) wymienia 19 plików MIDI i 19 XML. Takie uzupełnienie powinno mieć własne pochodzenie i datę pozyskania. Sam napis „Listen” nie jest dowodem osadzenia nagrania.
+Rozróżniaj plik osadzony w dokumencie, odsyłacz do pliku zewnętrznego i sam napis. Na przykład podpis „Pobierz PDF” bez adresu w EPUB nie potwierdza, że wydawca dołączył drugi dokument. Dodatkowe materiały importuj osobno, zachowując pochodzenie i datę pozyskania.
 
 ## Możliwe rozszerzenia w przyszłości
 
 Jeden plik może mieć wiele wystąpień. Jedna partytura może mieć kilka stron. Dwa różne rozmiary tej samej ilustracji mają różne skróty plików i mogą opisywać jedno dzieło. Ewentualna analiza obrazu wymagałaby osobnego rodzaju dowodu, który wskazuje konkretne wystąpienie i, w razie potrzeby, obszar obrazu. Obecny schemat `evidence/v1` wymaga tekstu i pozycji bajtowych.
-
-## Przykład z krokodylem
-
-W powieści Alicja recytuje wierszyk. W śpiewniku występuje wariant tekstu z muzyką Lucy E. Broadwood. Z tego wynikają różne pytania o autorstwo tekstu, muzykę i wizualizację.
-
-```text
-Wierszyk o krokodylu
-  ← wykorzystuje tekst · Piosenka o krokodylu
-      ← zapisuje · Partytura
-          ├── skan strony w EPUB
-          ├── PDF z wydania HTML
-          └── MusicXML z wydania HTML
-      ← realizuje muzycznie · Sekwencja MIDI
-      ← ilustruje · Ilustracja krokodyla
-```
-
-Powiązania między wydaniami wymagają potwierdzenia. W realnym EPUB-ie ilustracja krokodyla jest przed nagłówkiem piosenki, a nuty po nim. Sam poprzedni nagłówek nie wystarczy do prawidłowego przypisania. Skan nut zawiera też dekorację, tekst i oznaczenia wykonawcze. W jednym obrazie można wskazać kilka obszarów z różnymi rolami.
-
-Na tym etapie śpiewnik daje 59 zachowanych plików. Powiązania można sprawdzić w `media/context.md`. Podpis „The Little Crocodile” i następujący po nim tytuł pomagają połączyć ilustrację oraz pozycję z etykietą „music” z tym samym utworem. Same obrazki pozostają nieprzeanalizowane.

@@ -21,12 +21,12 @@ W trybie równoległym dostawca może przekazać [odpowiedź ze słownikiem cyta
 | [Media](media/README.md) | Gdzie w źródle występuje obraz? | JPEG na stronie 12 |
 | [Media context](media-context/README.md) | Który podpis lub nagłówek pasuje do tego wystąpienia? | Tytuł piosenki za ilustracją |
 | [Profil dziedzinowy](profile/README.md) | Jakie typy i pola obowiązują w projekcie? | Staż specjalisty jako okres |
-| [Artifact](artifact/README.md) | Kogo lub co opisuje dokument? | Kot |
-| [Mention](mention/README.md) | Jak nazwano ten obiekt w tekście? | „Kota” |
+| [Artifact](artifact/README.md) | Kogo lub co opisuje dokument? | Jan |
+| [Mention](mention/README.md) | Jak nazwano ten obiekt w tekście? | „Jana” |
 | [Evidence](evidence/README.md) | Gdzie można to sprawdzić? | Cytat i zakres bajtów w pierwszym fragmencie |
-| [Assertion](assertion/README.md) | Jaką wartość przypisano obiektowi? | Alicja → spotkała → „Kota” |
-| [Relation](relation/README.md) | Jak połączono dwa obiekty? | UUID Alicji → spotkała → UUID Kota |
-| [Review](review/README.md) | Kto rozstrzygnął niejednoznaczność i dlaczego? | Dwa zegarki o wspólnej nazwie należą do różnych właścicieli |
+| [Assertion](assertion/README.md) | Jaką wartość przypisano obiektowi? | Marta → spotkała → „Jana” |
+| [Relation](relation/README.md) | Jak połączono dwa obiekty? | UUID Marty → spotkała → UUID Jana |
+| [Review](review/README.md) | Kto rozstrzygnął niejednoznaczność i dlaczego? | Dwa urządzenia o tej samej nazwie mają różne numery seryjne |
 | [Weryfikacja uzupełnień](crosscheck-review/README.md) | Które uwagi z kontroli można dołączyć do propozycji? | Decyzja, pewność i powód |
 | [Crosscheck](crosscheck/README.md) | Które dokumenty i grupy sprawdzono? | Uwaga z dosłownym cytatem |
 | [Relation Discovery](discovery/README.md) | Jaka relacja wynika z kilku dokumentów? | Kolejność publikacji ustalona z dat w dwóch tomach |

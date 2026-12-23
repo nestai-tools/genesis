@@ -82,6 +82,15 @@ func TestInstanceCLI(t *testing.T) {
 	if len(g.Nodes) != 1 || g.Nodes[0].CreatedBy != "author" || g.Nodes[0].Properties["floor"] != "3" {
 		t.Fatal(g)
 	}
+	if task := runJSON[instance.Result](t, "ask", "What is here?", "--workspace", "demo", "--instance", "grant", "--view", "extension", "--prepare").Task; task == nil || !strings.Contains(task.Prompt, "Library") {
+		t.Fatal(task)
+	}
+	if task := do("generate", "--target", "new", "--intent", "Add a clock", "--prepare").Task; task == nil || !strings.Contains(task.Prompt, "Library") {
+		t.Fatal(task)
+	}
+	if got := runJSON[instance.Result](t, "instance", "impact", "--projection", "knowledge", "--workspace", "demo"); got.Total != 1 || got.Reports[0].Status != "unchanged" {
+		t.Fatal(got)
+	}
 	ex := []string{"instance", "graph", "export", "grant", "--workspace", "demo", "--format", "html", "--out", "graph.html"}
 	var errOut bytes.Buffer
 	if Run(ex, io.Discard, &errOut) != 0 {

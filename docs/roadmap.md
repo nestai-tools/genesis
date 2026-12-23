@@ -13,11 +13,11 @@ Genesis obsługuje już drogę od importu przez analizę i zatwierdzenie wiedzy 
 
 ## Uzupełnienie z 18 grudnia
 
-[Projection SDK i Runtime](projection-sdk.md) publikują wersjonowane zestawy plików z opcjonalnymi bazami. Test odtworzył awarię przed przełączeniem zestawu i wznowił zweryfikowane generacje Neo4j i pgvector. Własna definicja uruchomiona na kopii INNOSTART wyodrębniła 227 kart typu ApplicationField. Osobnym zadaniem jest [pełny eksport formularza Grantozy](grantoza.md).
+[Projection SDK i Runtime](projection-sdk.md) publikują wersjonowane zestawy plików z opcjonalnymi bazami. Test odtworzył awarię przed przełączeniem zestawu i wznowił zweryfikowane generacje Neo4j i pgvector. Osobnym zadaniem jest [pełny eksport formularza Grantozy](grantoza.md).
 
 ## Uzupełnienie z 17 grudnia
 
-W terminalu można już [uruchomić jeden krok, zmienić limit workerów i wznowić pracę](process.md#sterowanie-przebiegiem). [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) dodaje opcjonalne wnioski o wątkach i relacjach między zdarzeniami. [Próba z audiobookiem](demo1-scene.md) pokazuje, jak agent może wykorzystać zatwierdzoną wiedzę do przygotowania karty sceny w JSON. Karta jest przykładem danych dla przyszłej aplikacji.
+W terminalu można już [uruchomić jeden krok, zmienić limit workerów i wznowić pracę](process.md#sterowanie-przebiegiem). [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md) dodaje opcjonalne wnioski o wątkach i relacjach między zdarzeniami.
 
 ## Odbiór etapu 1
 
@@ -26,11 +26,11 @@ W terminalu można już [uruchomić jeden krok, zmienić limit workerów i wznow
 | Nr | Kryterium | Stan | Dowód i brakująca próba |
 | --- | --- | --- | --- |
 | 1 | Inicjalizacja w podanym i bieżącym katalogu, bez utraty ustawień przy ponowieniu | Potwierdzone | [Testy CLI](../internal/adapters/cli/cli_test.go) sprawdzają oba warianty i ochronę istniejących plików. [Testy tożsamości](../internal/workspace/identity_test.go) obejmują kopię, przeniesienie i klon. |
-| 2 | Dwa wydania dużej instrukcji technicznej, powtórny import i stare cytaty | Częściowe | [Test PDF](../internal/adapters/cli/documents_test.go) sprawdza dwa małe wydania, oryginały, skróty i strony. [Próba z dwoma tomami](demo2-tex.md) obejmuje duże PDF-y i dodanie TeX-a do tego samego wydania. Pozostaje przejść z historycznej karty do strony po rzeczywistej zmianie treści dużej instrukcji. |
+| 2 | Dwa wydania dużej instrukcji technicznej, powtórny import i stare cytaty | Częściowe | [Test PDF](../internal/adapters/cli/documents_test.go) sprawdza dwa małe wydania, oryginały, skróty i strony. Próba z dwoma tomami obejmuje duże PDF-y i dodanie TeX-a do tego samego wydania. Pozostaje przejść z historycznej karty do strony po rzeczywistej zmianie treści dużej instrukcji. |
 | 3 | Ten sam PDF przechodzi pełny cykl przez Codex CLI i Claude Code | Częściowe | [Test adapterów](../ai/local_test.go) korzysta z atrap. Jest [wspólna walidacja struktury](../analysis/structure.go). Brakuje raportu z wykonania `init → add → analyze → project` na identycznych bajtach PDF przez oba rzeczywiste CLI. |
 | 4 | Odbudowa identycznego Markdown i manifestu bez modelu | Potwierdzone | [Test analizy](../analysis/analyze_test.go) usuwa widok i sprawdza odtworzony indeks. [Test publikacji](../analysis/project_test.go) sprawdza brak dodatkowego commita i ochronę lokalnych zmian. Poniższa próba obejmuje cały katalog. |
 | 5 | Znana zmiana, oba wydania dostępne, odczyt przez JSON | Potwierdzone | [Test historii CLI](../internal/adapters/cli/analysis_test.go) i [testy importu](../internal/adapters/cli/documents_test.go) obejmują `add`, `show` i `diff`. [Przykład użytkowy](features.md#dwa-wydania-bez-ai) pokazuje zmianę terminu i odczyt poprzedniego wydania. |
-| 6 | Druga domena na PDF-ie, od indeksu do właściwego źródła | Częściowe | [Literatura](demo1-queries.md) i [historia matematyki](demo2-tex.md) korzystają ze wspólnej aplikacji. Do odbioru zapisać ten sam scenariusz na dwóch domenach PDF z pytaniem kontrolnym, adresem sekcji, numerem strony i sprawdzonym cytatem. |
+| 6 | Druga domena na PDF-ie, od indeksu do właściwego źródła | Częściowe | Literatura i historia matematyki korzystają ze wspólnej aplikacji. Do odbioru zapisać ten sam scenariusz na dwóch domenach PDF z pytaniem kontrolnym, adresem sekcji, numerem strony i sprawdzonym cytatem. |
 
 ### Próba lokalna z 16 grudnia
 
@@ -56,15 +56,15 @@ Punktem odniesienia jest [tabela 17.3 RFC v0.3](GENESIS-architecture-v0.3.md#173
 | MVP-12 | Model Registry | [Rejestr jakości](refinement.md#rejestr-jakości-modeli) kontroluje wersję, archiwalną sumę SHA-256, próg i niepewność. Oceny rzeczywistych modeli zatwierdza administrator. |
 | MVP-13 | Evolution Guard | [Kontrole zapisu](../evolution/guard.go) i [testy cykli, słabszego, równego i nieznanego modelu](../evolution/guard_test.go). |
 | MVP-14 | Decision Model SDK | [Kontrakt i adapter](../evolution/guard.go) sprawdzają kompletność dowodów, werdykt i identyfikator zadania. |
-| MVP-15 | Autonomous Refinement | [Przebieg i próba na kopii demo1](refinement.md), [testy publikacji i ograniczeń](../analysis/refine_test.go). Automatyczna publikacja ogranicza się do nawigacji. |
+| MVP-15 | Autonomous Refinement | [Przebieg i kontrola publikacji](refinement.md), [testy publikacji i ograniczeń](../analysis/refine_test.go). Automatyczna publikacja ogranicza się do nawigacji. |
 
 ### Częściowe
 
 | ID | Zakres | Co już jest | Warunek zamknięcia |
 | --- | --- | --- | --- |
-| MVP-10 | Benchmark | [Walidator i wyniki demo1](validation.md) obejmują wspólną kartę, publikację, odbudowę z Git, indeksy i wyszukiwanie. Potwierdzono [powtarzalność Qwen3](validation.md#wynik-po-zmianie-kodera). Dostępne są też [czasy importu](demo2-tex.md) i [pomiary audytu](crosscheck-cost.md). | Zmierzyć cały cykl od importu po akceptację na tym samym zbiorze. [Scenariusz poniżej](#próba-przyrostowa). |
+| MVP-10 | Benchmark | [Walidator](validation.md) obejmuje wspólną kartę, publikację, odbudowę z Git, indeksy i wyszukiwanie. Potwierdzono [powtarzalność Qwen3](indexes.md#qwen3-i-niezależność-od-partii). | Zmierzyć cały cykl od importu po akceptację na tym samym zbiorze. [Scenariusz poniżej](#próba-przyrostowa). |
 | MVP-11 | Token Awareness | [Estymator](../projection/build.go) liczy znaki Unicode, dzieli przez cztery i zaokrągla w górę. Manifest uwzględnia wersję estymatora i wspólne zależności tylko raz w sumie strony. [Kontekst](navigation.md) korzysta z budżetu. | Przypisać tokenizer i wersję do zasobów, sprawdzić liczniki na znanym tekście i przeliczenie po zmianie tokenizera. Dzisiejszy szacunek może różnić się od rozliczenia modelu. |
-| MVP-16 | Dwie domeny | [Zapytania z demo1](demo1-queries.md), [duże dokumenty z demo2](demo2-tex.md) i [testy nawigacji](../analysis/navigation_test.go) dają materiał do regresji. | Wykonać [scenariusze 16.3](GENESIS-architecture-v0.3.md#163-rozszerzenie-obu-scenariuszy-nawigacja-i-ewolucja) dla instrukcji technicznej i wskazanych ksiąg Biblii. Zmierzyć trafność nawigacji, koszty, regresje oraz błędne zgody i odmowy guarda. |
+| MVP-16 | Dwie domeny | [Pytania z cytatami](ask.md), [duże dokumenty z TeX](tex.md) i [testy nawigacji](../analysis/navigation_test.go) dają materiał do regresji. | Wykonać [scenariusze 16.3](GENESIS-architecture-v0.3.md#163-rozszerzenie-obu-scenariuszy-nawigacja-i-ewolucja) dla instrukcji technicznej i wskazanych ksiąg Biblii. Zmierzyć trafność nawigacji, koszty, regresje oraz błędne zgody i odmowy guarda. |
 
 ## Próba przyrostowa
 

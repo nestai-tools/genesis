@@ -7,7 +7,7 @@ Kontrakty dotyczą wymiany z modelem. Wynik wyszukiwania nie zmienia zatwierdzon
 ## Plan
 
 ```json
-{"queries":["Wierszyk o krokodylu","Piosenka „Krokodyl”"]}
+{"queries":["Termin przeglądu","Harmonogram konserwacji"]}
 ```
 
 Genesis wymaga od 1 do 16 niepustych, różnych haseł o długości do 512 bajtów każde. Przy wykrywaniu duplikatów pomija różnice wielkości liter i odstępów.
@@ -20,10 +20,10 @@ Przykład zakłada dwa bloki zawierające przytoczone słowa.
 {
   "status": "answered",
   "claims": [{
-    "text": "Wersja śpiewnikowa zmienia spread na spreads.",
+    "text": "Oba dokumenty zalecają coroczny przegląd.",
     "citations": [
-      {"source": 1, "quote": "How neatly spread his claws"},
-      {"source": 2, "quote": "How neatly spreads his claws"}
+      {"source": 1, "quote": "Przegląd raz w roku"},
+      {"source": 2, "quote": "Coroczny przegląd urządzenia"}
     ]
   }]
 }

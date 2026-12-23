@@ -9,24 +9,34 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/instance"
 )
 
 const askUsage = `Usage: genesis ask "<question>" [--workspace <name>] [--budget <tokens>] [--json]
   [--provider codex|claude] [--model <model>] [--effort low|medium|high|xhigh]
   [--language <language>] [--refine]        Queue cited blocks for later discovery.
-  --prepare                                Get a query planning task as JSON.
+  --instance ID [--view base|extension|merged] [--target ID]  Ask the pinned graph.
+  --with-links                             Include explicitly linked workspaces.
+  --prepare                                Get a task as JSON without calling AI.
   --submit plan.json --ticket <hash>        Get an answer task with source text.
   --queries plan.json --submit answer.json --ticket <new-hash>
                                            Verify quotations and return JSON.
-Default mode sends the question, catalog labels and selected source passages to
+Default mode sends the question and selected sources (including private additions in merged view) to
 the configured AI provider. The budget covers source JSON (default 12000 estimated tokens).`
 
 func runAsk(args []string, stdout, stderr io.Writer) int {
 	var opt analysis.AskOptions
+	var in genesis.Input
 	flags := flag.NewFlagSet("genesis ask", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.BoolVar(&opt.Refine, "refine", false, "Queue cited blocks for discovery.")
 	flags.Usage = func() { fmt.Fprintln(stderr, askUsage) }
+	flags.StringVar(&in.ID, "instance", "", "Ask an instance graph.")
+	flags.StringVar(&in.View, "view", "", "base, extension or merged.")
+	flags.StringVar(&in.InstanceDir, "instance-dir", "", "Private instance directory.")
+	flags.StringVar(&in.ProjectDir, "project-dir", "", "Standalone projection directory.")
+	graphTargetFlags(flags, &in.Targets)
+	flags.BoolVar(&opt.WithLinks, "with-links", false, "Also use linked workspaces.")
 	selected := flags.String("workspace", "", "Registered workspace.")
 	asJSON := flags.Bool("json", false, "Write JSON output.")
 	prepare := flags.Bool("prepare", false, "Prepare a planning task.")
@@ -50,7 +60,9 @@ func runAsk(args []string, stdout, stderr io.Writer) int {
 		return flagExitCode(err)
 	}
 	agent := *prepare || *submit != ""
-	if flags.NArg() != 0 || opt.Budget < 0 || (*submit == "") != (opt.Ticket == "") ||
+	graphFlags := in.View != "" || len(in.Targets) > 0 || in.InstanceDir != "" || in.ProjectDir != ""
+	if in.ID == "" && graphFlags || in.ID != "" && (opt.Refine || *queries != "" || opt.WithLinks) ||
+		opt.WithLinks && opt.Refine || flags.NArg() != 0 || opt.Budget < 0 || (*submit == "") != (opt.Ticket == "") ||
 		*prepare && *submit != "" || *queries != "" && *submit == "" ||
 		agent && (opt.Provider != "" || opt.Effort != "") {
 		flags.Usage()
@@ -69,7 +81,11 @@ func runAsk(args []string, stdout, stderr io.Writer) int {
 		if opt.Language == "" {
 			opt.Language = defaults.Language
 		}
-		generate, err = localModel(root, "ask", &opt.Settings, defaults)
+		stage := "ask"
+		if in.ID != "" {
+			stage = "instance.ask"
+		}
+		generate, err = localModel(root, stage, &opt.Settings, defaults)
 		if err != nil {
 			return fail(stderr, "ask", err)
 		}
@@ -88,6 +104,32 @@ func runAsk(args []string, stdout, stderr io.Writer) int {
 				return fail(stderr, "ask", err)
 			}
 		}
+	}
+	if in.ID != "" {
+		in.Root, in.Settings, in.Query, in.Budget, in.Ticket, in.Answer = root, opt.Settings, opt.Query, opt.Budget, opt.Ticket, opt.Answer
+		val, err := genesis.Invoke(context.Background(), "instance.ask", in, generate)
+		if err != nil {
+			return fail(stderr, "ask", err)
+		}
+		r := val.(instance.Result)
+		if *asJSON || agent {
+			return writeResultJSON(stdout, stderr, "ask", r)
+		}
+		fmt.Fprintln(stdout, r.Status)
+		for _, c := range r.Claims {
+			fmt.Fprintln(stdout, printable(c.Text))
+			for _, ref := range c.Citations {
+				label := ref.Origin
+				if ref.CreatedBy != "" {
+					label += " · " + ref.CreatedBy
+				}
+				fmt.Fprintf(stdout, "  [%s · %s] %s\n", printable(label), ref.ID, printable(ref.Quote))
+			}
+		}
+		if r.GraphContext.Omitted > 0 {
+			fmt.Fprintf(stderr, "%d graph elements omitted. Increase --budget or narrow --target.\n", r.GraphContext.Omitted)
+		}
+		return 0
 	}
 	result, err := analysis.Ask(context.Background(), root, opt, generate)
 	if err != nil {

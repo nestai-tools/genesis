@@ -4,11 +4,11 @@
 
 Do sprawdzenia powtarzalności służy [`genesis project validate --indexes`](validation.md). Porównuje oddzielne generacje, również pod kątem wpływu grupowania tekstów w partie Qwen3 na wektory i kolejność trafień.
 
-Do przeglądania powiązań w samym Neo4j służy [`genesis graph`](graph.md). Na przykład `genesis graph "Czerwona Królowa" --workspace demo1 --depth 2` pokazuje dwa poziomy drzewa. Zapytanie korzysta tylko z lokalnego grafu i plików workspace.
+Do przeglądania powiązań w samym Neo4j służy [`genesis graph`](graph.md). Na przykład `genesis graph UUID --depth 2` pokazuje dwa poziomy drzewa. Zapytanie korzysta tylko z lokalnego grafu i plików workspace.
 
 ## Jak Genesis dobiera kontekst
 
-W Genesis RAG łączy wyszukiwanie źródeł z przygotowaniem odpowiedzi przez model językowy. Qwen3 koduje tekst jako wektor, a pgvector porównuje go z wektorami kart i sekcji. Wysoka pozycja w wynikach oznacza dopasowanie do zapytania. Aby ustalić, czy źródło potwierdza twierdzenie, trzeba odczytać odpowiedni blok Markdown. [Próba z hasłem „o bieganiu”](research.md#próba-z-qwen3-na-haśle-o-bieganiu) pokazuje oba kroki.
+W Genesis RAG łączy wyszukiwanie źródeł z przygotowaniem odpowiedzi przez model językowy. Qwen3 koduje tekst jako wektor, a pgvector porównuje go z wektorami kart i sekcji. Wysoka pozycja w wynikach oznacza dopasowanie do zapytania. Aby ustalić, czy źródło potwierdza twierdzenie, trzeba odczytać odpowiedni blok Markdown. [Badanie źródeł](research.md) pozwala porównać dowody z kilku dokumentów.
 
 1. **Neo4j** przechowuje układ dokumentów, bieżące wydania, sekcje, adresy bloków, tagi, tematy, odnośniki do obrazów, aliasy, artefakty i powiązania z dowodami. Obejmuje też zatwierdzone wnioski, zdarzenia i porównania. Węzły bloków zawierają adres i szacowany rozmiar. Pełny tekst i cytaty pozostają w plikach.
 2. **pgvector** dostaje po jednym wpisie na artefakt (nazwa, typ, aliasy, opis) oraz na sekcję (tytuł, streszczenie, tematy). Bloki, wzmianki, twierdzenia, relacje i obrazy nie mają własnych wektorów. Liczbę wpisów pokazuje `search_entries`, a rozmiar grafu podają `nodes` i `edges`.
@@ -33,7 +33,7 @@ genesis services status
 | [Neo4j](https://neo4j.com/docs/cypher-manual/current/patterns/variable-length-paths/) 5.26 Community | [Browser](http://127.0.0.1:17474), `bolt://127.0.0.1:17687`, użytkownik `neo4j` | Struktura, relacje i adresy w Markdown. |
 | [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) | `127.0.0.1:18091/health` | Lokalny [ONNX](https://huggingface.co/onnx-community/Qwen3-Embedding-0.6B-ONNX) na CPU, 1024 wymiary. |
 
-Genesis generuje plik z hasłami `indexes.env` w [katalogu konfiguracji użytkownika](installation.md#pliki-użytkownika). Zachowuje dane utworzone wcześniej przez [skrypt](.genesis services start). Zmienna `GENESIS_INDEX_ENV` pozwala wskazać inny plik. W Browser użyj hasła `GENESIS_NEO_PASSWORD`. Zachowaj plik przy ponownym uruchomieniu z tymi samymi wolumenami. Hasła i dane dokumentów pozostają poza repozytorium aplikacji. Docker i użytkownicy z dostępem do jego wolumenów mogą odczytać zindeksowane treści, również robocze. Identyfikator workspace rozdziela zapytania aplikacji. Wszystkie workspace używają tych samych kont baz danych.
+Genesis generuje plik z hasłami `indexes.env` w [katalogu konfiguracji użytkownika](installation.md#pliki-użytkownika). Zachowuje dane utworzone wcześniej przez polecenie `genesis services start`. Zmienna `GENESIS_INDEX_ENV` pozwala wskazać inny plik. W Browser użyj hasła `GENESIS_NEO_PASSWORD`. Zachowaj plik przy ponownym uruchomieniu z tymi samymi wolumenami. Hasła i dane dokumentów pozostają poza repozytorium aplikacji. Docker i użytkownicy z dostępem do jego wolumenów mogą odczytać zindeksowane treści, również robocze. Identyfikator workspace rozdziela zapytania aplikacji. Wszystkie workspace używają tych samych kont baz danych.
 
 Zatrzymaj usługi przez `genesis services stop`. Ponownie uruchom `genesis services start`. Obliczanie wektorów i `retrieve` działają lokalnie. Wywołania generatywne `process`, `ask` i `research` nadal przekazują wybrane dane dostawcy AI lub agentowi.
 
@@ -101,7 +101,7 @@ Przy włączonych indeksach samodzielny zapis struktury, propozycji, decyzji lub
 
 ## Koszt i pokrycie Cross-check
 
-[Analiza zmian kart w demo1](crosscheck-cost.md) opisuje efekty dwóch wcześniejszych audytów oraz zakres symulowanej kontroli przyrostowej.
+[Kiedy uruchomić audyt](crosscheck-cost.md) wyjaśnia wybór trybu i interpretację kosztu.
 
 `genesis knowledge crosscheck --mode adaptive --plan` oblicza liczbę wybranych partii i par artefakt–blok bez wysyłania tekstu do dostawcy AI. Podaje też pełny wariant dla **tej samej wielkości grup i limitu 64 000 bajtów na okno**. Opcja `--json` zwraca m.in. `selected_batches`, `strict_batches`, `selected_artifact_blocks` i `possible_artifact_blocks`. `genesis plan --crosscheck adaptive` szacuje koszt wejścia dla pełnego skanu przed selekcją.
 
@@ -110,84 +110,22 @@ Przy włączonych indeksach samodzielny zapis struktury, propozycji, decyzji lub
 - Oba tryby obsługują `--group-size 1..100`. Zakres kontroli selektywnej znajduje się w `plan.selected_windows` [raportu](GenesisSchemas/crosscheck/README.md). Kontrola selektywna może pominąć pośrednie odwołania. Raport `adaptive` nigdy nie zaspokaja żądania `strict`. Pełny aktualny raport może zastąpić selektywny.
 - Przy włączonych indeksach i jawnie zleconym audycie w `process` etap `knowledge.verify` poddaje nowe wzmianki, twierdzenia i relacje z otwartych propozycji osobnej recenzji AI. Tylko akceptacja z wysoką pewnością może trafić do korekty. Niejednoznaczności i konflikty pozostają w raporcie. [Historia decyzji](GenesisSchemas/crosscheck-review/README.md) pozwala odtworzyć zmianę.
 
-### Porównanie planów z 16 grudnia 2026 r.
+Do oszacowania kosztu użyj [porównania planów audytu](crosscheck-cost.md#jak-oszacować-koszt-dla-własnych-dokumentów). Jakość wyszukiwania sprawdź osobno. Wybierz pytania o dokładną nazwę, alias i opis bez użycia nazwy. Dla każdego ustal oczekiwany dokument i blok. Sprawdź ich pozycję w `retrieve --json` oraz treść cytatu po otwarciu źródła. Zachowaj identyczny limit wyników i stan wiedzy przy porównywaniu różnych konfiguracji.
 
-Pomiar wykonano przed zmianą modelu z E5 na Qwen3. Oba warianty używały grup do 80 artefaktów. To liczby planowanych partii dla aktualnych wydań, przed ewentualnymi podziałami i ponowieniami. Pomiar nie obejmuje czasu generowania odpowiedzi.
+### Porównanie modeli wektorowych
 
-| Workspace | Wpisy pgvector dawniej | Karty + sekcje obecnie | Partie pełne | Partie wybrane | Pary artefakt–blok wybrane / możliwe |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `demo1` | 6 564 | 365 + 164 = 529 | 40 | 33 | 670 934 / 739 490 |
-| `demo2` | 45 786 | 9 195 + 1 066 = 10 261 | 3 795 | 1 825 | 25 312 474 / 56 043 525 |
-
-W `demo2` nowy zakres zawierał pary UUID i blok dla 159 ze 166 wcześniejszych uwag z pierwszych dziesięciu partii pełnej kontroli. Pominął cztery twierdzenia, jedną wzmiankę i dwie niejednoznaczności. Próbka posłużyła do dostrojenia selekcji i pochodzi wyłącznie z pierwszego tomu. Do pełnego audytu wybierz `strict`.
-
-### Wpływ grafu i wektorów na Cross-check z Qwen3
-
-Wariant `adaptive` dobiera kontekst dla każdej pary artefakt–dokument. Uwzględnia znalezione nazwy, aliasy, charakterystyczne słowa i próbkę kontrolną. Neo4j wskazuje bloki już powiązane z artefaktem. Bloki powiązane z jego sąsiadami otrzymują dodatkowe punkty. Genesis wczytuje z pgvector gotowe wektory kart i sekcji, a następnie [lokalnie porównuje](../analysis/selection.go) każdą kartę z sekcjami każdego dokumentu. Dołącza do dwóch najwyżej ocenionych okien z dodatnią punktacją i trzecie przy zbliżonym wyniku. Sygnały te poszerzają zakres kontroli względem samych dopasowań tekstowych. Generatywna część Cross-check nadal czyta bloki Markdown i wymaga cytatów.
-
-W `demo1` porównano ten sam zestaw dokumentów, grupy do 80 artefaktów i cztery warianty wyboru. W każdym pozostawiono dopasowania tekstowe, próbkę kontrolną i regułę rozszerzenia zakresu bez zwiększania liczby partii. Pełny przegląd przy tych parametrach obejmowałby 40 partii.
-
-| Sygnały dodatkowe | Partie | Pary artefakt–blok | Pokryte uwagi z wcześniejszego przeglądu |
-| --- | ---: | ---: | ---: |
-| Brak | 22 | 384 769 | 107/110 |
-| Neo4j | 27 | 527 640 | 109/110 |
-| Qwen3 | 31 | 629 865 | 110/110 |
-| Neo4j i Qwen3 | 32 | 656 956 | 110/110 |
-
-Z 117 uwag ostatniego pełnego raportu `demo1` siedem dotyczyło UUID nieobecnych w aktualnym zestawie. Dla każdej z pozostałych 110 sprawdzono dokument, blok i cytat, a potem obecność pary artefakt–blok w planie. Wcześniejsze uwagi mogły wpłynąć na aktualny graf. Ten test mierzy pokrycie znanych miejsc, więc nie dowodzi kompletności ani ponownego wykrycia uwag przez AI. Nie wykonano generowania odpowiedzi.
-
-Dla `demo2` po zmianie na Qwen3 sprawdzono 166 wcześniejszych uwag z pierwszych dziesięciu partii pełnej kontroli. Każda nadal miała odpowiadający UUID, dokument, blok i cytat. Pełny plan obejmowałby 3 795 partii.
-
-| Sygnały dodatkowe | Partie | Pary artefakt–blok | Pokryte uwagi z wcześniejszego przeglądu |
-| --- | ---: | ---: | ---: |
-| Brak | 1 552 | 21 427 922 | 157/166 |
-| Neo4j | 1 585 | 21 894 824 | 159/166 |
-| Qwen3 | 1 805 | 25 087 305 | 157/166 |
-| Neo4j i Qwen3 | 1 795 | 24 902 242 | 159/166 |
-
-W tej próbce dodatkowe wektory nie zwiększyły liczby pokrytych uwag w porównaniu z grafem i dopasowaniem tekstowym. Z grafem i wektorami poza planem pozostały cztery twierdzenia, jedna wzmianka i dwie niejednoznaczności. Próbka z jednego tomu nie wystarcza do oceny pozostałej części obu książek. Podane liczby opisują wybór fragmentów, bez pomiaru czasu i jakości odpowiedzi generowanych przez AI.
-
-### Porównanie wyszukiwania w demo1
-
-Test na 529 wpisach `demo1` porównał pozycję wskazanej karty przy użyciu samych wektorów [E5](https://huggingface.co/intfloat/multilingual-e5-small), [BGE-M3](https://huggingface.co/BAAI/bge-m3) w [wersji ONNX](https://huggingface.co/Xenova/bge-m3) i Qwen3-Embedding-0.6B w wariancie ONNX UINT8. Mniejsza liczba oznacza wyższą pozycję. Przykłady dobrano ręcznie, a część pytań ma wiele dobrych odpowiedzi.
-
-| Hasło | Wybrana karta | E5 | BGE-M3 | Qwen3 |
-| --- | --- | ---: | ---: | ---: |
-| zajączek | Marcowy Zając | 135 | 38 | 40 |
-| króliczek | Biały Królik | 3 | 4 | 7 |
-| zwierzę z zegarkiem | Biały Królik | 1 | 1 | 101 |
-| spóźniony królik | Biały Królik | 6 | 2 | 2 |
-| March Hare | Marcowy Zając | 2 | 1 | 1 |
-| White Rabbit | Biały Królik | 2 | 1 | 1 |
-| kot który znika | Kot z Cheshire | 13 | 8 | 23 |
-| szalona herbatka | Kapelusznik | 117 | 256 | 41 |
-
-Dla tych ośmiu haseł oczekiwana karta znalazła się w pierwszej piątce odpowiednio 4, 5 i 3 razy. Wyniki dotyczą opisów kart, bez rozwijania relacji ani odpowiedzi agenta. Warianty kwantyzacji, podział na partie i instrukcja po stronie zapytania wpływają na ranking.
-
-Wcześniejsze porównanie pierwszego wyniku `retrieve` w `demo1` z E5 pokazuje, gdzie pomaga pgvector. Sprawdzono tylko wybór kandydatów, bez generowania odpowiedzi.
-
-| Hasło | Sam graf | Graf z pgvector |
-| --- | --- | --- |
-| zajączek | Marcowy Zając | Marcowy Zając |
-| spóźniony królik | Biały Królik | Biały Królik |
-| zwierzę z zegarkiem | Brak | Biały Królik |
-| kot który znika | Brak | Uśmiech bez kota |
-| Kto ciągle sprawdza godzinę, bo boi się spóźnienia? | Brak | H. Bishop, nietrafny wynik |
-
-Rozpoznanie sceny może pomóc odszukać postać w źródle. Przy ostatnim pytaniu pierwsze trafienie jest błędne. Wymaga to sprawdzenia dowodów lub zmiany sformułowania pytania.
-
-Skrypt porównuje BGE-M3 z aktualnie zainstalowanym modelem. Eksperyment można powtórzyć w repozytorium z zaindeksowanym `demo1` i działającym Compose. Zbudowanie obrazu pobiera model. Porównanie działa lokalnie i nie publikuje nowej generacji.
+Opcjonalny [skrypt porównawczy](../deploy/embeddings/compare.sh) mierzy pozycję oczekiwanej etykiety w rankingu lokalnego modelu oraz BGE-M3. Wymaga działających usług Compose i zaindeksowanego workspace. Przygotuj plik JSON z parami hasło i dokładna etykieta karty, na przykład `[["termin wymiany", "Harmonogram przeglądów"]]`. Użyj etykiet obecnych w Twoim indeksie. W katalogu repozytorium wykonaj poniższe polecenia, podstawiając obie ścieżki. Budowa obrazu pobiera model. Porównanie czyta lokalne dane i nie publikuje nowego indeksu.
 
 ```bash
 docker build -t genesis-bge-compare:local -f deploy/embeddings/compare.Dockerfile deploy/embeddings
-./deploy/embeddings/compare.sh
+./deploy/embeddings/compare.sh KATALOG_WORKSPACE PLIK_ZAPYTAN.json
 ```
 
 ## Wyszukiwanie i diagnostyka
 
 ```bash
-genesis retrieve "Kto śpiewał piosenkę o krokodylu?" --workspace library --limit 8
-genesis retrieve "śpiewnik" --workspace library --draft --json
+genesis retrieve "Kiedy należy przeprowadzić przegląd?" --workspace library --limit 8
+genesis retrieve "harmonogram" --workspace library --draft --json
 genesis project indexes --workspace library --rebuild
 ```
 
@@ -212,15 +150,8 @@ W trakcie zatwierdzania kolejnych dokumentów Genesis zachowuje jedną wycofaną
 
 `genesis project indexes --status --json` pokazuje `reused_nodes` i `reused_edges`, kiedy udało się uniknąć części zapisów. Zmiana formatu wymaga jednorazowego odświeżenia przez `genesis project indexes` lub zwykły pełny przebieg `process`. Przebudowa indeksu nie wymaga ponownej analizy dokumentów przez model generatywny.
 
-### Porównanie na 19 dokumentach INNOSTART
+### Jak porównywać czas aktualizacji
 
-Dwie kopie historyczne obejmowały stan po zatwierdzeniu dokumentu `oswiadczenie-woli` i stan po zatwierdzeniu regulaminu, dwa dokumenty później. Docelowy graf zawierał 24 880 węzłów i 70 429 krawędzi, w tym 713 wskazań dla 94 typów. Przyrostowo zachowano 19 671 węzłów i 60 190 połączeń.
-
-| Pomiar | Pełny zapis | Zapis przyrostowy |
-| --- | ---: | ---: |
-| 1 | 11,88 s | 5,55 s |
-| 2 | 7,84 s | 3,12 s |
-
-Obie próby mierzyły zapis i walidację w lokalnym Neo4j po przygotowaniu danych. W drugim pomiarze porównano też punkty odniesienia do bloków, sąsiadów, nazwy i typy zwrócone do analiz. Obie metody dały takie same wyniki. Pomiary nie obejmują pracy modeli, przygotowania pełnego zbioru wejściowego, pgvector ani sprzątania poprzedniej generacji.
+Porównuj zapis przyrostowy oraz pełny dla tego samego stanu docelowego. Sprawdź liczbę węzłów i krawędzi, odsyłacze do bloków i sąsiadów kilku wybranych kart. Rozdziel czas przygotowania danych, zapisu w Neo4j i walidacji. Koszt przeliczenia wektorów w pgvector oraz pracy modelu zależy od innych czynników.
 
 Testy integracyjne po uruchomieniu kontenerów wykonuje `GENESIS_TEST_INDEXES=1 go test -count=1 -run 'TestLocalIndexesWorkflow|TestIncrementalNeo4j' ./analysis ./projection/indexes`. Używają tymczasowych danych, kontrolowanych odpowiedzi modelu generatywnego i rzeczywistych usług lokalnych.

@@ -49,6 +49,7 @@ type registryEntry struct {
 // Detached installations still have a local receipt and may be used directly
 // by path. Retain their references independently of the visible alias list.
 type registry struct {
+	Links      map[string][]Link        `json:"links,omitempty"`
 	Version    int                      `json:"version"`
 	Workspaces map[string]registryEntry `json:"workspaces"`
 	Detached   map[string]registryEntry `json:"detached,omitempty"`

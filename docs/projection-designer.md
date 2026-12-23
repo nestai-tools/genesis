@@ -6,7 +6,7 @@ Wynik dla jednego naboru powstaje z jego zatwierdzonej wiedzy. Wspólna bibliote
 
 ## Pierwszy wzór
 
-W katalogu naboru możesz poprosić agenta o przygotowanie projekcji.
+W poleceniach `NABOR` oznacza istniejący alias z `genesis list --workspaces`. W katalogu naboru możesz poprosić agenta o przygotowanie projekcji.
 
 > Użyj genesis-projection-designer. Przygotuj grants.fields dla profilu grants. Chcę spis pól z identyfikatorami, nazwami i odsyłaczami do kart. Zachowaj osobne wpisy o tej samej nazwie. Potrzebuję JSON dla aplikacji i Markdown do czytania. Odświeżaj spis po zatwierdzeniu wiedzy. Pokaż propozycję i jej ograniczenia.
 
@@ -15,7 +15,7 @@ Wcześniej zainicjalizowany projekt może otrzymać aktualne skille po ponownym 
 Alternatywnie poniższe polecenie wysyła cel, zestawienie typów, przykładowe nazwy kart, opisy dostępnych definicji i ewentualną bazę do [skonfigurowanego dostawcy](models.md).
 
 ```bash
-genesis project design grants.fields --workspace innostart-2 \
+genesis project design grants.fields --workspace NABOR \
   --profile grants --auto --version 1.0.0 \
   --prompt "Karty ApplicationField jako fields.json i fields.md. Zachowaj pola id, label i card. Wymagaj unikalnego id."
 ```
@@ -27,20 +27,20 @@ Odczytaj `path` oraz `rationale`. Wygenerowany plik to propozycja gotowa do impo
 Z katalogu repozytorium Genesis można użyć [sprawdzonej definicji](GenesisSchemas/projection-definition/projection.json). Poniższe polecenia zapisują definicję i wynik w wybranym workspace.
 
 ```bash
-genesis project import docs/GenesisSchemas/projection-definition/projection.json --workspace innostart-2 --plan
-genesis project import docs/GenesisSchemas/projection-definition/projection.json --workspace innostart-2
-genesis project build grants.fields --workspace innostart-2
-genesis project read grants.fields fields.md --workspace innostart-2
+genesis project import docs/GenesisSchemas/projection-definition/projection.json --workspace NABOR --plan
+genesis project import docs/GenesisSchemas/projection-definition/projection.json --workspace NABOR
+genesis project build grants.fields --workspace NABOR
+genesis project read grants.fields fields.md --workspace NABOR
 ```
 
 W projekcie potrzeba przynajmniej jednej zatwierdzonej karty `ApplicationField`. Inaczej zadziała `min_rows`. Plan sprawdza strukturę i zależności. Zgodność faktycznych danych z regułami jest sprawdzana przy budowie.
 
 ## Kolejny nabór w Grantozie
 
-Po sprawdzeniu wzoru uruchom polecenia z katalogu Grantozy. Ścieżka `--out` jest liczona od katalogu roboczego. Eksport tworzy potrzebne podkatalogi i chroni istniejący plik.
+Po sprawdzeniu wzoru przejdź do katalogu nadrzędnego, w którym chcesz przechowywać bibliotekę i katalog `calls/` z naborami. Ścieżka `--out` jest liczona od katalogu roboczego. Eksport tworzy potrzebne podkatalogi i chroni istniejący plik.
 
 ```bash
-genesis project export grants.fields --workspace innostart-2 \
+genesis project export grants.fields --workspace NABOR \
   --out .genesis/projections/grants.fields/1.0.0/projection.json
 genesis init calls/nabor-x --profile grants
 genesis project registry --workspace nabor-x
@@ -72,7 +72,7 @@ Do ręcznego wyboru wersji lub importu z zarejestrowanego workspace użyj jednej
 
 ```bash
 genesis project use grants.fields@1.0.0 --workspace nabor-x
-genesis project import grants.fields --from innostart-2 --workspace nabor-x
+genesis project import grants.fields --from NABOR --workspace nabor-x
 ```
 
 Import z pliku i przez `--from` przenosi kompletną definicję, łącznie z zależnościami. Przed udostępnieniem przeczytaj opisy i instrukcje zapisane w definicji. Mogą zawierać informacje wpisane przez autora. Zestaw nie zawiera automatycznie dołączonych dokumentów, wierszy wynikowych, odpowiedzi wnioskodawców, ustawień poświadczeń ani lokalnych zgód.
@@ -108,7 +108,7 @@ genesis project status grants.fields
 
 ## AI przy budowaniu wyniku
 
-Przy projektowaniu fragmentu grafu użyj [zakresu wyszukiwania](GenesisSchemas/projection-definition/README.md#zakres-wyszukiwania). [Atlas lokacji](projection-sdk.md#atlas-lokacji-krok-po-kroku) pokazuje budowę, odczyt i ponowne użycie kart oraz indeksów.
+Przy projektowaniu fragmentu grafu użyj [zakresu wyszukiwania](GenesisSchemas/projection-definition/README.md#zakres-wyszukiwania). [Opis działania SDK](projection-sdk.md#zakres-grafu-i-ponowne-użycie-wyników) wyjaśnia, które zmiany powodują ponowne obliczenie indeksów i jak odczytać liczniki.
 
 Do generowania adnotacji służą `enrich` i `instructions`. Zwykłe zestawienia można przeliczać bez dostawcy. Model otrzymuje wskazane pola, maksymalnie 24 wiersze w partii i około 60 kB JSON. Adnotacje są tekstem. Pola źródłowe pozostają pod kontrolą kodu. Wynik obliczeń modelu wymaga oceny semantycznej. Istniejące adnotacje są przenoszone po identyczności wszystkich wybranych wartości, więc w `fields` trzeba ująć pełny kontekst potrzebny do decyzji.
 
@@ -123,8 +123,8 @@ genesis project use grants.notes --disable-ai
 ## Review i Enhance
 
 ```bash
-genesis project review grants.fields --workspace innostart-2 --workers 4
-genesis project enhance grants.fields --workspace innostart-2 --version 1.1.0
+genesis project review grants.fields --workspace NABOR --workers 4
+genesis project enhance grants.fields --workspace NABOR --version 1.1.0
 ```
 
 Te polecenia w trybie dostawcy wysyłają dane do AI. Recenzja obejmuje wszystkie pliki JSON zestawu, również zależności. Partie mają do 32 wierszy i do 80 kB samych wierszy. Model otrzymuje definicje, liczniki typów i próbkę dowodów dla rozpoznanych ID kart, do trzech faktów na kartę i około 30 kB na partię. Objęcie wszystkich wierszy nie dowodzi kompletności względem oryginalnego PDF. Bardzo duży wiersz wymaga zawężenia pól. Uwaga wskazuje plik, numer wiersza liczony od zera lub `-1` dla całej części, wagę, problem i sugerowaną poprawkę.
@@ -133,9 +133,9 @@ Raport `projections/runtime/<id>/feedback/review-<generacja>.json` dotyczy jedne
 
 ## Próby i ograniczenia
 
-Na kopii `innostart-2` w trybie agentowym zbudowano indeks 227 kart `ApplicationField`. Wszystkie odsyłacze wskazywały istniejące pliki. W ośmiu partiach recenzji zapisano siedem sugestii dotyczących powtarzających się etykiet. Wersja `1.1.0` dodała opisy z kart, zachowując 227 unikalnych ID. Drugi nabór zachował `1.0.0`. Test nie zmieniał oryginalnych naborów i nie wymagał zewnętrznej sesji modelu.
+Przy sprawdzaniu wyniku porównaj liczbę unikalnych ID i otwórz odsyłacze do kart. Powtarzające się etykiety są dopuszczalne. Pole „Nazwa” może należeć do wniosku albo do załącznika. [Odtworzenie formularza](grantoza.md#kontrola-przynależności-pól) wymaga dodatkowo ustalenia grup, warunków i reguł.
 
-Karty obejmują wniosek i załączniki. Ustalenie 200 docelowych miejsc odpowiedzi, powtarzalnych grup oraz reguł Grantozy jest [osobnym zadaniem](grantoza.md). Format v1 tworzy tablice rekordów i towarzyszący Markdown. Dla dowolnego zagnieżdżonego kontraktu aplikacji można użyć [własnej definicji Go](projection-sdk.md#własne-definicje-w-go).
+Format v1 tworzy tablice rekordów i towarzyszący Markdown. Dla dowolnego zagnieżdżonego kontraktu aplikacji można użyć [własnej definicji Go](projection-sdk.md#własne-definicje-w-go).
 
 ```bash
 go test -race ./...

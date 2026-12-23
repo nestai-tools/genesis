@@ -7,10 +7,10 @@ Podczas odczytu zatwierdzonej wiedzy Genesis przypisuje artefakty do bloków źr
 W trybie dostawcy Genesis korzysta też z dat zapisanych przy ekstrakcji wiedzy. Na przykład zatwierdzone pole `publication_year` podpowiada modelowi rok wydania. Model sprawdza jego znaczenie w tekście. Analiza obejmuje również bloki bez cyfr. Zdanie „Wypłata następuje po podpisaniu umowy” pozwala ustalić kolejność dwóch zdarzeń bez znajomości ich dat.
 
 ```bash
-genesis knowledge temporal --workspace demo2 --workers 8
-genesis timeline --workspace demo2 --from 1750 --to 1800
-genesis timeline "$artifact_id" --chronological --workspace demo2 --json
-genesis knowledge temporal --workspace demo2 --override "$event_id=ambiguous" --reason "Cytat dotyczy innego wydania."
+genesis knowledge temporal --workers 8
+genesis timeline --from 1750 --to 1800
+genesis timeline "$artifact_id" --chronological --json
+genesis knowledge temporal --override "$event_id=ambiguous" --reason "Cytat dotyczy innego wydania."
 ```
 
 ## Przebieg

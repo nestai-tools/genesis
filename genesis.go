@@ -28,6 +28,13 @@ func GC(ctx context.Context, apply bool) (GCReport, error) {
 type Registration = workspace.Registration
 type RegisterOptions = workspace.RegisterOptions
 type RegisteredWorkspace = workspace.RegisteredWorkspace
+type WorkspaceLink = workspace.Link
+
+// WorkspaceLinks manages local, direct read grants (link, unlink, links).
+func WorkspaceLinks(root, action, name string) ([]WorkspaceLink, error) {
+	return workspace.EditLinks(root, action, name)
+}
+
 type AddResult = workspace.AddResult
 type MediaResult = workspace.MediaResult
 type DocumentSummary = workspace.DocumentSummary

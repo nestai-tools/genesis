@@ -2,12 +2,12 @@
 
 [Raport](schema.json) · [Odpowiedź modelu](response.schema.json) · [Skill](../../../skills/genesis-reconcile/SKILL.md)
 
-[Pełne porównanie na żądanie](../../process.md#opcjonalny-reconcile) można uruchomić osobno lub w ramach `process --reconcile`. Zwykły `process` pomija ten etap. Przed uruchomieniem sprawdź koszt przez `genesis plan --workspace demo2 --reconcile`.
+[Pełne porównanie na żądanie](../../process.md#opcjonalny-reconcile) można uruchomić osobno lub w ramach `process --reconcile`. Zwykły `process` pomija ten etap. Przed uruchomieniem sprawdź koszt przez `genesis plan --reconcile`.
 
 ```bash
-genesis knowledge reconcile --workspace demo2 --workers 8
-genesis knowledge reconcile --workspace demo2 --json
-genesis knowledge reconcile --workspace demo2 --override "$case_id=compatible" --reason "1782 oznacza rocznik, a 1785 rok publikacji."
+genesis knowledge reconcile --workers 8
+genesis knowledge reconcile --json
+genesis knowledge reconcile --override "$case_id=compatible" --reason "1782 oznacza rocznik, a 1785 rok publikacji."
 ```
 
 Genesis porównuje aktualne twierdzenia, relacje wychodzące i przyjęte [zdarzenia](../temporal/README.md) o tym samym podmiocie w różnych dokumentach. Wspólny UUID wynika z przeglądu tożsamości. Same wzmianki i relacje `inferred` są pomijane. Porównanie kolejnych rewizji jednego dokumentu obsługuje [Knowledge delta](../knowledge-delta/README.md).

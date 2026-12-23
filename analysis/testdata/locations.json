@@ -1,6 +1,6 @@
 {
   "schema": "genesis.projection/v1",
-  "id": "alicja.atlas",
+  "id": "test.locations",
   "version": "1.0.0",
   "description": "Indeks lokacji, karty ze źródłami i słownik przedmiotów. Graf obejmuje lokacje i bezpośrednio powiązane przedmioty.",
   "graph": {

@@ -10,7 +10,7 @@
 
 ```bash
 genesis serve --port 7890
-genesis serve --workspace innostart-2 --workspace demo1
+genesis serve --workspace PROJEKT_A --workspace PROJEKT_B
 genesis serve --root ./calls --write
 genesis serve --root ./calls --write --allow-ai
 ```

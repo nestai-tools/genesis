@@ -294,13 +294,19 @@ Once the workspace has accepted artifacts, use `genesis project validate --works
 
 `genesis init` installs workspace skills in `.agents/skills/` and `.claude/skills/`. Run `genesis skills --json` to see actions and parameters. In a session opened in the workspace, ask the agent to use `genesis-structure`, `genesis-knowledge` or `genesis-projection-designer`. Go applications can invoke actions through [`genesis.Invoke`](actions.go).
 
+[Direct workspace links](docs/workspaces.md#połączenia-workspace) let projects reuse approved knowledge. After `genesis workspace link rules --workspace application`, add `--with-links` to `search` or `ask` to include the linked workspace.
+
 ### Projection instances
+
+[From a document to a private instance (in Polish)](docs/korzystanie-z-wiedzy.md) explains how to separate shared knowledge from personal data, trace answers to their sources and assess the impact of a new publication.
 
 Use an instance for a grant application, a reader's choices or a student's answers. Each instance keeps its own state and history and stays on the published version it started with. Editing a field runs local checks and reports which other fields the change affects. An optional AI review can check the answers against each other and the published sources.
 
 Use `genesis instance graph` to [extend a publication](docs/instances.md#graf-rozszerzeń-instancji) with private objects, links and annotations. Export the original, the additions or the merged view as JSON or standalone HTML. Keep [projection sources and releases](docs/projection-sdk.md#projekcje-w-repozytorium-workspace) in the workspace repository.
 
-Run `genesis instance --help` for commands. [Try the two-task example](docs/instances.md) with the [sample schema](docs/examples/grants/instance.json) and [answers](docs/examples/grants/values.json). The CLI creates a separate Git repository under `instances/<id>/`. Commit and back it up separately. The API only uses `.genesis/instances/`. Its token grants access to the full history and private fields in that store.
+The [instance guide](docs/instances.md#pytania-do-grafu-instancji) covers graph questions with citations, reviewed proposals for private additions and form answers, and impact reports before migration. Saving a generated proposal requires a separate `--apply` step.
+
+Run `genesis instance --help` for commands. The [instance reference](docs/instances.md) covers form rules, history and migrations. The CLI creates a separate Git repository under `instances/<id>/`. Commit and back it up separately. The API only uses `.genesis/instances/`. Its token grants access to the full history and private fields in that store.
 
 ### Learning from cited passages
 
@@ -366,7 +372,7 @@ Use `genesis help` to list commands and `genesis <command> --help` for flags. Th
 - [Relation Discovery](docs/GenesisSchemas/discovery/README.md) · [Temporal](docs/GenesisSchemas/temporal/README.md) · [Temporal Discovery](docs/GenesisSchemas/temporal-discovery/README.md)
 - [Indexes](docs/indexes.md) · [Graph](docs/graph.md) · [Context](docs/navigation.md) · [Cited answers](docs/ask.md) · [Research](docs/research.md)
 - [Agents](docs/agents.md) · [Projection design](docs/projection-designer.md) · [Projection SDK and Runtime](docs/projection-sdk.md) · [Validation](docs/validation.md) · [HTTP and SSE](docs/serve.md)
-- [Comparing three books](docs/demo1-queries.md) · [Interactive scene](docs/demo1-scene.md) · [Grant application example](docs/grantoza.md)
+- [Questions with citations](docs/ask.md) · [Source research](docs/research.md) · [Grant application example](docs/grantoza.md)
 - [Roadmap](docs/roadmap.md) · [Open tasks](docs/TODO.md) · [Changelog](CHANGELOG.md)
 
 ## License

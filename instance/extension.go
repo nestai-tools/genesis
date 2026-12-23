@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nestai-tools/genesis/analysis"
-	"github.com/nestai-tools/genesis/projection"
 )
 
 // Graph is a view of one immutable projection and/or the additions belonging
@@ -254,20 +253,9 @@ func (g *Graph) edit(base Graph, action string, q Request) (GraphChange, string,
 }
 
 func (e Engine) runGraph(ctx context.Context, s *State, action string, q Request, out Result) (Result, error) {
-	p, err := projection.OpenPinned(e.publicationRoot(), s.Release)
+	base, extra, err := e.graphs(s)
 	if err != nil {
 		return out, err
-	}
-	base, err := PublishedGraph(p)
-	if err != nil {
-		return out, err
-	}
-	extra := emptyGraph("extension")
-	if s.Extension != nil {
-		extra = *s.Extension
-	}
-	if blocked := extra.conflicts(base); len(blocked) > 0 {
-		return out, fmt.Errorf("invalid instance graph references: %v", blocked)
 	}
 	switch action {
 	case "graph.read", "graph.export":

@@ -29,7 +29,7 @@ Commands:
   knowledge reconcile Compare claims and dates across documents.
   knowledge discover Review hierarchy gaps and infer cross-document relations.
   knowledge delta    Compare accepted knowledge across revisions.
-  workspace          Register, move, copy or unregister an existing workspace.
+  workspace          Register, move, copy or link workspaces for read-only search.
   gc                 Report unused local projections. Use --apply to clean eligible data.
   schema             Manage profiles, discover extensions, review and enrich knowledge.
   skills             List embedded skills and UI actions.

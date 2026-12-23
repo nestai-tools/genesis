@@ -14,11 +14,15 @@ import (
 
 func runNavigation(action string, args []string, stdout, stderr io.Writer) int {
 	var in genesis.Input
+	var withLinks bool
 	command := strings.ReplaceAll(action, ".", " ")
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	target := flags.String("workspace", "", "Registered workspace.")
 	asJSON := flags.Bool("json", false, "Write JSON output.")
+	if action == "search" {
+		flags.BoolVar(&withLinks, "with-links", false, "Search this workspace and direct read dependencies.")
+	}
 	arg := "<uuid>"
 	build := action == "project.knowledge"
 	if build {
@@ -77,6 +81,19 @@ func runNavigation(action string, args []string, stdout, stderr io.Writer) int {
 	root, err := genesis.Resolve(*target)
 	if err != nil {
 		return fail(stderr, command, err)
+	}
+	if withLinks {
+		res, err := analysis.SearchLinked(context.Background(), root, analysis.NavigationOptions{Query: in.Query, Type: in.Type, Limit: in.Limit, Offset: in.Offset})
+		if err != nil {
+			return fail(stderr, command, err)
+		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, command, res)
+		}
+		for _, h := range res.Hits {
+			fmt.Fprintf(stdout, "%s (%s) · %s r%d · %s · %s %s %s\n", printable(h.Workspace), h.WorkspaceID, h.Document, h.Revision, h.Path, h.ID, printable(h.Type), printable(h.Label))
+		}
+		return 0
 	}
 	in.Root = root
 	value, err := genesis.Invoke(context.Background(), action, in, nil)

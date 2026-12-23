@@ -9,43 +9,27 @@ Genesis potrafi wrócić do fragmentu, który okazał się przydatny podczas odp
 Polecenia poniżej zakładają workspace z zatwierdzoną wiedzą. `ask` domyślnie używa dostawcy. `--refine` dodaje do lokalnej kolejki adresy z odpowiedzi. Samo `list` działa offline. Kolejne wywołanie `run` przeprowadza ograniczoną liczbę analiz z użyciem dostawcy.
 
 ```sh
-genesis ask "Co mówi Królowa o bieganiu?" --workspace demo1 --refine
-genesis refine list --workspace demo1
-genesis refine run --workspace demo1 --mode auto-review --limit 4 --budget 8000 --ai
-genesis refine list --workspace demo1
+genesis ask "Jak często trzeba wykonywać przegląd?" --refine
+genesis refine list
+genesis refine run --mode auto-review --limit 4 --budget 8000 --ai
+genesis refine list
 ```
 
 Wynik `reviewed` oznacza pozytywną recenzję. W tym trybie dopiero jawne `accept` publikuje zmianę. `genesis process` nie uruchamia doskonalenia. Własny backend może wywoływać `refine.run` po zakończeniu obsługi pytań. Genesis nie uruchamia pełnego Cross-check ani Reconcile.
 
-## Przykład bez dostawcy
+## Przegląd bez osobnego dostawcy
 
-[Gotowa propozycja](examples/demo1/refine.json) dotyczy konkretnego UUID ze zbioru `demo1`. W innym workspace wybierz właściwą kartę przez `genesis search` i sprawdź numer bloku w rozdziale Markdown. Komendy odwołujące się do pliku zakładają uruchomienie z katalogu repozytorium.
-
-```sh
-genesis search "keep in the same place" --workspace demo1
-genesis refine propose --workspace demo1 --file docs/examples/demo1/refine.json
-genesis refine list --workspace demo1
-genesis refine review ID --workspace demo1 --prepare
-```
-
-Podstaw pełny identyfikator `proposals[].id`. Zadanie dla zewnętrznego agenta zawiera `task.prompt`, `task.schema` i `task.ticket`. Po sprawdzeniu źródła odpowiedź agenta można dostarczyć przez `refine review ID --ticket TOKEN --submit reply.json` z tymi samymi opcjami. Ręczna decyzja jest dostępna także po samodzielnym sprawdzeniu źródeł. Każde z poniższych poleceń zmienia stan.
+Jeżeli znasz pominięty fragment, znajdź właściwą kartę przez `genesis search` i sprawdź numer bloku w rozdziale Markdown. Przygotuj plik propozycji z identyfikatorem karty i dosłownym cytatem ze swojego źródła. Gdy propozycja jest już w kolejce, zacznij od `list`.
 
 ```sh
-genesis refine accept ID --workspace demo1 --reason "Potwierdzone w rozdziale II, blok 138."
-genesis refine withdraw ID --workspace demo1 --reason "Wycofanie odsyłacza po próbie."
+genesis refine propose --file propozycja.json
+genesis refine list
+genesis refine review ID --prepare
 ```
 
-### Wynik próby na kopii demo1
+Podstaw pełny identyfikator `proposals[].id`. Zadanie dla zewnętrznego agenta zawiera `task.prompt`, `task.schema` i `task.ticket`. Po sprawdzeniu źródła odpowiedź agenta można dostarczyć przez `refine review ID --ticket TOKEN --submit reply.json` z tymi samymi opcjami.
 
-Test lokalny z 18 grudnia 2026 r. użył kopii repozytorium, wymiany z agentem i ręcznej decyzji. Frazę wyszukano w tytule, opisie i treści powiązanych dowodów przez `search`. Test nie wymagał baz zewnętrznych.
-
-| Stan | Wynik wyszukiwania `keep in the same place` |
-| --- | --- |
-| Przed zmianą | Czerwona Królowa |
-| Po publikacji | Bieg Alicji z Czerwoną Królową, Czerwona Królowa |
-| Po wycofaniu | Czerwona Królowa |
-
-W `through-the-looking-glass`, sekcji 0015, blok 138 był już dowodem na karcie Królowej. Genesis odrzucił duplikat. Przyjął osobną propozycję połączenia wypowiedzi z wydarzeniem. Commit publikacji zmienił 10 plików, w tym rejestr, kontekst wydarzenia, indeksy i oś wystąpień. Oryginalny dokument i pierwotna ekstrakcja pozostały bez zmian. Próba weryfikuje zachowanie mechanizmu na jednym przykładzie.
+Po sprawdzeniu karty możesz zaakceptować propozycję przez `genesis refine accept ID --reason "UZASADNIENIE"`. Jeżeli później odkryjesz błędne powiązanie, użyj `genesis refine withdraw ID --reason "UZASADNIENIE"`. Każde z tych poleceń zmienia stan. W uzasadnieniu wskaż fragment, na którym opierasz decyzję.
 
 ## Tryby i limity
 

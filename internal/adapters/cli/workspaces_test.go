@@ -19,7 +19,7 @@ func TestListShowsHelpWithoutWorkspace(t *testing.T) {
 		if code := Run(args, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 			t.Fatalf("%v returned %d: %s", args, code, &stderr)
 		}
-		for _, option := range []string{"--documents", "--workspace demo1", "--tag", "--workspaces --all", "--json"} {
+		for _, option := range []string{"--documents", "--workspace <name>", "--tag", "--workspaces --all", "--json"} {
 			if !strings.Contains(stdout.String(), option) {
 				t.Errorf("%v help is missing %q", args, option)
 			}
@@ -136,5 +136,39 @@ func runWorkspaceOK(t *testing.T, args ...string) {
 	var stderr bytes.Buffer
 	if code := Run(append([]string{"workspace"}, args...), io.Discard, &stderr); code != 0 {
 		t.Fatalf("workspace %v exited with %d: %s", args, code, &stderr)
+	}
+}
+
+func TestWorkspaceLinksAreLocalAndDirect(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	for _, name := range []string{"a", "b", "c"} {
+		runInitOK(t, name)
+	}
+	runWorkspaceOK(t, "link", "b", "--workspace", "a")
+	runWorkspaceOK(t, "link", "c", "--workspace", "b")
+	if got := runJSON[[]workspace.Link](t, "workspace", "links", "--workspace", "a", "--json"); len(got) != 1 || got[0].Name != "b" {
+		t.Fatal(got)
+	}
+	if scope, err := workspace.Linked("a"); err != nil || len(scope) != 2 || scope[1].Name != "b" {
+		t.Fatal(scope, err)
+	}
+	if scope, err := workspace.Linked("c"); err != nil || len(scope) != 1 {
+		t.Fatal(scope, err)
+	}
+	if _, err := workspace.EditLinks("a", "link", "a"); err == nil {
+		t.Fatal("self link")
+	}
+	runJSON[any](t, "search", "empty", "--with-links", "--workspace", "a", "--json")
+	runWorkspaceOK(t, "unregister", "b")
+	runInitOK(t, "other")
+	runWorkspaceOK(t, "register", "other", "--name", "b")
+	if _, err := workspace.Linked("a"); err == nil {
+		t.Fatal("replaced target")
+	}
+	runWorkspaceOK(t, "unlink", "b", "--workspace", "a")
+	if scope, err := workspace.Linked("a"); err != nil || len(scope) != 1 {
+		t.Fatal(scope, err)
 	}
 }

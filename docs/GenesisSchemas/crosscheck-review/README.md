@@ -5,7 +5,7 @@ Etap `knowledge.verify` w [process](../../process.md) działa wyłącznie po jaw
 Model otrzymuje `stage=crosscheck-review` oraz `items` z numerem uwagi w raporcie (od 1), jej treścią, etykietami, oryginalnym tekstem bloku i przykładami istniejących wpisów. [Odpowiedź](response.schema.json) zawiera dokładnie jeden werdykt dla każdego przekazanego numeru.
 
 ```json
-{"verdicts":[{"number":7,"decision":"accept","confidence":"high","reason":"Cytat podaje wiek Alicji wprost."}]}
+{"verdicts":[{"number":7,"decision":"accept","confidence":"high","reason":"Cytat podaje wiek Marty wprost."}]}
 ```
 
 `decision` przyjmuje `accept`, `reject` albo `ambiguous`. `confidence` przyjmuje `high`, `medium` albo `low`. Akceptacja wymaga `high`. Genesis ponownie weryfikuje cytaty i referencje przy tworzeniu nowej propozycji.

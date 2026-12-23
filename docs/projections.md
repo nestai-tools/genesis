@@ -144,7 +144,7 @@ Poniższe pomysły można zrealizować na podstawie [dostępnych źródeł danyc
 | Analiza hipotezy | `cards` z `facts` i `inferred` | Wskazać materiały wspierające hipotezę, podważające ją i pozostające bez rozstrzygnięcia. |
 | Przygotowanie pytań | `mentions` i `sections` z adresami fragmentów | Zaproponować pytania o niewyjaśnione szczegóły wraz z cytatami. |
 | [Formularz Grantozy](grantoza.md) | Karty typu `ApplicationField` z identyfikatorami | Rozróżnić pola wniosku i załączników, określić reguły i zapisać odpowiedzi w instancji. |
-| [Scena z Alicji](demo1-scene.md) | Postacie, relacje, zdarzenia i cytaty | Wybrać wątek, zaproponować dialog i zapisać wybory czytelnika. |
+| Scena interaktywna | Postacie, relacje, zdarzenia i cytaty | Wybrać wątek, zaproponować dialog i zapisać wybory czytelnika. |
 
 ## Jak zaprojektować własny wynik
 

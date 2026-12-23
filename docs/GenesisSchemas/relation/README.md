@@ -4,6 +4,6 @@
 
 Relacja opisuje skierowane powiązanie. `subject` i `target` są UUID artefaktów, `predicate` określa rodzaj powiązania, a `evidence` wskazuje UUID dowodu.
 
-Kierunek ma znaczenie. „Alicja spotkała Kota” prowadzi od Alicji do Kota. Silnik nie dopisuje automatycznie relacji odwrotnej. Pole `predicate` jest otwarte dla słownika danej domeny.
+Kierunek ma znaczenie. „Marta spotkała Jana” prowadzi od Marty do Jana. Silnik nie dopisuje automatycznie relacji odwrotnej. Pole `predicate` jest otwarte dla słownika danej domeny.
 
 [Wróć do standardu](../README.md)

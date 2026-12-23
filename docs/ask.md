@@ -1,15 +1,19 @@
 # Pytania z cytatami
 
+[Wybór źródła odpowiedzi](korzystanie-z-wiedzy.md#skąd-pochodzi-odpowiedź) ma znaczenie, gdy opis obiektu w projekcji jest skrótem albo zawiera prywatne notatki. Pytanie do dokumentów pozwala sprawdzić dosłowne brzmienie tekstu.
+
+Domyślnie pytanie dotyczy wiedzy jednego workspace. Opcja [`--with-links`](workspaces.md#połączenia-workspace) rozszerza zakres o bezpośrednio podłączone projekty. Oddzielny wariant [`--instance ID`](instances.md#pytania-do-grafu-instancji) korzysta z grafu przypiętej publikacji i wybranych dodatków. W obu wariantach można przygotować zadanie lokalnie przez `--prepare`.
+
 Opcjonalne `--refine` dodaje do [kolejki etapu H](refinement.md) adresy bloków z potwierdzonych cytatów. Pytanie i odpowiedź pozostają poza kolejką.
 
-Po analizie i [zatwierdzeniu wiedzy](knowledge.md) zadaj pytanie z dowolnego katalogu. Zobacz [porównanie trzech książek w demo1](demo1-queries.md).
+Po analizie i [zatwierdzeniu wiedzy](knowledge.md) uruchom polecenia w katalogu workspace lub podaj jego alias przez `--workspace NAZWA`. Dobierz pytanie do własnych dokumentów.
 
 ```bash
-genesis ask "Co wiadomo o kotce Dinah w obu powieściach?" --workspace demo1
-genesis ask "Jak zmieniono wierszyk o krokodylu w śpiewniku?" --workspace demo1 --json
+genesis ask "Kiedy należy złożyć raport?"
+genesis ask "Jakie załączniki są wymagane do raportu?" --json
 ```
 
-Przy aktualnych [lokalnych projekcjach](indexes.md) `ask` szuka nazw i aliasów w grafie. Przy luźnym pytaniu korzysta też z wektorów opisów kart i sekcji. Łączy te wskazówki z wyszukiwaniem dosłownym. Przed przekazaniem fragmentów modelowi weryfikuje dokument, wydanie, blok, ścieżkę oraz treść Markdown względem zapisanej ekstrakcji. Pole `retrieval` w JSON wskazuje użyty adapter lub powód użycia wyszukiwania plikowego (`offline`, `stale`). Do podglądu bez generowania odpowiedzi służy `genesis retrieve "Dinah" --workspace demo1`.
+Przy aktualnych [lokalnych projekcjach](indexes.md) `ask` szuka nazw i aliasów w grafie. Przy luźnym pytaniu korzysta też z wektorów opisów kart i sekcji. Łączy te wskazówki z wyszukiwaniem dosłownym. Przed przekazaniem fragmentów modelowi weryfikuje dokument, wydanie, blok, ścieżkę oraz treść Markdown względem zapisanej ekstrakcji. Pole `retrieval` w JSON wskazuje użyty adapter lub powód użycia wyszukiwania plikowego (`offline`, `stale`). Do podglądu bez generowania odpowiedzi służy `genesis retrieve "raport"`.
 
 Domyślnie Genesis używa ustawień `ai` z `genesis.init.json` i lokalnego logowania do CLI dostawcy. Na czas jednego pytania można wybrać `--provider codex` lub `--provider claude`, `--model`, `--effort` i `--language`. Do dostawcy trafiają pytanie, część katalogu, a następnie wybrane oryginalne fragmenty i powiązane wpisy wiedzy. Te wywołania mogą zużywać limit konta. Genesis nie zapisuje pytań ani odpowiedzi w repozytorium.
 
@@ -29,10 +33,10 @@ Domyślnie Genesis używa ustawień `ai` z `genesis.init.json` i lokalnego logow
 Poproś agenta o użycie [genesis-ask](../skills/genesis-ask/SKILL.md). Host może również wywoływać [akcję Go](agents.md) albo obsłużyć zadania w terminalu. Uruchom następujące etapy w prywatnym katalogu tymczasowym, zapisując odpowiedź na każde zadanie w osobnym pliku. Zastąp znaczniki odpowiednimi wartościami `task.ticket`.
 
 ```bash
-q='Jak zmieniono wierszyk o krokodylu w śpiewniku?'
-genesis ask "$q" --workspace demo1 --prepare
-genesis ask "$q" --workspace demo1 --submit plan.json --ticket "<ticket-1>"
-genesis ask "$q" --workspace demo1 --queries plan.json --submit answer.json --ticket "<ticket-2>"
+q='Jakie załączniki są wymagane do raportu?'
+genesis ask "$q" --prepare
+genesis ask "$q" --submit plan.json --ticket "<ticket-1>"
+genesis ask "$q" --queries plan.json --submit answer.json --ticket "<ticket-2>"
 ```
 
 Opcje agentowe zwracają JSON i nie uruchamiają dodatkowego dostawcy. Zachowaj identyczne pytanie, budżet, język i model. [Schematy](GenesisSchemas/ask/README.md) opisują oba pliki i wynik. `status=pending` oznacza kolejne zadanie. Pozostałe wartości kończą przebieg.

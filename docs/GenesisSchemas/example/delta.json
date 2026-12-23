@@ -2,10 +2,10 @@
   "schema": "genesis.delta/v1",
   "run": {
     "schema": "genesis.run/v1",
-    "document_id": "book",
+    "document_id": "opis",
     "revision": 1,
-    "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
-    "extraction_sha256": "f2cce829f794a6d91e0ab580894aaf76aac6e1a83fe51b7b71a6e507605ba688",
+    "source_sha256": "b978881d8afaad594c51875c3ace16c86609499122a3525293d81d7253eb95f7",
+    "extraction_sha256": "1d6fb14b789cc326d949e6f2a4473e4e11a4c1fd789a0bb02c2ea5cc5360b35e",
     "stage": "knowledge",
     "provider": "agent",
     "model": "default",
@@ -14,111 +14,103 @@
     "skill_sha256": "c8787dc775096316b02014bb7db6096a41c8147594a8c8c85896d03e808f1304",
     "response_schema_sha256": "a2bca6d19396890e1a151ab253b0bdcebced2592b8619f22627fb195265e2629",
     "batches": [
-      "9ae917ec034e9f369e7c5c156c258ecc764581c1e273244a28693bd41cb90de7"
+      "0ed395b65d82878232e9fa02a8dbabb3fe153a231a9b272803b1c47334b46243"
     ]
   },
-  "structure_sha256": "5fbb744d335b5ab050cff980c5cd0322009ad9c2392967bc89f6433e6cba5c0e",
+  "structure_sha256": "691a41c7e644bbbaef71927f1e2d1eeb702749f7d86ce8825013e873e63c41cc",
   "status": "proposed",
   "artifacts": [
     {
       "schema": "genesis.artifact/v1",
-      "id": "4f1107b6-eda7-5ca3-908d-99048bdb91ae",
+      "id": "5ea35e97-a358-5f70-b61e-7d4ad35ee164",
       "type": "Person",
-      "label": "Alicja",
+      "label": "Marta",
       "aliases": [],
-      "description": "Bohaterka"
+      "description": "Uczestniczka spotkania."
     },
     {
       "schema": "genesis.artifact/v1",
-      "id": "7766b428-bea1-59c8-9404-149823c81449",
-      "type": "Animal",
-      "label": "Kot",
+      "id": "52f642e1-8342-5c27-b2f8-a80c4d5d8458",
+      "type": "Person",
+      "label": "Jan",
       "aliases": [
-        "Kota"
+        "Jana"
       ],
-      "description": "Zwierzę"
+      "description": "Uczestnik spotkania."
     }
   ],
   "mentions": [
     {
       "schema": "genesis.mention/v1",
-      "id": "2780c106-53cf-5d0c-a407-48d3402a12cf",
-      "artifact": "4f1107b6-eda7-5ca3-908d-99048bdb91ae",
-      "name": "Alicja",
-      "evidence": "9a1bd669-9bf5-51ef-8ce8-0aaecd0d0ef5"
+      "id": "bdd5b488-9379-5093-b188-c1c43639fae9",
+      "artifact": "5ea35e97-a358-5f70-b61e-7d4ad35ee164",
+      "name": "Marta",
+      "evidence": "1c40d170-d694-5097-a4a3-97ea396f30b7"
     },
     {
       "schema": "genesis.mention/v1",
-      "id": "23eaf7a7-8a1a-5d87-8527-b3c5c29ede03",
-      "artifact": "7766b428-bea1-59c8-9404-149823c81449",
-      "name": "Kota",
-      "evidence": "4a1e17fc-544c-5ef1-bbe5-2c415c5d9554"
+      "id": "881c9356-17bf-5652-b227-211fefe0df5c",
+      "artifact": "52f642e1-8342-5c27-b2f8-a80c4d5d8458",
+      "name": "Jana",
+      "evidence": "6ac419ad-bbfb-56cb-b149-68813c02c101"
     }
   ],
   "assertions": [
     {
       "schema": "genesis.assertion/v1",
-      "id": "5ee2e139-1577-5307-bc89-534561db7f32",
-      "subject": "4f1107b6-eda7-5ca3-908d-99048bdb91ae",
+      "id": "32696c84-1e24-549e-9992-f51f1045dfb7",
+      "subject": "5ea35e97-a358-5f70-b61e-7d4ad35ee164",
       "predicate": "spotkała",
-      "value": "Kota",
-      "evidence": "37e8de56-b1ca-5639-ae25-0291fce9b9b8"
+      "value": "Jana",
+      "evidence": "55f15495-d774-5a35-b6a7-30e51ea0ba51"
     }
   ],
   "relations": [
     {
       "schema": "genesis.relation/v1",
-      "id": "a481cbbb-a221-5bbf-bfac-b70ef8b8b152",
-      "subject": "4f1107b6-eda7-5ca3-908d-99048bdb91ae",
+      "id": "c234b84d-6f25-5a7f-b12a-726179890df0",
+      "subject": "5ea35e97-a358-5f70-b61e-7d4ad35ee164",
       "predicate": "spotkała",
-      "target": "7766b428-bea1-59c8-9404-149823c81449",
-      "evidence": "0b69ae71-defb-58fd-81c3-12e1efc39003"
+      "target": "52f642e1-8342-5c27-b2f8-a80c4d5d8458",
+      "evidence": "55f15495-d774-5a35-b6a7-30e51ea0ba51"
     }
   ],
   "evidence": [
     {
       "schema": "genesis.evidence/v1",
-      "id": "9a1bd669-9bf5-51ef-8ce8-0aaecd0d0ef5",
-      "document_id": "book",
+      "id": "1c40d170-d694-5097-a4a3-97ea396f30b7",
+      "document_id": "opis",
       "revision": 1,
-      "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+      "source_sha256": "b978881d8afaad594c51875c3ace16c86609499122a3525293d81d7253eb95f7",
       "fragment": 1,
-      "start_byte": 8,
-      "end_byte": 14,
-      "quote": "Alicja"
+      "start_byte": 11,
+      "end_byte": 16,
+      "quote": "Marta",
+      "section": "Spotkanie"
     },
     {
       "schema": "genesis.evidence/v1",
-      "id": "4a1e17fc-544c-5ef1-bbe5-2c415c5d9554",
-      "document_id": "book",
+      "id": "6ac419ad-bbfb-56cb-b149-68813c02c101",
+      "document_id": "opis",
       "revision": 1,
-      "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+      "source_sha256": "b978881d8afaad594c51875c3ace16c86609499122a3525293d81d7253eb95f7",
       "fragment": 1,
-      "start_byte": 25,
-      "end_byte": 29,
-      "quote": "Kota"
+      "start_byte": 27,
+      "end_byte": 31,
+      "quote": "Jana",
+      "section": "Spotkanie"
     },
     {
       "schema": "genesis.evidence/v1",
-      "id": "37e8de56-b1ca-5639-ae25-0291fce9b9b8",
-      "document_id": "book",
+      "id": "55f15495-d774-5a35-b6a7-30e51ea0ba51",
+      "document_id": "opis",
       "revision": 1,
-      "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
+      "source_sha256": "b978881d8afaad594c51875c3ace16c86609499122a3525293d81d7253eb95f7",
       "fragment": 1,
-      "start_byte": 8,
-      "end_byte": 30,
-      "quote": "Alicja spotkała Kota."
-    },
-    {
-      "schema": "genesis.evidence/v1",
-      "id": "0b69ae71-defb-58fd-81c3-12e1efc39003",
-      "document_id": "book",
-      "revision": 1,
-      "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
-      "fragment": 1,
-      "start_byte": 8,
-      "end_byte": 30,
-      "quote": "Alicja spotkała Kota."
+      "start_byte": 11,
+      "end_byte": 32,
+      "quote": "Marta spotkała Jana.",
+      "section": "Spotkanie"
     }
   ]
 }

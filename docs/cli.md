@@ -45,7 +45,7 @@ W blokach składni `<…>` oznacza wartość do podstawienia, `[…]` element op
 
 | Opcja | Znaczenie i dostępność |
 | --- | --- |
-| `--workspace <nazwa>` | Wybiera alias z rejestru. W katalogu projektu lub jego podkatalogu zwykle zbędna. Dotyczy operacji na projekcie i `ai models`. Wyjątki to `init`, grupa `workspace`, `list --workspaces`, `gc`, `skills`, `ai status`, `ai test` i pomoc. |
+| `--workspace <nazwa>` | Wybiera alias z rejestru. W katalogu projektu lub jego podkatalogu zwykle zbędna. Dotyczy operacji na projekcie i `ai models`. Wyjątki to `init`, `workspace register`, `workspace unregister`, `list --workspaces`, `gc`, `skills`, `ai status`, `ai test` i pomoc. |
 | `--json` | Zwraca dane na standardowym wyjściu. Dostępna poza `init`, grupą `workspace`, `show` i pomocą. `schema export` i wymiana z agentem zawsze zwracają JSON. `status --watch --json` zwraca strumień JSON Lines. |
 
 **Identyfikatory** rozróżniają dokument, jego wydanie, propozycję i obiekt wiedzy.
@@ -140,6 +140,9 @@ Po aktualizacji programu ponów `init` w istniejącym katalogu. Zachowuje UUID p
 ```text
 genesis workspace register [katalog] [--name <alias>] [--move | --copy]
 genesis workspace unregister <alias>
+genesis workspace link <alias> [--workspace <projekt>]
+genesis workspace links [--workspace <projekt>]
+genesis workspace unlink <alias> [--workspace <projekt>]
 ```
 
 `register` wiąże istniejący katalog z rejestrem użytkownika. Przy przeniesieniu lub skopiowaniu folderu zwykle wystarczy `genesis init` w docelowym katalogu. Gdy poprzedniej lokalizacji brakuje i rejestr nie może rozpoznać operacji, wybierz jeden wariant.
@@ -222,8 +225,8 @@ genesis diff serwis --from 1 --to 2 --workspace biblioteka --json
 ### Oryginalna strona PDF
 
 ```sh
-genesis source page wzor-wniosku --workspace innostart-2 --page 19
-genesis source page wzor-wniosku --workspace innostart-2 --page 19 --json
+genesis source page ID --workspace NAZWA --page 19
+genesis source page ID --workspace NAZWA --page 19 --json
 ```
 
 Podaj ID dokumentu oraz fizyczny numer strony od 1, łącznie z okładką. Genesis sprawdza aktualny oryginał PDF i wypisuje bezwzględną ścieżkę lokalnego PNG. `--json` zwraca też dokument, wydanie, numer strony, skróty SHA-256 i `cached`. Samo polecenie działa lokalnie i nie wywołuje AI. Do renderowania potrzebujesz `pdftoppm` z pakietu Poppler w `PATH`, także na Windows. Stan sprawdzisz przez `genesis doctor --json` w `capabilities.pdf_pages`.
@@ -573,12 +576,12 @@ genesis project read <nazwa> --query <fraza> [--limit <n>]
 
 ```bash
 genesis project list
-genesis project build knowledge --workspace demo1 --plan
-genesis project build knowledge --workspace demo1 --workers 2
-genesis project status knowledge --workspace demo1 --json
-genesis project read knowledge index.md --workspace demo1
-genesis project build knowledge --backend both --workspace demo1
-genesis project read knowledge --query "Alicja" --limit 5 --workspace demo1 --json
+genesis project build knowledge --plan
+genesis project build knowledge --workers 2
+genesis project status knowledge --json
+genesis project read knowledge index.md
+genesis project build knowledge --backend both
+genesis project read knowledge --query "raport" --limit 5 --json
 ```
 
 | Opcja | Znaczenie |
@@ -629,8 +632,8 @@ Po uruchomieniu [lokalnych usług](indexes.md) wywołanie bez opcji włącza lub
 `--status` i `--disable` to odrębne operacje. Każdą wykonuj bez `--backend` i `--rebuild`. Żeby potwierdzić aktualność obu baz po analizie, sprawdź status, wybrany backend i fazę. Faza `source` oznacza źródła, `draft` otwarte propozycje, `accepted` zatwierdzoną wiedzę. `current` może dotyczyć również fazy roboczej.
 
 ```bash
-genesis project indexes --workspace demo1 --status --json
-genesis project knowledge --workspace demo1 --plan
+genesis project indexes --status --json
+genesis project knowledge --plan
 ```
 
 ### `genesis project validate`
@@ -663,6 +666,12 @@ genesis instance update ID --revision N [--values FILE | --set JSON] [--complete
 genesis instance record ID --revision N --event TYPE [--note TEXT] [--actor NAME]
 genesis instance history ID [--limit N] [--offset N]
 genesis instance impact ID --path FIELD
+genesis instance impact ID [--schema FILE] [--semantic] [--ai | --prepare]
+genesis instance impact --projection NAME [--schema FILE]
+genesis instance graph-context ID [--view base|extension|merged] [--target NODE ...] [--query TEXT] [--budget N]
+genesis instance ask ID --query TEXT [--view base|extension|merged] [--target NODE ...] [--ai | --prepare]
+genesis instance generate ID --intent TEXT [--target NODE ... | --target-type TYPE [--limit N] [--offset N] | --path FIELD] [--ai | --prepare]
+genesis instance generate ID --plan FILE [--submit REVIEW --ticket TOKEN | --apply --revision N]
 genesis instance context ID --path FIELD [--mode static|hybrid|agentic] [--intent TEXT] [--include-history]
 genesis instance extract ID [--path FIELD] [--pending-only] [--limit N] [--watch --ai] [--actor NAME]
 genesis instance validate ID [--path FIELD] [--semantic] [--mode static|hybrid] [--intent TEXT] [--include-history] [--actor NAME]
@@ -675,6 +684,8 @@ genesis instance graph remove ID --revision N --id ELEMENT
 genesis instance graph export ID [--view base|extension|merged] [--format json|html] [--out FILE]
 genesis instance graph sync ID
 ```
+
+[Generowanie i ocena zmian](instances.md#generowanie-dodatków-i-odpowiedzi) działają w dwóch etapach. Zapis wymaga osobnego `--apply`. Polecenia `instance ask`, `instance generate` i `instance impact ID --semantic` przyjmują `--budget` i opcje agenta. Samo `instance impact ID` porównuje publikacje lokalnie.
 
 CLI domyślnie tworzy [osobne repozytorium instancji](instances.md#osobne-repozytorium-instancji) w `instances/ID/`. Aby wskazać inne ścieżki, użyj `--project-dir KATALOG` oraz `--instance-dir KATALOG`. Przy tworzeniu instancji można wyłączyć inicjalizację Git przez `--no-git`.
 
@@ -689,7 +700,7 @@ CLI domyślnie tworzy [osobne repozytorium instancji](instances.md#osobne-repozy
 ### `genesis search` i `genesis retrieve`
 
 ```text
-genesis search <fraza> [--type <typ>] [--limit <n>] [--offset <n>]
+genesis search <fraza> [--with-links] [--type <typ>] [--limit <n>] [--offset <n>]
 genesis retrieve <fraza> [--limit <n>] [--draft]
 ```
 
@@ -704,8 +715,8 @@ genesis graph <nazwa-lub-alias-lub-uuid> [--depth <n>] [--branches <n>] [--limit
 ```
 
 ```bash
-genesis graph "Czerwona Królowa" --workspace demo1 --depth 2
-genesis graph "Czerwona Królowa" --workspace demo1 --relation tempo --quotes
+genesis graph UUID --depth 2
+genesis graph UUID --relation zawiera --quotes
 ```
 
 [Drzewo powiązań w Neo4j](graph.md) pokazuje zatwierdzone relacje między kartami. Komenda wymaga aktualnego grafu. Dopasowuje całą nazwę, alias lub UUID. Przy kilku pasujących kartach wypisuje UUID do wyboru. Dla luźnego hasła zacznij od `genesis search` lub `genesis retrieve`.
@@ -745,16 +756,15 @@ genesis context <fraza-lub-uuid> [--type <typ>] [--budget <tokeny>]
 
 Zwraca Markdown z dowodami dla agenta. Dodatni `--budget` domyślnie wynosi 4000 szacowanych tokenów, po cztery znaki Unicode na token. Przy wyjściu tekstowym statystyki trafiają do `stderr`. Filtr typu wybiera artefakty określonej klasy. [Nawigacja po wiedzy](navigation.md).
 
-**Przykład z demo1** wykorzystuje UUID zegarka Kapelusznika. W innym workspace wyszukaj własny UUID pierwszym poleceniem.
+Podczas pracy w katalogu workspace wyszukaj hasło z własnych materiałów. W kolejnych poleceniach zastąp `UUID` identyfikatorem wybranej karty.
 
 ```bash
-genesis search "zegarek" --workspace demo1
-genesis retrieve "kto zanurzył zegarek w herbacie" --workspace demo1 --limit 5
-id=74660a6d-3490-5610-a3ce-603044fd72df
-genesis artifact "$id" --workspace demo1
-genesis relations "$id" --depth 2 --limit 10 --workspace demo1
-genesis timeline "$id" --chronological --workspace demo1
-genesis context "zegarek" --budget 1200 --workspace demo1
+genesis search "filtr"
+genesis retrieve "kiedy wymienić filtr" --limit 5
+genesis artifact UUID
+genesis relations UUID --depth 2 --limit 10
+genesis timeline UUID --chronological
+genesis context "filtr" --budget 1200
 ```
 
 ## Pytania do AI
@@ -762,9 +772,12 @@ genesis context "zegarek" --budget 1200 --workspace demo1
 ### `genesis ask` i `genesis research`
 
 ```text
-genesis ask <pytanie> [--budget <tokeny>]
+genesis ask <pytanie> [--budget <tokeny>] [--with-links]
+genesis ask <pytanie> --instance ID [--view base|extension|merged] [--target NODE ...] [--budget N]
 genesis research <pytanie> [--budget <tokeny>] [--rounds <n>] [--timeout <czas>] [--trace]
 ```
+
+Opcja `--with-links` rozszerza `ask` o [bezpośrednie zależności](workspaces.md#połączenia-workspace). Wariant `ask --instance` przekazuje wybrany widok grafu dostawcy, domyślnie z prywatnymi dodatkami. Opcja `--prepare` przygotowuje zadanie lokalnie. Oba warianty wykluczają `--refine`.
 
 Oba polecenia przyjmują [opcje AI](#wspólne-opcje-ai) lub [tryb agentowy](#tryb-agentowy). Korzystają z zatwierdzonych źródeł bieżących wydań i pozostawiają wiedzę bez zmian. W trybie dostawcy pytanie, wybrane dane katalogu i fragmenty trafiają do modelu.
 
@@ -778,15 +791,15 @@ Oba polecenia przyjmują [opcje AI](#wspólne-opcje-ai) lub [tryb agentowy](#try
 | `--trace` | Tylko `research`. Wypisuje na `stderr` etapy, hasła, sposób wyszukiwania i liczbę bloków. |
 
 ```bash
-genesis ask "Co pokazuje zegarek Kapelusznika?" --workspace demo1 --language pl
-genesis research "Porównaj zegarki Królika i Kapelusznika." --workspace demo1 --rounds 3 --trace
+genesis ask "Jak często trzeba wymieniać filtr?" --language pl
+genesis research "Porównaj zalecenia konserwacji w obu instrukcjach." --rounds 3 --trace
 ```
 
-W JSON sprawdź `status` (`answered`, `partial` lub `insufficient`), `sources` i `omitted_blocks`. W `research` dodatkowo `verified` i `rejected_claims`. Przy zadaniu twórczym najpierw ustal przebieg wydarzeń ze źródeł, potem oddziel dopisane dialogi od cytatów. [Próba z kartą interaktywnej sceny w demo1](demo1-scene.md).
+W JSON sprawdź `status` (`answered`, `partial` lub `insufficient`), `sources` i `omitted_blocks`. W `research` dodatkowo `verified` i `rejected_claims`. Przy zadaniu twórczym najpierw ustal przebieg wydarzeń ze źródeł, potem oddziel dopisane dialogi od cytatów.
 
 ## Doskonalenie wiedzy
 
-[Pełny przebieg, model uprawnień i próba na demo1](refinement.md). Każde polecenie `refine` przyjmuje `--workspace nazwa` i zwraca JSON. `ask` i `research` przyjmują opcję `--refine`, która kolejkuje adresy cytowanych bloków. W trybie agentowym podaj ją przy ostatnim wywołaniu.
+[Pełny przebieg i model uprawnień](refinement.md). Każde polecenie `refine` przyjmuje `--workspace nazwa` i zwraca JSON. `ask` i `research` przyjmują opcję `--refine`, która kolejkuje adresy cytowanych bloków. W trybie agentowym podaj ją przy ostatnim wywołaniu.
 
 ```text
 genesis refine list [ID]

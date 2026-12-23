@@ -1,6 +1,6 @@
 # Deklaratywna projekcja v1
 
-[JSON Schema](schema.json) · [Działający przykład INNOSTART](projection.json) · [Pakiet z zależnościami](../projection-bundle/README.md) · [Instrukcja użytkownika](../../projection-designer.md)
+[JSON Schema](schema.json) · [Przykład indeksu pól formularza](projection.json) · [Pakiet z zależnościami](../projection-bundle/README.md) · [Instrukcja użytkownika](../../projection-designer.md)
 
 Jedna definicja opisuje sposób uzyskania plików z zatwierdzonej wiedzy. Walidacja JSON działa offline. [Kompilator](../../../projection/recipe.go) sprawdza dodatkowo dostępność wejść, graf zależności, zgodność pól i kolizje ścieżek.
 
@@ -44,7 +44,7 @@ Jedna definicja opisuje sposób uzyskania plików z zatwierdzonej wiedzy. Walida
 
 `types` wybiera typy początkowe. Opcjonalne `neighbors` dodaje sąsiadów podanych typów po jednym przejściu relacji. Domyślne `inferred` dla jawnego zakresu wynosi `false`. Wybranie `{"graph":{"full":true}}` włącza indeks całego projektu. Bez jawnego zakresu Genesis używa sumy filtrów typów, gdy wszystkie pierwotne źródła to filtrowane `entities` lub `cards`. Ten automatyczny zakres obejmuje również relacje wnioskowane. W pozostałych przypadkach pozostaje pełny indeks.
 
-[Przykład atlasu](../../examples/projections/alicja.atlas.json) oddziela zakres indeksów od zawartości wynikowych plików.
+[Opis budowania indeksów](../../projection-sdk.md#zakres-grafu-i-ponowne-użycie-wyników) wyjaśnia, jak ograniczyć graf bez usuwania danych z plików wynikowych.
 
 ### Własne rozszerzenie
 

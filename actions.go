@@ -184,7 +184,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 			engine.Store = instance.Local{Root: in.Root, NoGit: true}
 		}
 		return engine.Run(ctx, sub, instance.Request{
-			Options: in.Options, ID: in.ID, Name: in.Name, Path: in.Path,
+			Options: in.Options, Query: in.Query, TargetType: in.Type, ID: in.ID, Name: in.Name, Path: in.Path,
 			Revision: in.Revision, Budget: in.Budget, Limit: in.Limit, Offset: in.Offset,
 			Ticket: in.Ticket, Answer: in.Answer, Apply: in.Apply, Language: in.Language,
 		})

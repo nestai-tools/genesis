@@ -2,7 +2,7 @@
 
 [Raport](schema.json) · [Odpowiedź analityka](response.schema.json) · [Odpowiedź recenzenta](../discovery-review/response.schema.json) · [Skill](../../../skills/genesis-discover/SKILL.md)
 
-Genesis lokalnie wykrywa [braki w hierarchii](#hierarchia-obiektów). AI analizuje tutaj wnioski wymagające zestawienia co najmniej dwóch dokumentów. W [przykładzie z Todhuntera](../../demo2-tex.md#relation-discovery) tom I podaje okres publikacji trzech pierwszych rozpraw, a tom II podaje rok publikacji czwartej. Można porównać daty. Same daty nie dowodzą wpływu wcześniejszych prac na późniejszą.
+Genesis lokalnie wykrywa [braki w hierarchii](#hierarchia-obiektów). AI analizuje tutaj wnioski wymagające zestawienia co najmniej dwóch dokumentów. Jeśli jeden dokument podaje okres publikacji trzech pierwszych rozpraw, a drugi podaje datę czwartej, można ustalić ich kolejność, o ile zakresy się nie nakładają. Same daty nie dowodzą wpływu wcześniejszych prac na późniejszą.
 
 Pole `model` wskazuje podstawowy profil przebiegu. Jeśli Genesis wykorzystał odpowiedź modelu zapasowego przy tworzeniu lub recenzji wniosków, raport podaje też `fallback` oraz `fallback_groups` z numerami pierwotnych grup od 1. Dotyczy to również wyników odtworzonych z pamięci podręcznej. [Podział grup i ponawianie](../../process.md#wznowienie-relation-discovery).
 
@@ -21,8 +21,8 @@ Alternatywnie użyj `genesis knowledge discover --prepare` i przekazuj `--submit
 ## Hierarchia obiektów
 
 ```bash
-genesis knowledge discover --workspace innostart-2 --plan
-genesis knowledge discover --workspace innostart-2 --plan --json
+genesis knowledge discover --plan
+genesis knowledge discover --plan --json
 ```
 
 Oba polecenia działają lokalnie. `hierarchy.gaps` wylicza brakujące powiązania z nazwą, typem, UUID dziecka, predykatem i listą UUID kandydatów. Audyt uwzględnia bezpośrednie i zatwierdzone powiązania. Wskaźnik `no_candidate` obejmuje karty bez znanego kandydata. [Structural Discovery](../structural-discovery/README.md) analizuje wszystkie luki, także takie, które wymagają utworzenia nowego kontenera. Liczbę zadań tego etapu pokazuje `genesis knowledge structural-discovery --plan`.

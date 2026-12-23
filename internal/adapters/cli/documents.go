@@ -31,7 +31,7 @@ Options:
 
 Examples:
   genesis list --documents
-  genesis list --workspace demo1 --tag printer-x,service
+  genesis list --workspace <name> --tag printer-x,service
   genesis list --workspaces --all
 `
 

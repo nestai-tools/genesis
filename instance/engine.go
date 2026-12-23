@@ -15,6 +15,21 @@ import (
 
 func hash(v any) string { b, _ := json.Marshal(v); return projection.Hash(b) }
 
+func (s *State) matches(owner, id string) bool {
+	return s.Workspace == owner && s.ID == id && s.Generation == s.Release.Generation && s.Projection == s.Release.Target && hash(s.Definition) == s.DefinitionSHA
+}
+
+func (s *State) checkExclusions(exclude []string) error {
+	for _, ex := range exclude {
+		if _, ok := s.Definition.Fields[ex]; !ok {
+			if _, err := s.Definition.field(ex); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (e Engine) Run(ctx context.Context, action string, q Request) (Result, error) {
 	var out Result
 	if err := ctx.Err(); err != nil {
@@ -36,6 +51,15 @@ func (e Engine) Run(ctx context.Context, action string, q Request) (Result, erro
 	if action == "list" {
 		ids, err := e.Store.List(ctx)
 		return Result{Status: "complete", Instances: ids, Total: len(ids)}, err
+	}
+	if (q.Ticket == "") != (len(q.Answer) == 0) || q.Ticket != "" && e.Generate != nil {
+		return out, errors.New("choose provider or supply a ticket and answer together")
+	}
+	if action == "impact" && q.Path != "" && (q.Name != "" || q.Semantic || q.Ticket != "" || e.Generate != nil) {
+		return out, errors.New("use impact --path alone for field dependencies")
+	}
+	if action == "impact" && q.Path == "" {
+		return e.publicationImpact(ctx, owner, q)
 	}
 	if !validInstanceID(q.ID) {
 		return out, errors.New("use a portable, non-reserved lowercase instance id with letters, digits, _ or -")
@@ -60,7 +84,7 @@ func (e Engine) Run(ctx context.Context, action string, q Request) (Result, erro
 	if err != nil {
 		return out, err
 	}
-	if s.Workspace != owner || s.ID != q.ID || s.Generation != s.Release.Generation || s.Projection != s.Release.Target || hash(s.Definition) != s.DefinitionSHA {
+	if !s.matches(owner, q.ID) {
 		return out, errors.New("invalid instance or workspace mismatch")
 	}
 	if q.Revision != 0 && q.Revision != s.Revision {
@@ -71,21 +95,18 @@ func (e Engine) Run(ctx context.Context, action string, q Request) (Result, erro
 			return out, err
 		}
 	}
-	for _, ex := range q.Exclude {
-		if _, ok := s.Definition.Fields[ex]; !ok {
-			if _, err := s.Definition.field(ex); err != nil {
-				return out, err
-			}
-		}
-	}
-	if (q.Ticket == "") != (len(q.Answer) == 0) || q.Ticket != "" && e.Generate != nil {
-		return out, errors.New("choose provider or supply a ticket and answer together")
+	if err := s.checkExclusions(q.Exclude); err != nil {
+		return out, err
 	}
 	out = Result{Info: s.Info, Status: "complete"}
 	if strings.HasPrefix(action, "graph.") {
 		return e.runGraph(ctx, s, action, q, out)
 	}
 	switch action {
+	case "generate":
+		return e.propose(ctx, s, q, out)
+	case "ask", "graph-context":
+		return e.askGraph(ctx, s, q, out, action == "graph-context")
 	case "read":
 		if q.Path != "" {
 			out.Values = map[string]Value{}
@@ -156,10 +177,14 @@ func (e Engine) Run(ctx context.Context, action string, q Request) (Result, erro
 		}
 		return e.commit(ctx, s, Event{Kind: "interaction." + q.Event, Actor: q.Actor, Note: q.Note}, out)
 	}
+	return e.update(ctx, s, q, out, nil)
+}
+
+func (e Engine) update(ctx context.Context, s *State, q Request, out Result, review []Finding) (Result, error) {
 	if len(q.Values) == 0 && !q.Complete {
 		return out, errors.New("supply values or complete the section")
 	}
-	ev := Event{Kind: "state.changed", Actor: q.Actor, Changes: map[string]json.RawMessage{}, Superseded: map[string]Extraction{}}
+	ev := Event{Kind: "state.changed", GenerationReview: review, Actor: q.Actor, Changes: map[string]json.RawMessage{}, Superseded: map[string]Extraction{}}
 	for path, data := range q.Values {
 		f, err := s.Definition.field(path)
 		if err != nil {
@@ -260,6 +285,10 @@ func (e Engine) migrate(ctx context.Context, s *State, q Request, out Result) (R
 	if err != nil {
 		return out, err
 	}
+	return e.migrateTo(ctx, s, q, out, p)
+}
+
+func (e Engine) migrateTo(ctx context.Context, s *State, q Request, out Result, p projection.Published) (Result, error) {
 	// Keep a graph-only schema even if the new publication has no nodes.
 	// Missing targets must still appear in the migration plan.
 	if s.Definition.GraphOnly && q.Definition == nil && p.Files["instance.json"] == "" && p.Files["fields.json"] == "" {

@@ -294,17 +294,23 @@ Po zatwierdzeniu artefaktów użyj `genesis project validate --workspace library
 
 `genesis init` instaluje skille projektu w `.agents/skills/` i `.claude/skills/`. Polecenie `genesis skills --json` pokazuje akcje i parametry. W sesji otwartej w katalogu projektu poproś agenta o użycie `genesis-structure`, `genesis-knowledge` lub `genesis-projection-designer`. Aplikacje w Go mogą wywoływać akcje przez [`genesis.Invoke`](actions.go).
 
+[Połączenia workspace](docs/workspaces.md#połączenia-workspace) pozwalają wykorzystać wspólną wiedzę w kilku projektach. Po `genesis workspace link prawo --workspace nabor` dodaj `--with-links` do `search` lub `ask`, aby rozszerzyć odczyt.
+
 ### Instancje projekcji
+
+[Od dokumentu do własnej instancji](docs/korzystanie-z-wiedzy.md) wyjaśnia, jak oddzielić wspólną wiedzę od własnych danych, sprawdzić pochodzenie odpowiedzi i ocenić skutki zmiany źródeł.
 
 Instancja może przechowywać wniosek grantowy, wybory czytelnika albo odpowiedzi ucznia. Każda ma własny stan, historię i przypiętą wersję publikacji. Po edycji pola Genesis sprawdza reguły lokalne i wskazuje inne pola, na które wpływa zmiana. Opcjonalna recenzja AI porównuje odpowiedzi ze sobą i z opublikowanymi źródłami.
 
-`genesis instance --help` pokazuje dostępne polecenia. [Wypróbuj przykład z dwoma zadaniami](docs/instances.md), [definicją](docs/examples/grants/instance.json) i [odpowiedziami](docs/examples/grants/values.json). [Projekcje](docs/projection-sdk.md#projekcje-w-repozytorium-workspace) należą do repozytorium workspace. CLI tworzy osobny Git w `instances/<id>/`. Zapisuj i zabezpieczaj te repozytoria osobno. Token API pozwala odczytać instancje w `.genesis/instances/`, w tym prywatne pola i historię.
+[Przewodnik po grafie instancji](docs/instances.md#pytania-do-grafu-instancji) pokazuje pytania z cytatami, generowanie prywatnych dodatków i ocenę konsekwencji nowej publikacji. Propozycję z `instance generate` zapisuje się po sprawdzeniu przez `--apply`.
+
+`genesis instance --help` pokazuje dostępne polecenia. [Opis instancji](docs/instances.md) obejmuje reguły formularzy, historię i migracje. [Projekcje](docs/projection-sdk.md#projekcje-w-repozytorium-workspace) należą do repozytorium workspace. CLI tworzy osobny Git w `instances/<id>/`. Zapisuj i zabezpieczaj te repozytoria osobno. Token API pozwala odczytać instancje w `.genesis/instances/`, w tym prywatne pola i historię.
 
 ### Doskonalenie wiedzy podczas pracy
 
 Opcja `--refine` przy `ask` lub `research` zapisuje adresy cytowanych bloków w kolejce. Treść pytania i odpowiedzi pozostaje poza kolejką. Sprawdź ją przez `genesis refine list`. Polecenie `genesis refine run --mode auto-review --limit 4 --ai` uruchamia wykrywanie i recenzję odkryć u skonfigurowanego dostawcy. Publikacja jest osobnym krokiem. Automatyczna publikacja wymaga lokalnej oceny jakości modelu i obejmuje wyłącznie zweryfikowane odsyłacze nawigacyjne.
 
-[Przebieg, uprawnienia i przykład z demo1](docs/refinement.md) · [Decision Model SDK](evolution/guard.go)
+[Przebieg i uprawnienia](docs/refinement.md) · [Decision Model SDK](evolution/guard.go)
 
 ## Lokalne API
 
@@ -364,7 +370,7 @@ Polecenie `genesis help` pokazuje listę komend, a `genesis <polecenie> --help` 
 - [Relation Discovery](docs/GenesisSchemas/discovery/README.md) · [Temporal](docs/GenesisSchemas/temporal/README.md) · [Temporal Discovery](docs/GenesisSchemas/temporal-discovery/README.md)
 - [Indeksy](docs/indexes.md) · [Graf](docs/graph.md) · [Kontekst](docs/navigation.md) · [Odpowiedzi z cytatami](docs/ask.md) · [Badanie źródeł](docs/research.md)
 - [Agenci](docs/agents.md) · [Projektowanie projekcji](docs/projection-designer.md) · [Projection SDK i Runtime](docs/projection-sdk.md) · [Walidacja](docs/validation.md) · [HTTP i SSE](docs/serve.md)
-- [Porównanie trzech książek](docs/demo1-queries.md) · [Interaktywna scena](docs/demo1-scene.md) · [Przykład naboru grantowego](docs/grantoza.md)
+- [Pytania z cytatami](docs/ask.md) · [Badanie źródeł](docs/research.md) · [Przykład naboru grantowego](docs/grantoza.md)
 - [Plan i stan realizacji](docs/roadmap.md) · [Otwarte zadania](docs/TODO.md) · [Historia zmian](CHANGELOG.md)
 
 ## Licencja

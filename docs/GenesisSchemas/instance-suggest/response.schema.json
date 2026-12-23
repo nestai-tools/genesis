@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "value_json"
+  ],
+  "properties": {
+    "value_json": {
+      "type": "string"
+    }
+  }
+}

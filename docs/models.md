@@ -4,8 +4,8 @@
 
 ```bash
 genesis ai models
-genesis ai models --workspace demo1 --provider codex
-genesis ai models --workspace demo1 --provider claude --json
+genesis ai models --provider codex
+genesis ai models --provider claude --json
 ```
 
 | Etap | Codex CLI | Claude Code |
@@ -73,16 +73,10 @@ Przypisanie modelu do `knowledge.crosscheck`, `knowledge.verify` lub `knowledge.
 Zwykły przebieg wykorzystuje zwalidowane wyniki dla bieżącego modelu i poziomu rozumowania. W kontrolowanym wznowieniu można jawnie dopuścić inny profil tego samego dostawcy i języka.
 
 ```bash
-genesis knowledge crosscheck --workspace demo1 --mode adaptive --plan
-genesis knowledge crosscheck --workspace demo1 --mode adaptive --auto \
+genesis knowledge crosscheck --mode adaptive --plan
+genesis knowledge crosscheck --mode adaptive --auto \
   --provider codex --model gpt-6.2-sol --effort medium --workers 8 \
   --reuse-from default:medium
 ```
 
 Genesis najpierw sprawdza bieżący profil, a następnie wskazane profile w kolejności po przecinku. Dla każdej partii odtwarza klucz z dokładnego wejścia, instrukcji, schematu oraz wcześniejszych ustawień. Ponownie waliduje zapisane odpowiedzi i zachowuje podział trudnych partii. Wyniki pozostają w oryginalnej pamięci podręcznej. `coverage.model` identyfikuje model nowych wywołań, a `coverage.reuse_from` zawiera dopuszczone wcześniejsze ustawienia. Licznik `reused` oznacza całe partie odtworzone z pamięci. Przy niezależnym porównaniu modeli pomiń `--reuse-from`.
-
-## Próba w demo1
-
-W próbie z 16 grudnia 2026 r. dla 32 zaplanowanych partii zachowano 18 partii ze starszego przebiegu `default:medium`. Wśród pozostałych 14 partii `gpt-6-luna low` zwrócił 12 całkowicie pustych wyników. Jedna partia pozostała nieukończona, a w jednej trzy z czterech odpowiedzi po podziale były puste. Wynik pusty jest dozwolony przez schemat. Nie stanowi potwierdzenia, że w tekście nie ma istotnych miejsc.
-
-Osobna próba `gpt-6-luna medium` użyła oryginalnych wejść dwóch partii, bez ponowień i bez zmiany raportu. Dla partii 10 model zwrócił 7 uwag, z których 4 przeszły walidację oddzielnie. Dla partii 19 zwrócił 227 uwag, z których 8 przeszło oddzielnie. Obie kompletne odpowiedzi zostałyby odrzucone. Częstym błędem była polska nazwa zamiast dosłownej formy z angielskiego cytatu. To pomiar zgodności odpowiedzi z wymaganiami Genesis na dwóch konkretnych wejściach. Jakość merytoryczna i koszt wymagają odrębnej oceny.

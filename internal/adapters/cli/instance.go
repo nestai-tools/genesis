@@ -25,7 +25,10 @@ const instanceUsage = `Usage: genesis instance <command> [id] [options]
   update     Patch --values from a file or --set JSON at --revision.
   record     Append an interaction at --revision.
   history    Read a page of events in revision order.
-  impact     Trace the fields affected by a change at --path.
+  impact     Trace --path or compare a new publication for ID or --projection NAME.
+  graph-context  Inspect selected --view and optional --target node(s) offline.
+  ask        Ask --query about an instance graph. Use --ai or --prepare.
+  generate   Propose graph additions or a field answer and review before --apply.
   context    Assemble context for --path in static, hybrid or agentic mode.
   validate   Check local rules or request a semantic review.
   extract    Derive claims for changed answers or watch the pending queue.
@@ -33,6 +36,10 @@ const instanceUsage = `Usage: genesis instance <command> [id] [options]
   migrate    Preview a new publication or apply a reviewed plan.
 
 Commands return JSON by default. Use <command> --help for options.`
+
+func graphTargetFlags(f *flag.FlagSet, targets *[]string) {
+	f.Func("target", "Focus on this node and its neighbors. Repeat for multiple nodes.", func(id string) error { *targets = append(*targets, id); return nil })
+}
 
 func runInstance(args []string, out, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -49,7 +56,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 	}
 	action := "instance." + cmd
 	var in genesis.Input
-	var selected, schema, values, inline, submit, destination string
+	var selected, schema, values, inline, submit, destination, plan string
 	var provider, prepare, watch bool
 	f := flag.NewFlagSet("instance "+cmd, flag.ContinueOnError)
 	f.SetOutput(stderr)
@@ -58,7 +65,23 @@ func runInstance(args []string, out, stderr io.Writer) int {
 	f.StringVar(&in.InstanceDir, "instance-dir", "", "Override the default private instances/<id> directory.")
 	f.Bool("json", false, "Write JSON (default).")
 	switch cmd {
-	case "list", "read", "context", "impact":
+	case "list", "read", "context":
+	case "impact":
+		f.BoolVar(&in.Semantic, "semantic", false, "Review affected additions and answers for one instance without migrating.")
+		f.StringVar(&in.Name, "projection", "", "Compare all instances of this projection with the current publication.")
+	case "generate":
+		f.StringVar(&in.Type, "target-type", "", "Select original nodes by type in stable ID order.")
+		f.IntVar(&in.Limit, "limit", 0, "Maximum number of --target-type nodes in this batch.")
+		f.IntVar(&in.Offset, "offset", 0, "Skip this many --target-type nodes.")
+		f.StringVar(&in.Intent, "intent", "", "Goal for the draft.")
+		f.StringVar(&plan, "plan", "", "JSON output of the draft or reviewed preview.")
+		f.BoolVar(&in.Apply, "apply", false, "Commit the reviewed --plan at --revision without another model call.")
+	case "ask", "graph-context":
+		f.StringVar(&in.View, "view", "merged", "base, extension or merged.")
+		f.StringVar(&in.Query, "query", "", "Graph question or context search terms.")
+		if cmd == "graph-context" {
+			f.IntVar(&in.Budget, "budget", 0, "Context token budget.")
+		}
 	case "graph.read", "graph.export", "graph.add-node", "graph.add-edge", "graph.annotate", "graph.remove", "graph.sync":
 		instanceGraphFlags(f, cmd, &in, &destination)
 	case "create":
@@ -85,13 +108,16 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		fmt.Fprintln(stderr, instanceUsage)
 		return 2
 	}
-	if cmd == "create" || cmd == "migrate" {
+	if cmd == "generate" || cmd == "ask" || cmd == "graph-context" {
+		graphTargetFlags(f, &in.Targets)
+	}
+	if cmd == "create" || cmd == "migrate" || cmd == "impact" {
 		f.StringVar(&schema, "schema", "", "Instance definition JSON file.")
 	}
 	if cmd == "extract" || cmd == "history" {
 		f.IntVar(&in.Limit, "limit", 0, "Maximum batch or page size (1..1000).")
 	}
-	if cmd == "read" || cmd == "context" || cmd == "impact" || cmd == "extract" || cmd == "validate" {
+	if cmd == "generate" || cmd == "read" || cmd == "context" || cmd == "impact" || cmd == "extract" || cmd == "validate" {
 		f.StringVar(&in.Path, "path", "", "Field id or field/row-id.")
 	}
 	if cmd != "list" && cmd != "history" && cmd != "read" && cmd != "impact" {
@@ -107,9 +133,11 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		f.StringVar(&in.Intent, "intent", "", "Purpose of the request.")
 		f.BoolVar(&in.IncludeHistory, "include-history", false, "Include related actions and interaction notes.")
 	}
-	if cmd == "context" || cmd == "extract" || cmd == "validate" {
+	if cmd == "impact" || cmd == "generate" || cmd == "ask" || cmd == "context" || cmd == "extract" || cmd == "validate" {
 		f.IntVar(&in.Budget, "budget", 0, "Estimated token budget for context items or extraction data.")
-		f.Func("exclude", "Exclude a field or row. Repeat to exclude more.", func(s string) error { in.Exclude = append(in.Exclude, s); return nil })
+		if cmd != "ask" {
+			f.Func("exclude", "Exclude a field or row. Repeat to exclude more.", func(s string) error { in.Exclude = append(in.Exclude, s); return nil })
+		}
 		f.BoolVar(&provider, "ai", false, "Send selected content to the configured provider.")
 		f.StringVar(&in.Provider, "provider", "", "AI provider (codex or claude).")
 		f.StringVar(&in.Model, "model", "", "Override the stage model.")
@@ -131,8 +159,9 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		args = f.Args()[1:]
 	}
 	invalid := func(msg string) int { fmt.Fprintln(stderr, action+": "+msg); return 2 }
-	if cmd == "list" && len(pos) != 0 || cmd != "list" && len(pos) != 1 {
-		return invalid("expected one instance id except for list")
+	batch := cmd == "list" || cmd == "impact" && in.Name != "" && in.Path == ""
+	if batch && len(pos) != 0 || !batch && len(pos) != 1 {
+		return invalid("expected one instance id except for list or impact --projection")
 	}
 	if len(pos) > 0 {
 		in.ID = pos[0]
@@ -141,6 +170,22 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		return invalid("--projection required")
 	}
 
+	if cmd == "generate" && in.Apply && (provider || prepare || submit != "" || plan == "") {
+		return invalid("--apply requires --plan without a model")
+	}
+	if plan != "" {
+		raw, err := os.ReadFile(plan)
+		if err != nil {
+			return fail(stderr, action, err)
+		}
+		var preview struct {
+			Plan *instance.GenerationPlan `json:"generation_plan"`
+		}
+		if err = json.Unmarshal(raw, &preview); err != nil || preview.Plan == nil {
+			return invalid("expected generate output with generation_plan")
+		}
+		in.GenerationPlan = preview.Plan
+	}
 	if inline != "" && values != "" {
 		return invalid("choose --values or --set")
 	}
@@ -150,7 +195,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 	if cmd == "context" && (provider || prepare || submit != "") && in.Mode != "agentic" {
 		return invalid("AI requires --mode agentic")
 	}
-	if cmd == "validate" && (provider || prepare || submit != "") {
+	if (cmd == "impact" || cmd == "validate") && (provider || prepare || submit != "") {
 		in.Semantic = true
 	}
 	if watch {

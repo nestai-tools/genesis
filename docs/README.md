@@ -6,6 +6,10 @@ Genesis przechowuje dokumenty i ich historię w Git. Z pomocą AI tworzy indeksy
 
 ## Jak korzystać z dokumentacji
 
+**[Od dokumentu do własnej instancji](korzystanie-z-wiedzy.md)**
+
+Zacznij tutaj, jeśli chcesz ustalić, co zespół powinien przechowywać wspólnie i co należy do poszczególnych użytkowników. Przewodnik wyjaśnia, jak sprawdzić [źródło odpowiedzi](korzystanie-z-wiedzy.md#skąd-pochodzi-odpowiedź), ocenić [skutki zmian](korzystanie-z-wiedzy.md#co-się-stanie-po-zmianie) i [korzystać z wiedzy drugiego projektu](korzystanie-z-wiedzy.md#kiedy-połączyć-dwa-workspace).
+
 [Instancje projekcji](instances.md) · [Schemat definicji](GenesisSchemas/instance/README.md) · [SDK instancji](../instance/types.go) · [Silnik i migracje](../instance/engine.go) · [Przykładowy formularz](examples/grants/instance.json)
 
 [Lokalny serwer HTTP i SSE](serve.md) · [Wydania na GitHubie](releases.md)
@@ -16,7 +20,7 @@ Integrację aplikacji obsługują [polecenie serve](../internal/adapters/cli/ser
 
 Obsługę instalacji znajdziesz w [CLI](../internal/adapters/cli/system.go) i [warstwie usług](../system.go). [Konfiguracja](../internal/system/config.go), [Compose](../internal/system/services.go) i [kolejka indeksów](../analysis/offline.go) są niezależne od dostawcy AI.
 
-**[Projekcje krok po kroku](projections.md)** · [Projektowanie z AI](projection-designer.md) · [Projection SDK i Runtime](projection-sdk.md) · [Grantoza i Genesis · projekt integracji i próba na INNOSTART](grantoza.md)
+**[Projekcje krok po kroku](projections.md)** · [Projektowanie z AI](projection-designer.md) · [Projection SDK i Runtime](projection-sdk.md) · [Grantoza i Genesis · projekt integracji](grantoza.md)
 
 | Cel | Gdzie zajrzeć |
 | --- | --- |
@@ -31,7 +35,7 @@ Obsługę instalacji znajdziesz w [CLI](../internal/adapters/cli/system.go) i [w
 | Znaleźć fragment lub uzyskać odpowiedź | [Nawigacja](navigation.md), [drzewo relacji i cytaty](graph.md), [opcjonalne indeksy](indexes.md), [odpowiedzi z cytatami](ask.md), [badanie wielu źródeł](research.md) |
 | Przygotować widok dla aplikacji | [Chronologia z akt](projections.md#chronologia-z-akt), [godziny z cytatów](projections.md#godziny-z-cytatów), [odczyt publikacji](projections.md#odczyt-w-aplikacji), [przenoszenie między projektami](projections.md#aktualizacja-i-przenoszenie) |
 | Zintegrować aplikację lub agenta | [Katalog CLI i akcji Go](features.md#katalog-akcji), [skille i przyciski](agents.md), [Genesis Knowledge Schema v1](GenesisSchemas/README.md), [dane przykładowe](GenesisSchemas/example/README.md), [mapa kodu](#co-działa) |
-| Ocenić wyniki prób | [Walidacja odbudowy](validation.md), [trzy książki w demo1](demo1-queries.md), [karta sceny i test w czacie](demo1-scene.md), [koszt Cross-check](crosscheck-cost.md), [dwa tomy w demo2](demo2-tex.md) |
+| Sprawdzić jakość wyników | [Walidacja odbudowy](validation.md), [cytaty i źródła](ask.md), [weryfikacja odpowiedzi](research.md), [koszt Cross-check](crosscheck-cost.md) |
 
 ## Jak powstaje odpowiedź
 
@@ -58,7 +62,7 @@ flowchart TD
     I --> J["Odpowiedź z odnośnikami do wydań"]
 ```
 
-Na przykład w pytaniu o bieganie dopasowanie opisu pomaga znaleźć scenę. Odpowiedź można uzasadnić dopiero po odczytaniu wypowiedzi postaci w tekście. [Próba z Qwen3](research.md#próba-z-qwen3-na-haśle-o-bieganiu) pokazuje wyniki obu kroków.
+Na przykład hasło „wymiana filtra” może prowadzić do karty urządzenia. Aby uzasadnić zalecany termin wymiany, sprawdź oryginalny fragment instrukcji. [Jak ocenić wynik porównania](research.md#jak-ocenić-wynik-porównania) opisuje weryfikację kilku źródeł.
 
 Aplikacja udostępnia te same operacje przez [CLI](../internal/adapters/cli/cli.go) i [interfejs Go](../actions.go). [Skille](agents.md) podpowiadają agentowi, jak je wykorzystać. Dostawca AI zwraca propozycje, a Genesis sprawdza ich format, odwołania i zgodność cytatów ze źródłem. Ocenę znaczenia i rozstrzygnięcia tożsamości zachowuje [przegląd wiedzy](knowledge.md).
 
@@ -110,9 +114,9 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | [Kontrola wszystkich dokumentów i korekty](knowledge.md) | `genesis-crosscheck` · `knowledge crosscheck`, `knowledge revise` | [Pełny przegląd](../analysis/crosscheck.go), [korekta](../analysis/revise.go) |
 | [Widoczny indeks dokumentu](GenesisSchemas/projection/README.md) | `genesis-project` · `project markdown <id>` | [Markdown i manifest](../analysis/project.go), [publikacja w Git](../internal/workspace/projection.go) |
 | [Projekcje zatwierdzonej wiedzy](navigation.md#budowa-i-aktualizacja) | `genesis-project` · `project knowledge` | [Silnik](../projection/build.go), [widoki](../analysis/projections.go), [publikacja](../analysis/build_views.go) |
-| [Walidator odbudowy i wynik demo1](validation.md) | `genesis-project` · `project validate` | [Porównanie](../analysis/validate.go), [historia Git](../internal/workspace/replay.go), [tymczasowe indeksy](../projection/indexes/trial.go), [test](../analysis/validate_test.go) |
+| [Walidator odbudowy](validation.md) | `genesis-project` · `project validate` | [Porównanie](../analysis/validate.go), [historia Git](../internal/workspace/replay.go), [tymczasowe indeksy](../projection/indexes/trial.go), [test](../analysis/validate_test.go) |
 | [Nawigacja i dobór kontekstu](navigation.md) | `genesis-navigate` · `search`, `artifact`, `relations`, `timeline`, `context` | [Odczyt](../analysis/view.go), [zapytania](../analysis/navigate.go), [testy](../analysis/navigation_test.go) |
-| [Odpowiedzi z cytatami](ask.md) · [test demo1](demo1-queries.md) | `genesis-ask` · `ask "<question>"` | [Plan i walidacja](../analysis/ask.go), [dobór źródeł](../analysis/ask_context.go), [CLI](../internal/adapters/cli/ask.go), [testy](../analysis/ask_test.go) |
+| [Odpowiedzi z cytatami](ask.md) | `genesis-ask` · `ask "<question>"` | [Plan i walidacja](../analysis/ask.go), [dobór źródeł](../analysis/ask_context.go), [CLI](../internal/adapters/cli/ask.go), [testy](../analysis/ask_test.go) |
 
 Katalog `genesis skills --json` udostępnia 61 akcji. `init` instaluje 27 skilli, w tym `genesis-versions` z samymi instrukcjami pracy w Git. [Katalog](../skills/catalog.go) definiuje nazwy i parametry akcji. [Interfejs Go](../actions.go) i [CLI](../internal/adapters/cli/cli.go) korzystają ze wspólnych funkcji [workspace](../genesis.go) oraz pakietów [analysis](../analysis/) i [ai](../ai/).
 

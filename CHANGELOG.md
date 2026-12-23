@@ -1,5 +1,11 @@
 # Historia zmian
 
+## 2026-12-23 · Pytania, generowanie i zależności workspace
+
+- [Instancje](docs/instances.md#pytania-do-grafu-instancji) obsługują pytania do wybranej warstwy grafu, propozycje dodatków i odpowiedzi z recenzją oraz raporty wpływu publikacji przed migracją.
+- [Połączenia workspace](docs/workspaces.md#połączenia-workspace) rozszerzają wyszukiwanie i pytania o jawnie wskazane źródła z identyfikacją projektu i wydania.
+
+
 ## 2026-12-22 · Graf instancji i osobne repozytoria
 
 - [Projekcje workspace](docs/projection-sdk.md#projekcje-w-repozytorium-workspace) korzystają z Git workspace. Nowe instancje lokalne mają własny Git w `instances/<id>/`. CLI odnajduje je po ID i nadal obsługuje wcześniejszy magazyn.
@@ -8,7 +14,7 @@
 
 ## 2026-12-22 · Przyrostowe projekcje
 
-- [Projection SDK](docs/projection-sdk.md#atlas-lokacji-krok-po-kroku) filtruje wejścia, ponownie wykorzystuje karty Markdown i identyczne wyniki między projekcjami. Adapter może wskazać konkretne pliki. Receptury obsługują zakres grafu, aktualizacje przyrostowe Neo4j i liczniki w `status --watch`.
+- [Projection SDK](docs/projection-sdk.md#zakres-grafu-i-ponowne-użycie-wyników) filtruje wejścia, ponownie wykorzystuje karty Markdown i identyczne wyniki między projekcjami. Adapter może wskazać konkretne pliki. Receptury obsługują zakres grafu, aktualizacje przyrostowe Neo4j i liczniki w `status --watch`.
 
 ## 2026-12-22 · Aktualizacje Neo4j
 
@@ -74,7 +80,7 @@
 ## 2026-12-18 · Doskonalenie wiedzy
 
 - [Etap H](docs/refinement.md) łączy opcjonalną kolejkę adresów źródeł z wykrywaniem nowych odsyłaczy, niezależną recenzją, rejestrem jakości i kontrolą publikacji.
-- Dodano polecenia `refine`, akcje HTTP, skill `genesis-refine` i [Decision Model SDK](evolution/guard.go). Na kopii `demo1` sprawdzono odrzucenie duplikatu, publikację i wycofanie odsyłacza do bloku 138.
+- Dodano polecenia `refine`, akcje HTTP, skill `genesis-refine` i [Decision Model SDK](evolution/guard.go). Na kopii workspace sprawdzono odrzucenie duplikatu, publikację i wycofanie odsyłacza do bloku 138.
 
 ## 2026-12-18 · Instancje projekcji
 
@@ -118,7 +124,7 @@
 
 - [Usługa kodująca](docs/indexes.md#qwen3-i-niezależność-od-partii) przetwarza każdy fragment osobno w ONNX. Żądania HTTP nadal mogą zawierać wiele tekstów. Dodano testy składu i kolejności partii.
 - Zmiana wersji kodera na `u8-single-v2` odłącza poprzednie wektory od nowej pamięci podręcznej. Starsze generacje mają status `stale` do pierwszego odświeżenia przez `genesis project indexes`.
-- [Powtórka próby w demo1](docs/validation.md#wynik-po-zmianie-kodera) dała zgodne 529 par wektorów i 18 porównań zapytań. Wcześniej 522 pary przekraczały próg odległości kosinusowej.
+- [Powtórka walidacji](docs/validation.md) dała zgodne 529 par wektorów i 18 porównań zapytań. Wcześniej 522 pary przekraczały próg odległości kosinusowej.
 
 ## 2026-12-17 · Walidacja projekcji z historii Git
 
@@ -128,7 +134,7 @@
 ## 2026-12-17 · Przewodnik po CLI i przykład pracy z agentem
 
 - [Dokumentacja poleceń](docs/cli.md) obejmuje składnię, opcje, wartości domyślne, skutki zapisu, sterowanie przebiegiem i obsługę zadań agenta.
-- [Indeks projektu](docs/README.md) prowadzi do przykładów analizy etapami, diagnostyki i [interaktywnej sceny z demo1](docs/demo1-scene.md). Przykładowa karta JSON oddziela materiał źródłowy od reakcji dopisanych dla słuchacza.
+- [Indeks projektu](docs/README.md) opisuje analizę etapami i diagnostykę. W osobnym projekcie przetestowano interaktywną scenę. Przykładowa karta JSON oddziela materiał źródłowy od reakcji dopisanych dla słuchacza.
 
 ## 2026-12-17 · Zmiana liczby workerów w trakcie pracy
 
@@ -216,7 +222,7 @@
 
 - Zwykłe `plan` i `process` pomijają pełne porównanie źródeł. [Reconcile](docs/process.md#opcjonalny-reconcile) można zlecić przez `--reconcile` lub samodzielnie przez `knowledge reconcile`. Zapisane aktualne raporty pozostają dostępne. W JSON `reconcile_enabled` dotyczy planu, a `reconcile` wskazuje raport.
 - [Instrukcja dla modelu](skills/genesis-reconcile/SKILL.md) wymaga uwzględnienia autorów wypowiedzi i znaczenia porównywanej cechy. Nowa instrukcja zmienia klucz pamięci podręcznej dla niezakończonych partii Reconcile. Dotychczasowe pliki pozostają na dysku.
-- [Plan `enhance`](docs/TODO.md#porównanie-pojedynczych-twierdzeń-w-enhance) obejmuje ocenę wybranych twierdzeń z kontekstem i oba przykłady testowe.
+- [Plan `enhance`](docs/TODO.md#porównanie-pojedynczych-twierdzeń) obejmuje ocenę wybranych twierdzeń z kontekstem i oba przykłady testowe.
 
 ## 2026-12-16 · Cross-check na żądanie
 
@@ -256,13 +262,13 @@
 
 - [Temporal](docs/GenesisSchemas/temporal/README.md) wydobywa zdarzenia i okresy obowiązywania, weryfikuje je w osobnym przebiegu i udostępnia chronologię przez `timeline` z filtrami lat.
 - [Reconcile](docs/GenesisSchemas/reconcile/README.md) porównuje informacje o wspólnych artefaktach w różnych dokumentach. Zachowuje oba cytaty, ocenę AI i historię ręcznych korekt.
-- Oba etapy działają w `process` i osobno przez CLI, skille oraz akcje Go. TUI pokazuje postęp, `ask` może cytować zweryfikowane daty i obie strony sporu. [Test na próbce](docs/demo2-tex.md#temporal-i-reconcile) rozróżnia rocznik i datę publikacji.
+- Oba etapy działają w `process` i osobno przez CLI, skille oraz akcje Go. TUI pokazuje postęp, `ask` może cytować zweryfikowane daty i obie strony sporu. Test na próbce rozróżnia rocznik i datę publikacji.
 
 ## 2026-12-16 · Relation Discovery
 
 - [Odkrywanie relacji](docs/GenesisSchemas/discovery/README.md) działa jako etap `process`, komenda `knowledge discover` i akcja skilla `genesis-discover`. Osobny przebieg AI recenzuje propozycje. Każda decyzja ma uzasadnienie i obsługuje korektę przez `--override`.
 - Karty, `relations` i `ask` wyróżniają zatwierdzone wnioski jako `inferred` i wskazują cytaty z co najmniej dwóch dokumentów. TUI pokazuje grupy i decyzje recenzenta.
-- [Test na fragmentach obu tomów Todhuntera](docs/demo2-tex.md#relation-discovery) sprawdza kolejność publikacji, odrzucenie hipotezy o wpływie i wznowienie bez duplikatów.
+- Test na fragmentach obu tomów Todhuntera sprawdza kolejność publikacji, odrzucenie hipotezy o wpływie i wznowienie bez duplikatów.
 
 ## 2026-12-15 · Liczniki wiedzy na żywo
 
@@ -313,7 +319,7 @@
 
 - [`genesis ask`](docs/ask.md) oraz akcja `ask` i skill `genesis-ask` obsługują planowanie wyszukiwania i syntezę odpowiedzi przez AI. Genesis sprawdza adresy i treść cytatów w aktualnych źródłach.
 - Podział tekstu preformatowanego wykrywa przerwy między utworami. Dotychczasowe mapy bloków zachowują numerację. `knowledge revise` umożliwia też korektę opisu proponowanego artefaktu.
-- [Test trzech książek](docs/demo1-queries.md) obejmuje kontrolę między dokumentami, automatyczny przegląd tożsamości i porównanie wierszy ze śpiewnikiem.
+- Test trzech książek obejmuje kontrolę między dokumentami, automatyczny przegląd tożsamości i porównanie wierszy ze śpiewnikiem.
 
 ## 2026-12-15 · Obrazy w źródłach
 

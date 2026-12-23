@@ -68,6 +68,19 @@ func TestInstanceActions(t *testing.T) {
 	call(readonly, 403, add)
 	call(s, 200, add)
 	call(s, 409, add)
+	call(readonly, 404, `{"action":"instance.ask","input":{"id":"personal","query":"Private state?"}}`)
+	call(s, 404, `{"action":"instance.generate","input":{"id":"personal","intent":"Change state"}}`)
+	call(readonly, 403, `{"action":"instance.generate","input":{"id":"map","intent":"Change state"}}`)
+	call(readonly, 400, `{"action":"search","input":{"query":"test","with_links":true}}`)
+	if got := call(readonly, 200, `{"action":"instance.ask","input":{"id":"map","query":"Object?"}}`); !strings.Contains(got, "Compass") || !strings.Contains(got, "ticket") {
+		t.Fatal(got)
+	}
+	if got := call(s, 200, `{"action":"instance.generate","input":{"id":"map","targets":["compass"],"intent":"Describe"}}`); !strings.Contains(got, "Compass") || !strings.Contains(got, "ticket") {
+		t.Fatal(got)
+	}
+	if got := call(readonly, 200, `{"action":"instance.impact","input":{"name":"knowledge"}}`); strings.Contains(got, "personal") || !strings.Contains(got, "unchanged") {
+		t.Fatal(got)
+	}
 	call(readonly, 403, `{"action":"instance.graph.sync","input":{"id":"map"}}`)
 	if got := call(readonly, 200, `{"action":"instance.graph.read","input":{"id":"map","view":"extension"}}`); !strings.Contains(got, "Compass") {
 		t.Fatal(got)

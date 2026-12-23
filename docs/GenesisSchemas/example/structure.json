@@ -2,39 +2,39 @@
   "schema": "genesis.structure/v1",
   "run": {
     "schema": "genesis.run/v1",
-    "document_id": "book",
+    "document_id": "opis",
     "revision": 1,
-    "source_sha256": "5eeaadd9aaec78de0d60e24935b7f7664ac93439184086f1fadadf636bc2be77",
-    "extraction_sha256": "f2cce829f794a6d91e0ab580894aaf76aac6e1a83fe51b7b71a6e507605ba688",
+    "source_sha256": "b978881d8afaad594c51875c3ace16c86609499122a3525293d81d7253eb95f7",
+    "extraction_sha256": "1d6fb14b789cc326d949e6f2a4473e4e11a4c1fd789a0bb02c2ea5cc5360b35e",
     "stage": "structure",
     "provider": "agent",
     "model": "default",
     "effort": "",
     "language": "pl",
-    "skill_sha256": "1dc559cea1c3bf54c3df52475b93996bb50486a7b0bfefc54f9b65c57bc74f1d",
+    "skill_sha256": "1ab824c170c53b75526c46f423680cac553b71b5c71fe1ab478ce6b3b42baf5c",
     "response_schema_sha256": "41dc34db5ea40945e3b2dd976151bf2bb4d0b8faeba9fe8e52aa26f80d495b4f",
     "batches": [
-      "340f12302b7ea5efacf7b82275d9b0cca238d8eb23979605f3f1d0928687de51"
+      "e453a6fcb062c2268a341e08c446b166c02415e754667954f632c6e80c754de2"
     ]
   },
-  "document_type": "opowiadanie",
+  "document_type": "notatka",
   "blocks": [
     {
       "id": 1,
       "fragment": 1,
       "start_byte": 0,
-      "end_byte": 30
+      "end_byte": 32
     }
   ],
   "sections": [
     {
       "first": 1,
       "last": 1,
-      "title": "Na łące",
-      "kind": "scena",
-      "summary": "Spotkanie Alicji z Kotem.",
+      "title": "Spotkanie",
+      "kind": "opis",
+      "summary": "Spotkanie Marty z Janem.",
       "topics": [
-        "łąka"
+        "spotkanie"
       ]
     }
   ]

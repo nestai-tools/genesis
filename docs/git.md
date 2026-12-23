@@ -1,6 +1,6 @@
 # Historia Git w Genesis
 
-Jeden workspace ma jedno lokalne repozytorium. Przykładowe katalogi `demo1` i `demo2` mają własne historie i są pomijane przez repozytorium kodu Genesis. Wszystkie opisane operacje działają lokalnie. Genesis nie tworzy zdalnego repozytorium i nie wykonuje `push`.
+Jeden workspace ma jedno lokalne repozytorium. Przechowuj je w katalogu projektu. Kod silnika, inne workspace i prywatne [instancje projekcji](instances.md#osobne-repozytorium-instancji) mają osobne historie. Wszystkie opisane operacje działają lokalnie. Genesis nie tworzy zdalnego repozytorium i nie wykonuje `push`.
 
 ## Kiedy użyć bezpośrednio Gita
 

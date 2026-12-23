@@ -1,6 +1,6 @@
 # Agenci i przyciski aplikacji
 
-[Wymiana zadań przez CLI](cli.md#tryb-agentowy) · [Mapa akcji Go](features.md#katalog-akcji) · [Przykładowa sesja z kartą sceny](demo1-scene.md#test-w-czacie)
+[Wymiana zadań przez CLI](cli.md#tryb-agentowy) · [Mapa akcji Go](features.md#katalog-akcji) · [Pytania w bieżącej sesji](ask.md#praca-w-bieżącej-sesji)
 
 ## Własne skille każdego workspace
 

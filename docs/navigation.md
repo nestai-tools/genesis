@@ -1,23 +1,24 @@
 # Nawigacja po zatwierdzonej wiedzy
 
-Po zatwierdzeniu pierwszej propozycji otwórz `projections/index.md`. Dla starszego workspace uruchom raz `genesis project knowledge --workspace demo1`. Nawigacja działa lokalnie. Przy luźnym zapytaniu `retrieve` i `context` mogą użyć lokalnego modelu do obliczenia wektora zapytania. [Polecenie `ask`](ask.md) korzysta z AI do planowania i przygotowania odpowiedzi. Żeby zlecić odpowiedź agentowi, użyj [genesis-navigate](../skills/genesis-navigate/SKILL.md), np. „Porównaj zegarki i wskaż fragmenty, na których opierasz odpowiedź”.
+Po zatwierdzeniu pierwszej propozycji otwórz `projections/index.md`. Dla starszego workspace uruchom raz `genesis project knowledge`. Nawigacja działa lokalnie. Przy luźnym zapytaniu `retrieve` i `context` mogą użyć lokalnego modelu do obliczenia wektora zapytania. [Polecenie `ask`](ask.md) korzysta z AI do planowania i przygotowania odpowiedzi. Żeby zlecić odpowiedź agentowi, użyj [genesis-navigate](../skills/genesis-navigate/SKILL.md), np. „Porównaj części i wskaż fragmenty, na których opierasz odpowiedź”.
 
-## Przykład z Alicją
+## Od hasła do źródła
 
-```bash
-genesis retrieve "zajączek" --workspace demo1
-genesis retrieve "zwierzę z zegarkiem" --workspace demo1
-genesis search "zegarek" --workspace demo1
-genesis context "zegarek" --budget 1200 --workspace demo1
-genesis search "watch" --type Object --workspace demo1 --json
-id=74660a6d-3490-5610-a3ce-603044fd72df
-genesis artifact "$id" --workspace demo1
-genesis relations "$id" --depth 2 --limit 10 --workspace demo1
-genesis graph "Czerwona Królowa" --relation tempo --quotes --workspace demo1
-genesis timeline "$id" --workspace demo1 --json
+Poniższe polecenia wykonaj w katalogu swojego workspace. Wybierz hasło z własnych dokumentów. `search` przydaje się, kiedy znasz nazwę. `retrieve` pozwala zacząć od opisu zagadnienia. Użyj `context`, gdy potrzebujesz krótkiego zestawu fragmentów do przeczytania.
+
+```sh
+genesis search "filtr"
+genesis retrieve "co wymienić przy przeglądzie pompy"
+genesis context "filtr" --budget 1200
 ```
 
-`search` zwraca UUID, typ i nazwę. „watch” to alias obu zegarków. W `context` widać, dlaczego potraktowano je oddzielnie. Źródła prowadzą do sceny przy króliczej norze i herbaty u Kapelusznika. `artifact` zawiera bieżącą decyzję oraz odnośnik do jej historii. W przypadku sprzeczności sprawdź oryginalny fragment i [historię decyzji](knowledge.md#sprawdzenie-i-zmiana-decyzji).
+`search` zwraca UUID, typ i nazwę. Wstaw identyfikator wybranej karty w miejsce `UUID`. Jeśli kilka kart ma tę samą nazwę, porównaj ich opisy i cytaty przed wybraniem jednej. `artifact` zawiera bieżącą decyzję oraz odnośnik do jej historii. W przypadku sprzeczności sprawdź oryginalny fragment i [historię decyzji](knowledge.md#sprawdzenie-i-zmiana-decyzji).
+
+```sh
+genesis artifact UUID
+genesis relations UUID --depth 2 --limit 10
+genesis timeline UUID --json
+```
 
 | Polecenie i akcja Go | Zakres |
 | --- | --- |
@@ -38,8 +39,8 @@ Po opcjonalnym [Temporal Discovery](GenesisSchemas/temporal-discovery/README.md)
 Po [analizie Temporal](GenesisSchemas/temporal/README.md) można odczytać zaakceptowane zdarzenia w całym workspace albo dla jednego artefaktu.
 
 ```bash
-genesis timeline --workspace demo2 --from 1750 --to 1800
-genesis timeline "$id" --chronological --workspace demo1 --json
+genesis timeline --from 1750 --to 1800
+genesis timeline UUID --chronological --json
 ```
 
 Bez UUID domyślną osią jest czas zdarzeń. Podanie UUID bez opcji nadal pokazuje wystąpienia w tekście. `--chronological` albo dowolna granica czasu przełącza na zdarzenia. Filtry lat od 1 do 9999 obejmują obie granice oraz zdarzenia, których przedział przecina wybrany okres. Pomijają zdarzenia o obu datach nieznanych. Bez filtrów widoczne są też wpisy o kolejności wyłącznie względnej.
@@ -61,9 +62,9 @@ Budżet dotyczy dokładnie `context.content`, czyli Markdown przesyłanego na st
 ## Budowa i aktualizacja
 
 ```bash
-genesis project knowledge --plan --workspace demo1 --json
-genesis project knowledge --workspace demo1
-genesis project knowledge --rebuild --workspace demo1
+genesis project knowledge --plan --json
+genesis project knowledge
+genesis project knowledge --rebuild
 ```
 
 `--plan` oblicza zmiany w pamięci. Zwykła budowa wykorzystuje strony o niezmienionych danych i zależnościach. `--rebuild` przelicza wszystkie strony. Identyczny wynik pozostawia pliki i commit bez zmian. `changed` i `removed` zawierają ścieżki względem `projections/`. Plik `manifest.json` jest liczony osobno. Widoki odświeżają się razem z zatwierdzeniem wiedzy lub korektą tożsamości. Wymiana wydania wycofuje z projekcji odnośniki do dawnych sekcji. Wcześniejsze dowody pozostają dostępne. Po przebudowie struktury bieżącego wydania aktualizują się powiązania z sekcjami.

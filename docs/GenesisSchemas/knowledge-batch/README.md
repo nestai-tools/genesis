@@ -4,12 +4,12 @@
 
 ```json
 {
-  "evidence": [{"block": 7, "quote": "Alicja spotkała Kota."}],
+  "evidence": [{"block": 7, "quote": "Marta spotkała Jana."}],
   "artifacts": [
-    {"key": "a", "type": "Person", "label": "Alicja", "aliases": [], "description": "Bohaterka."}
+    {"key": "a", "type": "Person", "label": "Marta", "aliases": [], "description": "Uczestniczka spotkania."}
   ],
-  "mentions": [{"artifact": "a", "name": "Alicja", "evidence": 0}],
-  "assertions": [{"subject": "a", "predicate": "spotkała", "value": "Kota", "evidence": 0}],
+  "mentions": [{"artifact": "a", "name": "Marta", "evidence": 0}],
+  "assertions": [{"subject": "a", "predicate": "spotkała", "value": "Jana", "evidence": 0}],
   "relations": []
 }
 ```

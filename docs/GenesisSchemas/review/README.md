@@ -22,10 +22,10 @@ Pierwszy wpis ma `actor=ai` dla decyzji modelu, `manual` przy ręcznym zatwierdz
 {
   "decisions": [
     {
-      "incoming": "74660a6d-3490-5610-a3ce-603044fd72df",
-      "target": "74660a6d-3490-5610-a3ce-603044fd72df",
+      "incoming": "12345678-1234-5123-b456-123456789abc",
+      "target": "12345678-1234-5123-b456-123456789abc",
       "confidence": "high",
-      "reason": "Królik wyjmuje zegarek z kamizelki. Przy herbacie Kapelusznik wyjmuje własny zegarek wskazujący dzień miesiąca."
+      "reason": "Pierwsze urządzenie ma numer seryjny A12, a drugie B19."
     }
   ]
 }

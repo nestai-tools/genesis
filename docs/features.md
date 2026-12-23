@@ -117,7 +117,7 @@ Po zatwierdzeniu wiedzy wybierz polecenie zależnie od oczekiwanego wyniku. Przy
 | Chcę odpowiedzi z cytatami | `genesis ask "Jak często kontrolować filtr?"` | AI dobiera źródła i przygotowuje odpowiedź z odwołaniami. |
 | Potrzebuję wieloetapowego porównania | `genesis research "Które instrukcje podają różne terminy kontroli?"` | Agent planuje kolejne odczyty i osobno sprawdza twierdzenia. |
 
-Pierwsze trzy polecenia działają lokalnie. `ask` i `research` w trybie dostawcy wysyłają wybrane dane do AI. Oba pozostawiają zatwierdzoną wiedzę bez zmian. [Przykłady z trzech książek](demo1-queries.md) pokazują, jak weryfikować odpowiedzi.
+Pierwsze trzy polecenia działają lokalnie. `ask` i `research` w trybie dostawcy wysyłają wybrane dane do AI. Oba pozostawiają zatwierdzoną wiedzę bez zmian. [Przewodnik po cytatach](ask.md) wyjaśnia, jak zweryfikować odpowiedź.
 
 [Indeksy](indexes.md) są opcjonalne dla tych zapytań. Neo4j odwzorowuje strukturę i powiązania. pgvector z lokalnym Qwen3-Embedding pomaga odszukać podobne opisy kart i sekcji. Po wyborze kandydatów Genesis wraca do plików po cytaty. Przy problemach z odświeżeniem sprawdź `genesis project indexes --status`. Ostrzeżenie `index_warning` po imporcie oznacza, że źródło jest zapisane, a indeks wymaga uwagi.
 
@@ -141,6 +141,20 @@ Poniżej podano składnię po słowie `genesis` oraz identyfikator przekazywany 
 | `history <id>` | `history` | Historia dokumentu i jego analiz w Git. |
 | `show <id> --revision <n>` | `show` | Odczyt wydania bez przełączania gałęzi. `--part original` zwraca oryginalne bajty. |
 | `diff <id> --from <n> --to <m>` | `diff` | Różnica tekstowa między wydaniami i adresy commitów. |
+
+[Połączenia między projektami](workspaces.md#połączenia-workspace) mają osobne funkcje Go. Polecenia `workspace link`, `workspace links` i `workspace unlink` obsługuje `genesis.WorkspaceLinks`. Do odczytu z opcją `--with-links` służą `analysis.SearchLinked` oraz `analysis.Ask` z ustawieniem `WithLinks: true`.
+
+### Pytania, propozycje i wpływ zmian w instancji
+
+[Praca na własnej instancji](korzystanie-z-wiedzy.md) opisuje zakres pytań, zatwierdzanie propozycji i ocenę skutków nowej publikacji. [Pełna składnia](cli.md#instancje-projekcji) obejmuje także tworzenie instancji, historię, formularze i migracje.
+
+| CLI | Akcja Go | Rezultat |
+|---|---|---|
+| `instance graph-context ID` | `instance.graph-context` | Lokalny podgląd elementów widocznych w wybranym zakresie. |
+| `ask "pytanie" --instance ID` lub `instance ask ID --query "pytanie"` | `instance.ask` | Odpowiedź z cytatami z grafu. Pierwszy wariant domyślnie wywołuje AI, drugi przygotowuje zadanie. |
+| `instance generate ID` | `instance.generate` | Szkic dodatków lub odpowiedzi do pola, ocena i osobne zatwierdzenie przez `--apply`. |
+| `instance impact ID --path FIELD` | `instance.impact` | Pola zależne od zmienianej odpowiedzi. |
+| `instance impact ID` lub `instance impact --projection NAME` | `instance.impact` | Skutki przejścia na nowszą publikację dla jednej instancji lub wszystkich instancji projekcji. |
 
 ### Profile dziedzinowe
 

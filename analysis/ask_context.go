@@ -13,6 +13,8 @@ import (
 // Only the numbered text and its context are sent to the model. The address
 // used in the answer always comes from the same verified source revision.
 type passage struct {
+	Workspace                 string            `json:"workspace,omitempty"`
+	WorkspaceID               string            `json:"workspace_id,omitempty"`
 	Number                    int               `json:"number"`
 	Document                  string            `json:"document_id"`
 	Section                   string            `json:"section"`

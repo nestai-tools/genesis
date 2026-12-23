@@ -61,17 +61,19 @@ type Value struct {
 }
 
 type Event struct {
-	Graph         *GraphChange               `json:"graph,omitempty"`
-	Revision      int                        `json:"revision"`
-	At            time.Time                  `json:"at"`
-	Kind          string                     `json:"kind"`
-	Actor         string                     `json:"actor"`
-	Note          string                     `json:"note,omitempty"`
-	Changes       map[string]json.RawMessage `json:"changes,omitempty"`
-	Impact        []string                   `json:"impact,omitempty"`
-	Generation    string                     `json:"generation,omitempty"`
-	DefinitionSHA string                     `json:"definition_sha256,omitempty"`
-	Superseded    map[string]Extraction      `json:"superseded,omitempty"`
+	Additions        []GraphChange              `json:"additions,omitempty"`
+	GenerationReview []Finding                  `json:"generation_review,omitempty"`
+	Graph            *GraphChange               `json:"graph,omitempty"`
+	Revision         int                        `json:"revision"`
+	At               time.Time                  `json:"at"`
+	Kind             string                     `json:"kind"`
+	Actor            string                     `json:"actor"`
+	Note             string                     `json:"note,omitempty"`
+	Changes          map[string]json.RawMessage `json:"changes,omitempty"`
+	Impact           []string                   `json:"impact,omitempty"`
+	Generation       string                     `json:"generation,omitempty"`
+	DefinitionSHA    string                     `json:"definition_sha256,omitempty"`
+	Superseded       map[string]Extraction      `json:"superseded,omitempty"`
 }
 
 type Fact struct {
@@ -131,6 +133,8 @@ type State struct {
 }
 
 type Options struct {
+	Targets        []string                   `json:"targets,omitempty"`
+	GenerationPlan *GenerationPlan            `json:"generation_plan,omitempty"`
 	View           string                     `json:"view,omitempty"`
 	Format         string                     `json:"format,omitempty"`
 	Node           *Node                      `json:"node,omitempty"`
@@ -155,12 +159,12 @@ type Options struct {
 
 type Request struct {
 	Options
-	ID, Name, Path                  string
-	Revision, Budget, Offset, Limit int
-	Apply                           bool
-	Ticket                          string
-	Answer                          json.RawMessage
-	Language                        string
+	ID, Name, Path, Query, TargetType string
+	Revision, Budget, Offset, Limit   int
+	Apply                             bool
+	Ticket                            string
+	Answer                            json.RawMessage
+	Language                          string
 }
 
 type Engine struct {
@@ -172,10 +176,15 @@ type Engine struct {
 }
 
 type Result struct {
-	Graph     *Graph       `json:"graph,omitempty"`
-	ElementID string       `json:"element_id,omitempty"`
-	HTML      string       `json:"html,omitempty"`
-	Index     *IndexStatus `json:"graph_index,omitempty"`
+	PublicationStatus string          `json:"publication_status,omitempty"`
+	GraphContext      *GraphContext   `json:"graph_context,omitempty"`
+	Claims            []GraphClaim    `json:"claims,omitempty"`
+	GenerationPlan    *GenerationPlan `json:"generation_plan,omitempty"`
+	Reports           []ImpactReport  `json:"reports,omitempty"`
+	Graph             *Graph          `json:"graph,omitempty"`
+	ElementID         string          `json:"element_id,omitempty"`
+	HTML              string          `json:"html,omitempty"`
+	Index             *IndexStatus    `json:"graph_index,omitempty"`
 	Info
 	Status     string                `json:"status"`
 	Instances  []string              `json:"instances,omitempty"`

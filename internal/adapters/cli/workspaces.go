@@ -12,6 +12,7 @@ import (
 	"github.com/nestai-tools/genesis"
 )
 
+const linksUsage = "Usage: genesis workspace link <name> | unlink <name> | links [--workspace <owner>] [--json]"
 const registerUsage = "Usage: genesis workspace register [directory] [--name <name>] [--move | --copy]"
 const unregisterUsage = "Usage: genesis workspace unregister <name>"
 
@@ -19,9 +20,45 @@ func runWorkspace(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(stdout, registerUsage)
 		fmt.Fprintln(stdout, unregisterUsage)
+		fmt.Fprintln(stdout, linksUsage)
 		return 0
 	}
 	switch args[0] {
+	case "link", "unlink", "links":
+		f := flag.NewFlagSet("workspace "+args[0], flag.ContinueOnError)
+		f.SetOutput(stderr)
+		f.Usage = func() { fmt.Fprintln(stderr, linksUsage) }
+		target := f.String("workspace", "", "Workspace that may read the other workspace.")
+		jsonOutput := f.Bool("json", false, "Print JSON.")
+		if err := f.Parse(args[1:]); err != nil {
+			return flagExitCode(err)
+		}
+		name := ""
+		if f.NArg() > 0 {
+			name = f.Arg(0)
+			if err := f.Parse(f.Args()[1:]); err != nil {
+				return flagExitCode(err)
+			}
+		}
+		if f.NArg() != 0 || (name == "") != (args[0] == "links") {
+			f.Usage()
+			return 2
+		}
+		root, err := genesis.Resolve(*target)
+		if err != nil {
+			return fail(stderr, args[0], err)
+		}
+		links, err := genesis.WorkspaceLinks(root, args[0], name)
+		if err != nil {
+			return fail(stderr, args[0], err)
+		}
+		if *jsonOutput {
+			return writeResultJSON(stdout, stderr, args[0], links)
+		}
+		for _, l := range links {
+			fmt.Fprintf(stdout, "%s  %s\n", printable(l.Name), l.WorkspaceID)
+		}
+		return 0
 	case "register":
 		flags := flag.NewFlagSet("genesis workspace register", flag.ContinueOnError)
 		flags.SetOutput(stderr)

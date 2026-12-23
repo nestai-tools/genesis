@@ -26,7 +26,7 @@ func readable(id string) bool {
 	switch id {
 	case "refine.list":
 		return true
-	case "instance.graph.read", "instance.graph.export", "instance.list", "instance.read", "instance.history", "instance.impact", "instance.context":
+	case "instance.graph-context", "instance.ask", "instance.graph.read", "instance.graph.export", "instance.list", "instance.read", "instance.history", "instance.impact", "instance.context":
 		return true
 	case "status", "plan", "list.documents", "history", "show", "diff", "search", "artifact", "relations", "timeline", "context", "retrieve", "graph", "ai.models", "schema.show", "schema.export", "project.list", "project.registry", "project.status", "project.read", "project.export":
 		return true
@@ -37,7 +37,7 @@ func writable(id string) bool {
 	switch id {
 	case "refine.propose", "refine.review", "refine.discover", "refine.run", "refine.reject", "refine.reopen":
 		return true
-	case "instance.graph.add-node", "instance.graph.add-edge", "instance.graph.annotate", "instance.graph.remove", "instance.graph.sync", "instance.create", "instance.update", "instance.record", "instance.migrate", "instance.extract", "instance.validate":
+	case "instance.generate", "instance.graph.add-node", "instance.graph.add-edge", "instance.graph.annotate", "instance.graph.remove", "instance.graph.sync", "instance.create", "instance.update", "instance.record", "instance.migrate", "instance.extract", "instance.validate":
 		return true
 	case "source.page", "process", "analyze.structure", "analyze.knowledge", "analyze.media", "ask", "research",
 		"knowledge.review", "knowledge.accept", "knowledge.revise", "knowledge.crosscheck", "knowledge.discover", "knowledge.delta", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile",
