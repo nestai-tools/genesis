@@ -1,4 +1,4 @@
-# Lokalne projekcje pgvector i Neo4j
+# Lokalne wyszukiwanie w PostgreSQL i Neo4j
 
 Źródłem wiedzy do odczytu są pliki Markdown w workspace. Karty znajdują się w `knowledge/artifacts/`, propozycje w `knowledge/reviews/<sha>/artifacts/`, a tekst podzielony na bloki w `documents/<id>/sections/`. Pliki JSON przechowują m.in. UUID, zakresy bajtów, strukturę, decyzje i dane do walidacji. Git zachowuje historię wydań. Obie bazy można odtworzyć z plików workspace.
 
@@ -8,12 +8,15 @@ Do przeglądania powiązań w samym Neo4j służy [`genesis graph`](graph.md). N
 
 ## Jak Genesis dobiera kontekst
 
-W Genesis RAG łączy wyszukiwanie źródeł z przygotowaniem odpowiedzi przez model językowy. Qwen3 koduje tekst jako wektor, a pgvector porównuje go z wektorami kart i sekcji. Wysoka pozycja w wynikach oznacza dopasowanie do zapytania. Aby ustalić, czy źródło potwierdza twierdzenie, trzeba odczytać odpowiedni blok Markdown. [Badanie źródeł](research.md) pozwala porównać dowody z kilku dokumentów.
+Załóżmy, że w umowie podano czas naprawy, a na karcie urządzenia jest tylko ogólny opis serwisu. Pytanie „Ile godzin ma serwis na usunięcie usterki?” może trafić bezpośrednio w zdanie o terminie albo w twierdzenie zapisane podczas analizy. W obu przypadkach Genesis wraca do konkretnego bloku w umowie. Użytkownik może sprawdzić, czy termin obowiązuje także w dni wolne.
 
-1. **Neo4j** przechowuje układ dokumentów, bieżące wydania, sekcje, adresy bloków, tagi, tematy, odnośniki do obrazów, aliasy, artefakty i powiązania z dowodami. Obejmuje też zatwierdzone wnioski, zdarzenia i porównania. Węzły bloków zawierają adres i szacowany rozmiar. Pełny tekst i cytaty pozostają w plikach.
-2. **pgvector** dostaje po jednym wpisie na artefakt (nazwa, typ, aliasy, opis) oraz na sekcję (tytuł, streszczenie, tematy). Bloki, wzmianki, twierdzenia, relacje i obrazy nie mają własnych wektorów. Liczbę wpisów pokazuje `search_entries`, a rozmiar grafu podają `nodes` i `edges`.
-3. **`retrieve`** zaczyna od nazw, UUID, aliasów i tytułów w grafie. Przy wyraźnym dopasowaniu pomija obliczenie embeddingu zapytania. Proste warianty polskich słów, np. „zajączek” i „zając”, pomagają wyszukiwać. Nie zmieniają tożsamości postaci. Przy luźnym pytaniu ranking tekstowy i wektorowy wskazuje dodatkowe karty oraz sekcje. Przy słabszym dopasowaniu Genesis przeplata kandydatów z obu list przed zastosowaniem limitu. Pierwszeństwo zachowuje karta dopasowana po słowie z nazwy. Graf prowadzi do bloków z dowodami.
-4. **`context`** pobiera karty i całe bloki ze wskazanych plików Markdown. Dołącza wpisy z kart, gdy zgadzają się dokument, wydanie, sekcja i blok. Respektuje `--budget`. Przy aktualnych indeksach i czystych drzewach Git odczytuje tylko wybrane strony. **`ask`** dodatkowo sprawdza zatwierdzone dane, treść wybranych bloków i zakresy cytatów. Sam wynik wyszukiwania nie uzasadnia odpowiedzi.
+1. **Neo4j** szuka identyfikatora, nazwy, aliasu lub tytułu. Przy dokładnym dopasowaniu Genesis korzysta od razu z połączeń do bloków. Jeżeli nazwa jest częścią dłuższego pytania, pozostałe słowa uczestniczą w wyszukiwaniu. Graf przechowuje adresy bloków i powiązania z dowodami. Tekst bloków pozostaje poza Neo4j.
+2. **PostgreSQL** przechowuje kopie opisów kart, streszczeń sekcji, pojedynczych twierdzeń z nazwą podmiotu oraz tekstów bloków. Każdy z tych wpisów można znaleźć po słowach i po znaczeniu. `search_entries` podaje liczbę wpisów. Wzmianki, relacje, wnioski i obrazy nie mają własnych wektorów. Projekcje SDK z filtrem typów nadal ograniczają wyszukiwanie do kart wybranych przez definicję.
+3. **ParadeDB** ocenia dopasowanie słów za pomocą BM25. **pgvector** porównuje wektor pytania z wektorami wpisów obliczonymi lokalnie przez Qwen3. Obie listy uwzględniają identyfikator workspace, opublikowaną generację i dostęp do danych roboczych przed nałożeniem limitu. Każda lista mieści do 50 kandydatów lub do podanego limitu, jeżeli jest większy.
+4. **Ponowne ustalenie kolejności** odbywa się w Go bez kolejnego wywołania modelu. Genesis sprowadza wyniki każdej listy do przedziału 0–1. Przy dwóch listach waga słów wynosi 75%, a podobieństwa wektorów 25%. Pojedyncza dostępna lista ma pełną wagę. Silnik dodaje punkty za trafienie w grafie, dokładną nazwę, całą frazę i różne słowa pytania. Kilka twierdzeń z jednego bloku prowadzi do jednego wyniku. Graf uzupełnia listę o bloki powiązane z kartami i sekcjami. Wynik `score` służy do porządkowania w obrębie zapytania i może przekraczać 1.
+5. **Odczyt źródła** odbywa się w Markdown. `retrieve` zwraca przy trafieniu w twierdzenie adres oryginalnego bloku i `assertion_id`. `context` dołącza wpisy z kart, gdy zgadzają się dokument, wydanie, sekcja i blok. [`ask`](ask.md) sprawdza jeszcze treść i zakresy cytatów. [`research`](research.md) pozwala porównać dowody z kilku dokumentów.
+
+[Interfejs SearchProvider](../projection/indexes/retrieve.go) oddziela pobieranie kandydatów od [ustalania kolejności](../projection/indexes/ranking.go). Implementacja przekazuje dwie listy posortowane od najlepszego wyniku. [Adapter PostgreSQL](../projection/indexes/postgres_search.go) wykonuje zapytania parametryzowane. Jeżeli Qwen3 nie odpowie, Genesis może wykorzystać znalezione już dopasowania słów. Przy braku jednej z baz w trybie `both` odczyt może korzystać z drugiej.
 
 `retrieve` i `context` działają również bez baz. Przy braku aktualnej projekcji Genesis odczytuje dane z plików. Wyszukiwanie lokalne ma mniejszy zakres dopasowań semantycznych. Tryb `adaptive` wymaga aktualnych indeksów. Podczas przerwy w dostępie do baz zwykłe przetwarzanie korzysta z plików. Jeżeli potrzebujesz audytu bez baz, wybierz `strict`.
 
@@ -29,13 +32,31 @@ genesis services status
 
 | Usługa | Adres na hoście | Rola |
 | --- | --- | --- |
-| PostgreSQL 17 z [pgvector](https://github.com/pgvector/pgvector#hybrid-search) | `127.0.0.1:15432`, baza i użytkownik `genesis` | Krótkie wpisy kart i sekcji. Ranking łączy odległość kosinusową z dopasowaniem tekstu i nazw. |
+| PostgreSQL 17 z [pgvector](https://github.com/pgvector/pgvector#hybrid-search) i [ParadeDB](https://www.paradedb.com/docs/reference/hybrid/overview) | `127.0.0.1:15432`, baza i użytkownik `genesis` | BM25 i podobieństwo kosinusowe dla kart, sekcji, twierdzeń oraz bloków. |
 | [Neo4j](https://neo4j.com/docs/cypher-manual/current/patterns/variable-length-paths/) 5.26 Community | [Browser](http://127.0.0.1:17474), `bolt://127.0.0.1:17687`, użytkownik `neo4j` | Struktura, relacje i adresy w Markdown. |
 | [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) | `127.0.0.1:18091/health` | Lokalny [ONNX](https://huggingface.co/onnx-community/Qwen3-Embedding-0.6B-ONNX) na CPU, 1024 wymiary. |
 
 Genesis generuje plik z hasłami `indexes.env` w [katalogu konfiguracji użytkownika](installation.md#pliki-użytkownika). Zachowuje dane utworzone wcześniej przez polecenie `genesis services start`. Zmienna `GENESIS_INDEX_ENV` pozwala wskazać inny plik. W Browser użyj hasła `GENESIS_NEO_PASSWORD`. Zachowaj plik przy ponownym uruchomieniu z tymi samymi wolumenami. Hasła i dane dokumentów pozostają poza repozytorium aplikacji. Docker i użytkownicy z dostępem do jego wolumenów mogą odczytać zindeksowane treści, również robocze. Identyfikator workspace rozdziela zapytania aplikacji. Wszystkie workspace używają tych samych kont baz danych.
 
 Zatrzymaj usługi przez `genesis services stop`. Ponownie uruchom `genesis services start`. Obliczanie wektorów i `retrieve` działają lokalnie. Wywołania generatywne `process`, `ask` i `research` nadal przekazują wybrane dane dostawcy AI lub agentowi.
+
+## Aktualizacja do indeksu v5
+
+Nowa wersja zapisuje w PostgreSQL także pełne bloki dokumentów, w tym roboczych. Uwzględnij to przy ustalaniu dostępu do lokalnego wolumenu i jego kopii. Oddzielny identyfikator workspace ogranicza wyniki aplikacji. Osoby z dostępem administracyjnym do PostgreSQL mogą odczytać wszystkie projekty.
+
+Po aktualizacji programu uruchom usługi raz. Wykonaj polecenie `project indexes` w każdym workspace, w którym chcesz korzystać z rozszerzonego wyszukiwania. Poniżej `biblioteka` oznacza lokalny alias projektu.
+
+```bash
+genesis services start
+genesis doctor
+genesis project indexes --workspace biblioteka --backend both
+genesis project indexes --workspace biblioteka --status --json
+genesis retrieve "termin naprawy urządzenia" --workspace biblioteka --limit 5 --json
+```
+
+[Obraz PostgreSQL](../deploy/postgres/Dockerfile) zachowuje bazę obrazu pgvector dla PostgreSQL 17 i dotychczasowy wolumen. Podczas budowy pobiera z obrazu ParadeDB rozszerzenie `pg_search` 0.28.3. `doctor` sprawdza dostępność zgodnego rozszerzenia. Pierwsze polecenie budowy indeksów tworzy wspólny indeks BM25. Na starszym serwerze bez rozszerzenia działa tekstowe wyszukiwanie PostgreSQL z indeksem GIN. Po wymianie obrazu wystarczy ponowić `project indexes`, również przy aktualnej generacji.
+
+Zgodną z obecnym modelem generację v4 można odczytać do czasu publikacji v5. Status `stale` informuje o dostępnej zmianie formatu. Przy pierwszej budowie Genesis wykorzystuje wcześniejsze wektory kart i sekcji, a oblicza brakujące wektory twierdzeń i bloków. Czas operacji i wymagane miejsce rosną wraz z liczbą nowych tekstów. Nie trzeba powtarzać analizy dokumentów. W `--status --json` sprawdź `index.format`, `index.embedded` i `index.reused`.
 
 ## Przerwa w działaniu usług
 
@@ -129,7 +150,7 @@ genesis retrieve "harmonogram" --workspace library --draft --json
 genesis project indexes --workspace library --rebuild
 ```
 
-Pole `via` wskazuje źródło dopasowania. `graph` oznacza graf, `hybrid` ranking pgvector, `markdown` ścieżkę plikową. `retrieve` domyślnie pomija dane robocze. `--draft` jawnie je dołącza. Sprawdź `via`, `draft`, `path`, `revision` i `block`. Wyniki stanowią kandydatów do lektury. `ask` sprawdza adresy w zatwierdzonym zbiorze i wraca do wyszukiwania w plikach, jeśli indeks jest nieaktualny lub niedostępny.
+Pole `via` wskazuje źródło dopasowania. `graph` oznacza graf, `bm25` dopasowanie ParadeDB, `fts` wyszukiwanie tekstowe PostgreSQL, `vector` podobieństwo wektorowe, `hybrid` zgodność kilku metod, a `markdown` odczyt z plików. `retrieve` domyślnie pomija dane robocze. `--draft` jawnie je dołącza. Sprawdź `via`, `draft`, `path`, `revision` i `block`. Wyniki stanowią kandydatów do lektury. `ask` sprawdza adresy w zatwierdzonym zbiorze i wraca do wyszukiwania w plikach, jeśli indeks jest nieaktualny lub niedostępny.
 
 Wybierz `--backend both` (domyślnie), `pgvector` albo `neo4j`. Sam graf używa dopasowań tekstowych i powiązań, sam pgvector pomija rozszerzenie grafowe. Identyfikatory `workspace_id` i `generation` odczytaj z `project indexes --status --json`. Parametry `$space` i `$gen` w Browser ustaw na te wartości.
 
@@ -140,7 +161,7 @@ WHERE r.kind = 'relation' AND NOT a.draft AND NOT b.draft
 RETURN a.label, r.predicate, b.label, r.evidence LIMIT 20
 ```
 
-[Warstwa projekcji](../projection/indexes/runtime.go) buduje nową generację, sprawdza liczbę węzłów, wektorów i krawędzi oraz ponownie sprawdza wersję danych. Dopiero wtedy podmienia lokalny wskaźnik `.genesis/indexes.json`. [Trwały UUID projektu](workspaces.md) umożliwia przeniesienie katalogu z zachowaniem klucza bazy. Identyczne kopie mogą korzystać z jednej generacji. Format `genesis-navigation-v4` obsługuje przyrostowy zapis grafu. Lista wpisów pgvector powstaje dla każdej generacji, a przeliczenia wektorów wymagają tylko nowe treści. Po zastąpieniu generacji sprawdza odwołania wszystkich lokalnych kopii przed usunięciem jej wpisów i nieużywanych wektorów. `--rebuild` wymusza publikację nawet przy tej samej wersji danych. Klucz wektora obejmuje workspace, wersję modelu i dokładną treść. `--disable` odłącza workspace, pozostawiając dane w bazach. Po przerwanym zapisie lub zmianie adapterów w wolumenach mogą pozostać wcześniejsze generacje. Sprawdź je przez [`genesis gc`](workspaces.md#sprzątanie).
+[Warstwa projekcji](../projection/indexes/runtime.go) buduje nową generację, sprawdza liczbę węzłów, wektorów i krawędzi oraz ponownie sprawdza wersję danych. Dopiero wtedy podmienia lokalny wskaźnik `.genesis/indexes.json`. [Trwały UUID projektu](workspaces.md) umożliwia przeniesienie katalogu z zachowaniem klucza bazy. Identyczne kopie mogą korzystać z jednej generacji. Format `genesis-navigation-v5` obsługuje przyrostowy zapis grafu. Lista wpisów pgvector powstaje dla każdej generacji, a przeliczenia wektorów wymagają tylko nowe treści. Po zastąpieniu generacji sprawdza odwołania wszystkich lokalnych kopii przed usunięciem jej wpisów i nieużywanych wektorów. `--rebuild` wymusza publikację nawet przy tej samej wersji danych. Klucz wektora obejmuje workspace, wersję modelu i dokładną treść. `--disable` odłącza workspace, pozostawiając dane w bazach. Po przerwanym zapisie lub zmianie adapterów w wolumenach mogą pozostać wcześniejsze generacje. Sprawdź je przez [`genesis gc`](workspaces.md#sprzątanie).
 
 ### Przyrostowe aktualizacje Neo4j
 

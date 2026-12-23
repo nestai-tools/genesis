@@ -167,11 +167,11 @@ func (scope questionScope) catalog() []string {
 
 // Interleave independent result sets under a single budget. Only primary
 // passages are used here, keeping workspace-local review IDs out of the mix.
-func (scope questionScope) selectLinked(queries []string, budget int) ([]passage, int, int) {
+func (scope questionScope) selectLinked(plans []passageSelection, budget int) ([]passage, int, int) {
 	var queues [][]passage
 	total := 0
-	for _, w := range scope {
-		list, _, omitted := w.view.selectPassages(queries, budget)
+	for pos, w := range scope {
+		list, _, omitted := plans[pos].selectPassages(budget)
 		for i := range list {
 			list[i].Workspace = w.member.Name
 			list[i].WorkspaceID = w.member.WorkspaceID

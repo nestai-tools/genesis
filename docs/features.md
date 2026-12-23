@@ -119,7 +119,7 @@ Po zatwierdzeniu wiedzy wybierz polecenie zależnie od oczekiwanego wyniku. Przy
 
 Pierwsze trzy polecenia działają lokalnie. `ask` i `research` w trybie dostawcy wysyłają wybrane dane do AI. Oba pozostawiają zatwierdzoną wiedzę bez zmian. [Przewodnik po cytatach](ask.md) wyjaśnia, jak zweryfikować odpowiedź.
 
-[Indeksy](indexes.md) są opcjonalne dla tych zapytań. Neo4j odwzorowuje strukturę i powiązania. pgvector z lokalnym Qwen3-Embedding pomaga odszukać podobne opisy kart i sekcji. Po wyborze kandydatów Genesis wraca do plików po cytaty. Przy problemach z odświeżeniem sprawdź `genesis project indexes --status`. Ostrzeżenie `index_warning` po imporcie oznacza, że źródło jest zapisane, a indeks wymaga uwagi.
+[Indeksy](indexes.md) są opcjonalne dla tych zapytań. Neo4j odwzorowuje strukturę i powiązania. PostgreSQL łączy dopasowanie słów w ParadeDB z podobieństwem wektorów Qwen3 w pgvector. Indeks obejmuje karty, sekcje, twierdzenia i bloki. Po wyborze kandydatów Genesis wraca do plików po cytaty. Przy problemach z odświeżeniem sprawdź `genesis project indexes --status`. Ostrzeżenie `index_warning` po imporcie oznacza, że źródło jest zapisane, a indeks wymaga uwagi.
 
 ## Katalog akcji
 

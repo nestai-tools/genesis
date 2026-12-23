@@ -34,7 +34,7 @@ func (g *Graph) Close() { g.driver.Close(context.Background()) }
 type params = map[string]any
 
 func (g *Graph) query(ctx context.Context, s State, q string, p params) ([]*neo4j.Record, error) {
-	if s.Format == Format && s.Generation != "" {
+	if s.Readable() && s.Generation != "" {
 		var err error
 		s, err = g.physical(ctx, s)
 		if err != nil {
@@ -160,8 +160,7 @@ func (g *Graph) Drop(ctx context.Context, s State) error {
 	}
 }
 
-// Search the graph independently. A precise name, topic or ID needs no
-// embedding, even when it occurs inside a longer question.
+// Match whole labels and aliases separately from names inside a question.
 func (g *Graph) lookup(ctx context.Context, s State, q string, limit int, draft bool) ([]Hit, error) {
 	rows, err := g.query(ctx, s, `MATCH (a:Genesis {space:$space,generation:$gen})
  WHERE a.kind IN ['artifact','section'] AND ($draft OR NOT a.draft)

@@ -41,7 +41,7 @@ case "$1" in
  compose)
   [ "$2" != version ] || exit 0
   [ "$2" = "--project-name" ] && [ "$3" = "genesis-indexes" ] || exit 3
-  [ -f "$5/deploy/embeddings/service.py" ] && [ -f "$7" ] && [ -f "$9" ] || exit 4
+  [ -f "$5/deploy/postgres/Dockerfile" ] && [ -f "$5/deploy/embeddings/service.py" ] && [ -f "$7" ] && [ -f "$9" ] || exit 4
   case "$*" in *logs*) head -n 1 "$9" ;; esac
   ;;
  *) exit 10 ;;

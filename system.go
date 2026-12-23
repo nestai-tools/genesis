@@ -16,7 +16,7 @@ import (
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
-//go:embed compose.yaml deploy/embeddings/Dockerfile deploy/embeddings/fetch.py deploy/embeddings/service.py
+//go:embed compose.yaml deploy/postgres/Dockerfile deploy/embeddings/Dockerfile deploy/embeddings/fetch.py deploy/embeddings/service.py
 var serviceFiles embed.FS
 
 type Installation = system.Config
@@ -54,6 +54,7 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 		"claude_login":  func(c context.Context) bool { s, err := ai.Status(c, "claude"); return err == nil && s.LoggedIn },
 		"neo4j":         func(c context.Context) bool { return indexes.Check(c, "neo4j") },
 		"pgvector":      func(c context.Context) bool { return indexes.Check(c, "pgvector") },
+		"pg_search":     func(c context.Context) bool { return indexes.Check(c, "pg_search") },
 		"qwen3":         indexes.EncoderReady,
 	}
 	var wg sync.WaitGroup

@@ -243,7 +243,7 @@ genesis research "Porównaj filtry do drukarek Orion P4 i P2. Ile sztuk każdego
 
 ## Indeksy
 
-Jeden lokalny projekt Docker Compose obsługuje wszystkie projekty Genesis. **Neo4j** odwzorowuje strukturę dokumentów i relacje. **PostgreSQL z pgvector** indeksuje krótkie opisy kart i sekcji. **Qwen3-Embedding-0.6B** oblicza wektory lokalnie. Przy pierwszym uruchomieniu pobierane są obrazy kontenerów i wagi modelu.
+Jeden lokalny projekt Docker Compose obsługuje wszystkie projekty Genesis. **Neo4j** odwzorowuje strukturę dokumentów i relacje. **PostgreSQL z pgvector i ParadeDB** wyszukuje po słowach i znaczeniu w kartach, streszczeniach sekcji, twierdzeniach i blokach źródłowych. [Aktualizacja indeksu](docs/indexes.md#aktualizacja-do-indeksu-v5) wykorzystuje wcześniejsze wektory. **Qwen3-Embedding-0.6B** oblicza wektory lokalnie. Przy pierwszym uruchomieniu pobierane są obrazy kontenerów i wagi modelu.
 
 Po zbudowaniu struktury dokumentów możesz włączyć indeksy w istniejącym projekcie. Potrzebujesz działającego Dockera z Compose. Na Windowsie wybierz kontenery linuksowe w Docker Desktop.
 

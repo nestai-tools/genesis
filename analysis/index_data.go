@@ -26,7 +26,7 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 	}
 	schemaNodes := map[string]bool{}
 	out := &indexes.Dataset{}
-	labels := map[string]bool{}
+	labels := map[string]string{}
 	add := func(n indexes.Node) { out.Nodes = append(out.Nodes, n) }
 	edge := func(from, to, kind, predicate, evidence string) {
 		out.Edges = append(out.Edges, indexes.Edge{From: from, To: to, Kind: kind, Predicate: predicate, Evidence: evidence})
@@ -42,10 +42,10 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 		edge(parent, key, kind, "", "")
 	}
 	art := func(id, label, kind, desc string, aliases []string, review string) {
-		if labels[id] {
+		if _, exists := labels[id]; exists {
 			return
 		}
-		labels[id] = true
+		labels[id] = label
 		path := v.ByID[id].Card
 		draft := review != ""
 		if draft {
@@ -92,7 +92,13 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 			edge(f.Subject, f.Target, f.Kind, f.Predicate, c.ID)
 			edge(f.Target, block, "target_source", f.Predicate, c.ID)
 		}
-		add(indexes.Node{ID: f.ID, Kind: f.Kind, Doc: c.DocumentID, Block: c.Block, Revision: c.Revision, Path: c.Path, Label: f.Predicate, Draft: draft})
+		// Assertions are independent search hints. Only their original
+		// block can be used as evidence. Inferences stay out of this index.
+		var text string
+		if f.Kind == "assertion" {
+			text = strings.Join([]string{labels[f.Subject], f.Predicate, f.Value}, "\n")
+		}
+		add(indexes.Node{ID: f.ID, Text: text, Kind: f.Kind, Doc: c.DocumentID, Block: c.Block, Revision: c.Revision, Path: c.Path, Label: f.Predicate, Draft: draft})
 		edge(f.Subject, f.ID, "states", "", c.ID)
 		edge(f.ID, c.ID, "supported", "", "")
 		if f.Target != "" {
@@ -159,7 +165,7 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 			for _, b := range s.blocks[sec.First-1 : sec.Last] {
 				key := indexBlock(d.ID, b.ID)
 				blockPaths[b.ID] = path
-				add(indexes.Node{ID: key, Kind: "block", Doc: d.ID, Block: b.ID, Revision: d.Revision, Path: path, Tokens: projection.Tokens(s.text(b)), Draft: draft})
+				add(indexes.Node{ID: key, Kind: "block", Doc: d.ID, Block: b.ID, Revision: d.Revision, Path: path, Text: s.text(b), Tokens: projection.Tokens(s.text(b)), Draft: draft})
 				edge(id, key, "contains", "", "")
 				// Hints only. Never expose a type occurrence as an assertion, a
 				// canonical card, an embedding input or a citation.

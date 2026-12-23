@@ -21,7 +21,7 @@ import (
 
 const Project = "genesis-indexes"
 
-var Assets = []string{"compose.yaml", "deploy/embeddings/Dockerfile", "deploy/embeddings/fetch.py", "deploy/embeddings/service.py"}
+var Assets = []string{"compose.yaml", "deploy/postgres/Dockerfile", "deploy/embeddings/Dockerfile", "deploy/embeddings/fetch.py", "deploy/embeddings/service.py"}
 var Names = []string{"pgvector", "neo4j", "embeddings"}
 var keys = []string{"GENESIS_PG_PASSWORD", "GENESIS_NEO_PASSWORD", "GENESIS_EMBED_TOKEN"}
 

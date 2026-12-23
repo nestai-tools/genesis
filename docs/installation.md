@@ -77,7 +77,7 @@ genesis services restart
 genesis services stop
 ```
 
-Jeden projekt Compose o nazwie `genesis-indexes` obsługuje wszystkie lokalne workspace. Składa się z trzech kontenerów. PostgreSQL z pgvector nasłuchuje na 15432, Neo4j na 17474 i 17687, a Qwen3 na 18091. Porty są przypięte do 127.0.0.1. Pierwsze uruchomienie wymaga pobrania obrazów, bibliotek i wag modelu. Pliki Compose i instrukcje budowy są częścią binarki. `stop` zachowuje dane. `restart` odtwarza kontenery z zachowaniem wolumenów. Genesis korzysta wyłącznie z lokalnego gniazda Docker lub potoku Windows.
+Jeden projekt Compose o nazwie `genesis-indexes` obsługuje wszystkie lokalne workspace. Składa się z trzech kontenerów. PostgreSQL z pgvector i [rozszerzeniem ParadeDB](indexes.md#aktualizacja-do-indeksu-v5) nasłuchuje na 15432, Neo4j na 17474 i 17687, a Qwen3 na 18091. Porty są przypięte do 127.0.0.1. Pierwsze uruchomienie wymaga pobrania obrazów, bibliotek i wag modelu. Pliki Compose i instrukcje budowy są częścią binarki. `stop` zachowuje dane. `restart` odtwarza kontenery z zachowaniem wolumenów. Genesis korzysta wyłącznie z lokalnego gniazda Docker lub potoku Windows.
 
 Full zapisuje chęć indeksowania przy tworzeniu nowego workspace. Dotychczasowe projekty zachowują własne ustawienia. Dla istniejącego projektu po przygotowaniu struktury uruchom `genesis project indexes --workspace biblioteka --backend both`. Możesz wskazać wyłącznie `neo4j` lub `pgvector`. Wyłączenie przez `genesis project indexes --workspace biblioteka --disable` usuwa także lokalne zlecenie synchronizacji.
 

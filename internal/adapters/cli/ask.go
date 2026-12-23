@@ -22,7 +22,8 @@ const askUsage = `Usage: genesis ask "<question>" [--workspace <name>] [--budget
   --queries plan.json --submit answer.json --ticket <new-hash>
                                            Verify quotations and return JSON.
 Default mode sends the question and selected sources (including private additions in merged view) to
-the configured AI provider. The budget covers source JSON (default 12000 estimated tokens).`
+the configured AI provider. The source JSON budget adapts to the plan and matching
+documents (up to 12000 estimated tokens). Use --budget for a fixed limit.`
 
 func runAsk(args []string, stdout, stderr io.Writer) int {
 	var opt analysis.AskOptions

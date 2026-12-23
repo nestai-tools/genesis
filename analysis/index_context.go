@@ -57,7 +57,7 @@ func withIndexes(ctx context.Context, root, step string) (context.Context, error
 	}
 	defer dir.Close()
 	s, err := readIndex(dir)
-	if err != nil || s.Generation == "" || s.Format != indexes.Format || s.Head == "" || s.Head != workspace.ProjectionHead(root) {
+	if err != nil || s.Generation == "" || !s.Readable() || s.Head == "" || s.Head != workspace.ProjectionHead(root) {
 		return ctx, err
 	}
 	r, err := indexes.Open(ctx, s.Backend)
@@ -87,10 +87,10 @@ func (v *View) retrievePassages(ctx context.Context, root, question string) (str
 	if err != nil || state.Generation == "" {
 		return "", err
 	}
-	if state.Accepted != v.Snapshot || state.Format != indexes.Format || state.Model != indexes.Model || state.Head != workspace.ProjectionHead(root) {
+	if state.Accepted != v.Snapshot || !state.Readable() || state.Head != workspace.ProjectionHead(root) {
 		return "stale", nil
 	}
-	hits, err := searchGeneration(ctx, state, question, 24, false)
+	hits, backend, err := searchGeneration(ctx, state, question, 24, false)
 	if err != nil {
 		return "", err
 	}
@@ -103,6 +103,7 @@ func (v *View) retrievePassages(ctx context.Context, root, question string) (str
 			byID[blockID{b.Document, b.Block}] = b
 		}
 	}
+	var expanded []passage
 	for _, h := range hits {
 		b, ok := byID[blockID{h.Doc, h.Block}]
 		switch h.Kind {
@@ -113,21 +114,22 @@ func (v *View) retrievePassages(ctx context.Context, root, question string) (str
 			}
 		case "section":
 			if ok && b.revision == h.Revision && b.path == h.Path {
-				v.retrieved = append(v.retrieved, v.passages[h.Path]...)
+				expanded = append(expanded, v.passages[h.Path]...)
 			}
 		case "artifact":
-			if state.Backend == "pgvector" {
+			if backend == "pgvector" {
 				for _, f := range v.Rows[h.ID] {
 					if c := f.Source; c != nil && !c.Archived {
 						if block, ok := byID[blockID{c.DocumentID, c.Block}]; ok {
-							v.retrieved = append(v.retrieved, block)
+							expanded = append(expanded, block)
 						}
 					}
 				}
 			}
 		}
 	}
-	return state.Backend, nil
+	v.retrieved = append(v.retrieved, expanded...)
+	return backend, nil
 }
 
 func (s *source) rankedCandidates(known []artifact, text string, blocks []InputBlock) []artifact {

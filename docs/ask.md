@@ -13,20 +13,36 @@ genesis ask "Kiedy należy złożyć raport?"
 genesis ask "Jakie załączniki są wymagane do raportu?" --json
 ```
 
-Przy aktualnych [lokalnych projekcjach](indexes.md) `ask` szuka nazw i aliasów w grafie. Przy luźnym pytaniu korzysta też z wektorów opisów kart i sekcji. Łączy te wskazówki z wyszukiwaniem dosłownym. Przed przekazaniem fragmentów modelowi weryfikuje dokument, wydanie, blok, ścieżkę oraz treść Markdown względem zapisanej ekstrakcji. Pole `retrieval` w JSON wskazuje użyty adapter lub powód użycia wyszukiwania plikowego (`offline`, `stale`). Do podglądu bez generowania odpowiedzi służy `genesis retrieve "raport"`.
+Przy aktualnych [lokalnych projekcjach](indexes.md) `ask` szuka nazw i aliasów w grafie. Przy pytaniu opisowym łączy dopasowanie słów i podobieństwo znaczeniowe kart, sekcji, twierdzeń i bloków. Dla `--with-links` każdy workspace wyszukuje oddzielnie. Genesis przeplata wyniki we wspólnym budżecie i zachowuje oznaczenie źródła. Przed przekazaniem fragmentów modelowi weryfikuje dokument, wydanie, blok, ścieżkę oraz treść Markdown względem zapisanej ekstrakcji. Pole `retrieval` w JSON wskazuje użyty adapter lub powód użycia wyszukiwania plikowego (`offline`, `stale`). Do podglądu bez generowania odpowiedzi służy `genesis retrieve "raport"`.
 
 Domyślnie Genesis używa ustawień `ai` z `genesis.init.json` i lokalnego logowania do CLI dostawcy. Na czas jednego pytania można wybrać `--provider codex` lub `--provider claude`, `--model`, `--effort` i `--language`. Do dostawcy trafiają pytanie, część katalogu, a następnie wybrane oryginalne fragmenty i powiązane wpisy wiedzy. Te wywołania mogą zużywać limit konta. Genesis nie zapisuje pytań ani odpowiedzi w repozytorium.
 
 ## Jak powstaje odpowiedź
 
-1. Genesis sprawdza aktualne źródła i ładuje zatwierdzoną wiedzę. Model widzi pytanie i listę typów oraz nazw artefaktów do 32 000 bajtów etykiet. Zwraca plan zawierający od 1 do 16 krótkich haseł.
+1. Genesis sprawdza aktualne źródła i ładuje zatwierdzoną wiedzę. Model widzi pytanie, rozpoznane języki dokumentów i listę typów oraz nazw artefaktów do 32 000 bajtów etykiet. Zwraca plan zawierający od 1 do 16 krótkich haseł.
 2. Silnik wyszukuje nazwy, aliasy, tematy, twierdzenia, relacje i cytaty. Do dopasowań dobiera całe bloki z tych samych sekcji, m.in. wypowiedź poprzedzającą cytat. Pobiera bloki na przemian z poszczególnych dokumentów i haseł. Powtórzenia tego samego bloku usuwa.
 3. Model odpowiada na podstawie tekstu, wskazując cytaty. Genesis sprawdza, czy każdy cytat występuje dokładnie raz we wskazanym bloku, i oblicza zakres bajtów w oryginalnym fragmencie ekstrakcji. Przy zmianie stanu wiedzy odrzuca stary wynik. Trafność interpretacji można ocenić w podlinkowanej sekcji.
 
 4. Jeżeli wszystkie przesłanki [zatwierdzonego wniosku](GenesisSchemas/discovery/README.md) mieszczą się w kontekście, model może wybrać go przez UUID. Genesis wstawia oznaczenie `[inferred]`, uzasadnienie i cytaty z każdego dokumentu. Odrzucone i niejednoznaczne propozycje relacji pozostają w raporcie.
 5. Analogicznie model może wskazać datę lub kolejność z [Temporal](GenesisSchemas/temporal/README.md) oraz werdykt [Reconcile](GenesisSchemas/reconcile/README.md). Genesis oznacza daty przez `[temporal]`, a porównania zgodnie z decyzją, np. `[conflict]`, `[ambiguous]` albo `[changed]`. Dla porównania dołącza cytaty z obu dokumentów. Jeśli budżet nie mieści wszystkich przesłanek, wpis nie trafia do wyboru. Pełny rejestr porównań jest w `projections/reconcile/index.md`.
 
-`--budget` domyślnie wynosi 12 000 szacowanych tokenów. Obejmuje bloki przekazane do syntezy i podpowiedzi o wnioskach. Plan, pytanie, instrukcje i odpowiedź liczą się osobno. `included_blocks` i `omitted_blocks` dotyczą bloków wybranych przez plan. Nawet przy zerowej liczbie pominięć wyszukiwanie może nie objąć wszystkich istotnych miejsc. W przypadku wątpliwości sprawdź też [nawigację](navigation.md) i pełne sekcje. Polecenie korzysta z tekstu bieżących rewizji. Nie interpretuje obrazów ani nut.
+## Pytanie po polsku, dokument po angielsku
+
+Możesz zapytać „Kiedy sprawdzić zawór po odłączeniu zasilania?” nawet wtedy, gdy instrukcję napisano po angielsku, a w katalogu urządzenie nazywa się „Zawór”. Genesis rozpoznaje język lokalnie na próbkach oryginalnego tekstu. Do planisty trafiają tylko kody rozpoznanych języków. Przy zbyt krótkim lub niejednoznacznym tekście kod może zostać pominięty. Opcja `--language` nadal określa język odpowiedzi.
+
+W tym samym wywołaniu `ask-plan` model może zaproponować na przykład `["Zawór", "after disconnecting power"]`. Dzięki temu wyszukiwarka szuka również w treści bloków, które nie mają własnego opisu w katalogu.
+
+Po otrzymaniu planu Genesis sprawdza też, co da się dopisać lokalnie. Jeśli zatwierdzony alias „pressure valve” występuje w aktualnym cytacie dotyczącym zaworu, może go wykorzystać do wyszukiwania. Gdy w planie brakuje zwrotu „after disconnecting power”, Genesis może go odnaleźć w cytacie do relacji „po odłączeniu zasilania”. Wymaga wtedy, aby ten sam zwrot wystąpił w innym bloku razem z hasłem planu lub potwierdzonym aliasem. Gdy pasuje kilka różnych fragmentów tego cytatu, Genesis pomija tę podpowiedź.
+
+W wyniku `--json` pole `queries` zachowuje plan modelu. Opcjonalne `source_terms` pokazuje hasła dodane lokalnie. Do `--queries` przekaż pierwotny plik planu bez zmian. Rozszerzenie działa automatycznie, również bez indeksu, bez dodatkowego wywołania modelu i bez zwiększania obliczonego limitu bloków. Przy `--with-links` każdy workspace dobiera dodatkowe hasła ze swojej wiedzy. Orientacyjne dopasowanie ułatwia znalezienie tekstu. Odpowiedź wciąż wymaga dokładnego cytatu z oryginału.
+
+## Ile tekstu trafia do odpowiedzi
+
+Po otrzymaniu planu Genesis przesuwa wyżej bloki zawierające kilka różnych haseł. Następnie dobiera materiał na przemian z wyników indeksu i z list dla poszczególnych dokumentów i haseł. Ten sam blok trafia do odpowiedzi tylko raz.
+
+Domyślny budżet `ask` dla dokumentów zaczyna się od 2400 szacowanych tokenów. Każde kolejne hasło planu dodaje 600 tokenów, a każdy dodatkowy dokument na początku list wyników dodaje 1200. Dla dwóch haseł i dwóch dokumentów daje to 4200. Genesis może zwiększyć tę wartość, aby zmieścić pierwsze pełne bloki z metadanymi. Górna granica automatycznego doboru to 12 000. Zadanie `ask-plan` podaje tę granicę, a zadanie `ask` podaje wyliczony budżet. Przy `--submit` powtórz opcje pierwotnego wywołania.
+
+Użyj np. `genesis ask "Kiedy należy złożyć raport?" --budget 6000 --json`, aby ustawić stały limit. Obejmuje on bloki przekazane do syntezy i podpowiedzi o wnioskach. Genesis pomija zbyt duże bloki w całości. W JSON porównaj `budget` z `estimated_tokens`. Plan, pytanie, instrukcje i odpowiedź liczą się osobno. `included_blocks` i `omitted_blocks` dotyczą bloków wybranych przez plan. Nawet przy zerowej liczbie pominięć wyszukiwanie może nie objąć wszystkich istotnych miejsc. W przypadku wątpliwości sprawdź też [nawigację](navigation.md) i pełne sekcje. Polecenie korzysta z tekstu bieżących rewizji. Nie interpretuje obrazów ani nut.
 
 ## Praca w bieżącej sesji
 

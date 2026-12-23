@@ -9,19 +9,20 @@ import (
 )
 
 type Hit struct {
-	rank       int
-	Statements []string `json:"-"`
-	ID         string   `json:"id"`
-	Kind       string   `json:"kind"`
-	Doc        string   `json:"document_id,omitempty"`
-	Block      int      `json:"block,omitempty"`
-	Revision   int      `json:"revision,omitempty"`
-	Path       string   `json:"path,omitempty"`
-	Label      string   `json:"label"`
-	Text       string   `json:"text,omitempty"`
-	Draft      bool     `json:"draft"`
-	Score      float64  `json:"score,omitempty"`
-	Via        string   `json:"via"`
+	rank        int
+	AssertionID string   `json:"assertion_id,omitempty"`
+	Statements  []string `json:"-"`
+	ID          string   `json:"id"`
+	Kind        string   `json:"kind"`
+	Doc         string   `json:"document_id,omitempty"`
+	Block       int      `json:"block,omitempty"`
+	Revision    int      `json:"revision,omitempty"`
+	Path        string   `json:"path,omitempty"`
+	Label       string   `json:"label"`
+	Text        string   `json:"text,omitempty"`
+	Draft       bool     `json:"draft"`
+	Score       float64  `json:"score,omitempty"`
+	Via         string   `json:"via"`
 }
 
 func norm(q string) string {
@@ -59,7 +60,7 @@ func words(q string) []string {
 	return result
 }
 func entryKeys(n Node) []string {
-	if !n.Entry() {
+	if n.Kind != "artifact" && n.Kind != "section" {
 		return nil
 	}
 	keys := []string{norm(n.Label)}
@@ -71,68 +72,78 @@ func entryKeys(n Node) []string {
 	return keys
 }
 
+// SearchProvider returns independent top lists, sorted by descending score.
+// Implementations must scope both lists to the receipt and draft policy before
+// applying the limit. The caller owns fusion, ranking and evidence resolution.
+type SearchProvider interface {
+	Candidates(context.Context, State, string, int, bool) (Candidates, error)
+}
+
+type Candidates struct {
+	Lexical []Hit
+	Vector  []Hit
+}
+
+// Retriever can be used with a different candidate provider without changing
+// graph navigation, the ranking policy or the public result format.
+type Retriever struct {
+	Index SearchProvider
+	Graph *Graph
+}
+
 func (r *Runtime) Search(ctx context.Context, s State, q string, limit int, draft bool) ([]Hit, error) {
+	retriever := Retriever{Graph: r.graph}
+	if r.vectors != nil {
+		retriever.Index = r.vectors
+	}
+	return retriever.Search(ctx, s, q, limit, draft)
+}
+
+func (r Retriever) Search(ctx context.Context, s State, q string, limit int, draft bool) ([]Hit, error) {
 	if strings.TrimSpace(q) == "" || limit < 1 || limit > 200 {
 		return nil, fmt.Errorf("require a query and a limit 1..200")
 	}
 	var seeds []Hit
 	var err error
-	if r.graph != nil {
-		seeds, err = r.graph.lookup(ctx, s, q, limit, draft)
+	if r.Graph != nil {
+		seeds, err = r.Graph.lookup(ctx, s, q, limit, draft)
 		if err != nil {
 			return nil, err
 		}
 	}
-	oneWord := len(strings.Fields(norm(q))) == 1
-	precise := len(seeds) > 0 && (seeds[0].rank >= 2 || oneWord && seeds[0].Kind == "artifact")
-	if precise {
+	// A full label, alias or UUID is unambiguous. A name inside a
+	// question still needs evidence matching the rest of the question.
+	if len(seeds) > 0 && seeds[0].rank >= 3 {
 		best := seeds[0].rank
-		seeds = slices.DeleteFunc(seeds, func(h Hit) bool { return h.rank < best || best == 1 && h.Kind != "artifact" })
-	} else if r.vectors != nil {
-		extra, e := r.vectors.search(ctx, s, q, limit, draft)
+		seeds = slices.DeleteFunc(seeds, func(h Hit) bool { return h.rank < best })
+	} else if r.Index != nil {
+		found, e := r.Index.Candidates(ctx, s, q, max(50, limit), draft)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if e != nil && len(seeds) == 0 {
 			return nil, e
 		}
-		for i := range extra {
-			extra[i].Via = "hybrid"
-		}
-		seeds = combineCandidates(seeds, extra)
-	}
-	if r.graph == nil || len(seeds) == 0 {
-		return uniqueHits(seeds, limit), nil
+		seeds = rerank(q, found, seeds, draft)
 	}
 	seeds = uniqueHits(seeds, limit)
-	related, err := r.graph.expand(ctx, s, seeds, limit, draft)
+	if r.Graph == nil || len(seeds) == 0 {
+		return seeds, nil
+	}
+	var anchors []Hit
+	for _, h := range seeds {
+		if h.Kind == "artifact" || h.Kind == "section" {
+			anchors = append(anchors, h)
+		}
+	}
+	if len(anchors) == 0 {
+		return seeds, nil
+	}
+	related, err := r.Graph.expand(ctx, s, anchors, limit, draft)
 	if err != nil {
 		return nil, err
 	}
 	return mergeHits(seeds, related, limit), nil
-}
-
-// Both lists can already fill the result limit. Interleave them before
-// truncation so semantic suggestions cannot evict every lexical match.
-// Prefer a name match on a card over a weaker topic or title match.
-func combineCandidates(graph, semantic []Hit) []Hit {
-	if len(graph) == 0 {
-		return semantic
-	}
-	if len(semantic) == 0 {
-		return graph
-	}
-	first, second := graph, semantic
-	if graph[0].Kind != "artifact" {
-		first, second = semantic, graph
-	}
-	out := make([]Hit, 0, len(first)+len(second))
-	for i := 0; i < max(len(first), len(second)); i++ {
-		if i < len(first) {
-			out = append(out, first[i])
-		}
-		if i < len(second) {
-			out = append(out, second[i])
-		}
-	}
-	return out
 }
 
 func uniqueHits(list []Hit, limit int) []Hit {
@@ -157,8 +168,7 @@ func mergeHits(seeds, blocks []Hit, limit int) []Hit {
 	return uniqueHits(out, limit)
 }
 
-// Lookup is the file-only equivalent of graph navigation. Search entries
-// contain just names, aliases, descriptions, topics and section summaries.
+// Lookup retains literal source and assertion matches even without databases.
 func (d *Dataset) Lookup(q string, limit int, draft bool) []Hit {
 	keys, want := Variants(q), words(q)
 	var seeds, blocks []Hit
@@ -198,7 +208,7 @@ func (d *Dataset) Lookup(q string, limit int, draft bool) []Hit {
 		if rank == 0 && !strings.Contains(strings.ToLower(n.Text), strings.ToLower(q)) {
 			continue
 		}
-		seeds = append(seeds, Hit{ID: n.ID, Kind: n.Kind, Doc: n.Doc, Block: n.Block, Revision: n.Revision, Path: n.Path, Label: n.Label, Draft: n.Draft, Via: "markdown", rank: rank})
+		seeds = append(seeds, sourceHit(Hit{ID: n.ID, Kind: n.Kind, Doc: n.Doc, Block: n.Block, Revision: n.Revision, Path: n.Path, Label: n.Label, Draft: n.Draft, Via: "markdown", rank: rank}))
 	}
 	slices.SortStableFunc(seeds, func(a, b Hit) int {
 		if a.rank != b.rank {
@@ -209,9 +219,7 @@ func (d *Dataset) Lookup(q string, limit int, draft bool) []Hit {
 		}
 		return len(a.Label) - len(b.Label)
 	})
-	if len(seeds) > limit {
-		seeds = seeds[:limit]
-	}
+	seeds = uniqueHits(seeds, limit)
 	selected := map[string]string{}
 	for i, h := range seeds {
 		if seeds[0].rank >= 2 && h.rank < seeds[0].rank {

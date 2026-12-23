@@ -624,7 +624,7 @@ Po uruchomieniu [lokalnych usług](indexes.md) wywołanie bez opcji włącza lub
 
 | Opcja | Działanie |
 | --- | --- |
-| `--backend` | `neo4j` odwzorowuje strukturę i powiązania, `pgvector` indeksuje opisy kart i sekcji, `both` wybiera oba. Tekst źródłowy pozostaje w plikach. |
+| `--backend` | `neo4j` odwzorowuje strukturę i powiązania, `pgvector` łączy pgvector z BM25 w PostgreSQL dla kart, sekcji, twierdzeń i kopii bloków źródłowych. `both` wybiera oba. [Instrukcja aktualizacji](indexes.md#aktualizacja-do-indeksu-v5). |
 | `--rebuild` | Tworzy nową generację z możliwością wykorzystania zachowanych wektorów. |
 | `--status` | Sprawdza zgodność wejść i opublikowanej generacji oraz stan podłączonych baz. `current` oznacza zgodność, `stale` wymaga odświeżenia, `offline` oznacza niedostępność usług, `deferred` oczekiwanie na synchronizację, `disabled` oznacza brak aktywnej generacji. Przy problemie z połączeniem możliwy jest błąd wykonania. |
 | `--disable` | Odłącza indeksy od tego workspace. Dane w bazach pozostają do czasu ewentualnego sprzątania. |
@@ -704,7 +704,7 @@ genesis search <fraza> [--with-links] [--type <typ>] [--limit <n>] [--offset <n>
 genesis retrieve <fraza> [--limit <n>] [--draft]
 ```
 
-`search` wyszukuje tekstowo w zatwierdzonych kartach i sekcjach. `--type` filtruje artefakty po typie, np. `Character`. `retrieve` dobiera kandydatów do lektury również po podobieństwie opisów, jeśli są dostępne indeksy. Bez aktualnego indeksu korzysta z plików. Domyślny limit to 12 trafień, `--limit` przyjmuje wartości 1–200. `--draft` dołącza materiały robocze. W JSON sprawdź `via`, `draft`, `path`, `revision` i `block`.
+`search` wyszukuje tekstowo w zatwierdzonych kartach i sekcjach. `--type` filtruje artefakty po typie, np. `Character`. `retrieve` łączy wyniki wyszukiwania słów i wektorów z połączeniami w grafie. Trafienie w twierdzenie prowadzi do bloku źródłowego i może zawierać `assertion_id`. Bez aktualnego indeksu korzysta z plików. Domyślny limit to 12 trafień, `--limit` przyjmuje wartości 1–200. `--draft` dołącza materiały robocze. W JSON sprawdź `via`, `draft`, `path`, `revision` i `block`.
 
 ### `genesis graph`
 
@@ -785,7 +785,7 @@ Oba polecenia przyjmują [opcje AI](#wspólne-opcje-ai) lub [tryb agentowy](#try
 | --- | --- |
 | [ask](ask.md) | Konkretne pytanie. Model układa plan wyszukiwania i odpowiada z cytatami, a Genesis sprawdza ich adresy i treść. |
 | [research](research.md) | Porównanie lub hipoteza wymagająca kolejnych odczytów. Osobny krok weryfikuje poparcie każdego twierdzenia. |
-| `--budget` | Domyślnie 12 000 szacowanych tokenów na materiał źródłowy. Łączne zużycie uwzględnia też instrukcje, planowanie, odpowiedzi i recenzję. |
+| `--budget` | `ask` dla dokumentów [dobiera budżet](ask.md#ile-tekstu-trafia-do-odpowiedzi) do planu i źródeł, maksymalnie 12 000 szacowanych tokenów. `research` i `ask --instance` domyślnie mają limit 12 000. Dodatnia wartość ustawia stały limit. Łączne zużycie uwzględnia też instrukcje, planowanie, odpowiedzi i recenzję. |
 | `--rounds` | Tylko `research`. Od 1 do 6 rund wyszukiwania, domyślnie 3. Odpowiedź i weryfikacja są osobnymi krokami. |
 | `--timeout` | Tylko `research`. Dodatni czas pojedynczego uruchomienia, np. `90s`, domyślnie `5m`. |
 | `--trace` | Tylko `research`. Wypisuje na `stderr` etapy, hasła, sposób wyszukiwania i liczbę bloków. |

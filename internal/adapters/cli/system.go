@@ -78,7 +78,7 @@ func runSystem(command string, args []string, out, stderr io.Writer) int {
 			return writeResultJSON(out, stderr, command, d)
 		}
 		fmt.Fprintf(out, "GENESIS · %s · %s · %s\n%s\n", d.Platform, d.Config.Mode, d.Config.Provider, d.Path)
-		for _, key := range []string{"git", "pdftotext", "pdfimages", "wvWare", "codex", "codex_login", "claude", "claude_login", "docker", "compose", "docker_engine", "pgvector", "neo4j", "qwen3"} {
+		for _, key := range []string{"git", "pdftotext", "pdfimages", "wvWare", "codex", "codex_login", "claude", "claude_login", "docker", "compose", "docker_engine", "pgvector", "pg_search", "neo4j", "qwen3"} {
 			state := "missing or unavailable"
 			if d.Checks[key] {
 				state = "OK"

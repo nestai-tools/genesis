@@ -19,7 +19,15 @@ type Semantic struct {
 	token string
 }
 
-const schema = `CREATE EXTENSION IF NOT EXISTS vector;
+const paradeAvailable = `EXISTS (
+ SELECT FROM pg_available_extensions WHERE name='pg_search'
+   AND coalesce(installed_version,default_version) LIKE '0.28.%'
+)`
+
+// All workspaces share one schema. Serialize first-time DDL independently
+// of the longer per-space lock held while computing embeddings.
+const schema = `SELECT pg_advisory_xact_lock(19471, 5);
+CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE IF NOT EXISTS genesis_vectors (
  space text NOT NULL, hash text NOT NULL, embedding vector NOT NULL, PRIMARY KEY(space,hash)
 );
@@ -40,7 +48,29 @@ CREATE TABLE IF NOT EXISTS genesis_nodes (
  PRIMARY KEY(space,generation,id)
 );
 CREATE INDEX IF NOT EXISTS genesis_text_idx ON genesis_nodes USING gin(search);
-CREATE INDEX IF NOT EXISTS genesis_kind_idx ON genesis_nodes(space,generation,kind);`
+CREATE INDEX IF NOT EXISTS genesis_kind_idx ON genesis_nodes(space,generation,kind);` + textIndex
+
+const textIndex = `
+DO $$
+BEGIN
+ IF to_regclass('genesis_bm25_idx') IS NULL AND ` + paradeAvailable + ` THEN
+   CREATE EXTENSION IF NOT EXISTS pg_search;
+   ALTER TABLE genesis_nodes ADD COLUMN IF NOT EXISTS search_id bigint GENERATED ALWAYS AS IDENTITY;
+   CREATE UNIQUE INDEX IF NOT EXISTS genesis_search_id_idx ON genesis_nodes(search_id);
+   CREATE INDEX genesis_bm25_idx ON genesis_nodes USING paradedb
+     (search_id,body,(space::pdb.literal),(generation::pdb.literal),draft,(id::pdb.literal));
+ END IF;
+END $$;`
+
+// EnsureTextIndex upgrades a current generation after the PostgreSQL image
+// changes. Only an explicit build may request DDL, never status or retrieval.
+func (r *Runtime) EnsureTextIndex(ctx context.Context) error {
+	if r.vectors == nil {
+		return nil
+	}
+	_, err := r.vectors.db.Exec(ctx, "SELECT pg_advisory_xact_lock(19471, 5);"+textIndex)
+	return err
+}
 
 func openSemantic(ctx context.Context, password, token string) (*Semantic, error) {
 	if password == "" || token == "" {
@@ -255,33 +285,4 @@ func (v *Semantic) Drop(ctx context.Context, s State) error {
 	_, err = v.db.Exec(ctx, `DELETE FROM genesis_vectors v WHERE v.space=$1
       AND NOT EXISTS(SELECT FROM genesis_nodes n WHERE n.space=v.space AND n.hash=v.hash)`, s.Space)
 	return err
-}
-func (v *Semantic) search(ctx context.Context, s State, q string, limit int, draft bool) ([]Hit, error) {
-	if s.Model != Model {
-		return nil, errors.New("embedding model changed, run genesis project indexes")
-	}
-	vec, err := v.embed(ctx, []string{q}, true)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := v.db.Query(ctx, `WITH candidates AS (
- SELECT id,kind,doc,block,revision,path,label,body,draft,
-  (1-(embedding <=> $3::vector)) + 0.35*ts_rank_cd(search,plainto_tsquery('simple',$4),32)
-  + CASE WHEN lower(label)=lower($4) THEN 0.25 ELSE 0 END AS score
- FROM genesis_nodes JOIN genesis_vectors USING(space,hash)
- WHERE space=$1 AND generation=$2 AND ($5 OR NOT draft))
- SELECT * FROM candidates ORDER BY score DESC, id LIMIT $6`, s.Space, s.Generation, vec[0], q, draft, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Hit
-	for rows.Next() {
-		var h Hit
-		if err := rows.Scan(&h.ID, &h.Kind, &h.Doc, &h.Block, &h.Revision, &h.Path, &h.Label, &h.Text, &h.Draft, &h.Score); err != nil {
-			return nil, err
-		}
-		out = append(out, h)
-	}
-	return out, rows.Err()
 }

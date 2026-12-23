@@ -31,7 +31,7 @@ func TestQwenEmbeddingChecks(t *testing.T) {
 	if err := db.Validate(t.Context(), State{Model: "e5"}); err == nil {
 		t.Fatal("stale model accepted")
 	}
-	if _, err := db.search(t.Context(), State{Model: "e5"}, "query", 2, false); err == nil {
+	if _, err := db.Candidates(t.Context(), State{Model: "e5"}, "query", 2, false); err == nil {
 		t.Fatal("cross-model search")
 	}
 }

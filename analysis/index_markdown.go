@@ -181,10 +181,10 @@ func fastSearch(ctx context.Context, root, q string, limit int, draft bool) (Ret
 	if err != nil {
 		return Retrieval{}, false, err
 	}
-	if s.Format != indexes.Format || s.Head == "" || s.Head != workspace.ProjectionHead(root) {
+	if !s.Readable() || s.Head == "" || s.Head != workspace.ProjectionHead(root) {
 		return Retrieval{}, false, nil
 	}
-	hits, err := searchGeneration(ctx, s, q, limit, draft)
+	hits, _, err := searchGeneration(ctx, s, q, limit, draft)
 	if err != nil || len(hits) == 0 {
 		return Retrieval{}, false, ctx.Err()
 	}
@@ -206,16 +206,23 @@ func fastSearch(ctx context.Context, root, q string, limit int, draft bool) (Ret
 	return Retrieval{Snapshot: s.Snapshot, Hits: hits, Accepted: s.Accepted}, true, nil
 }
 
-func searchGeneration(ctx context.Context, s indexes.State, q string, limit int, draft bool) ([]indexes.Hit, error) {
-	r, err := indexes.Open(ctx, s.Backend)
+func searchGeneration(ctx context.Context, s indexes.State, q string, limit int, draft bool) ([]indexes.Hit, string, error) {
+	backend := s.Backend
+	r, err := indexes.Open(ctx, backend)
 	if err != nil && s.Backend == "both" {
-		r, err = indexes.Open(ctx, "neo4j")
+		for _, backend = range []string{"neo4j", "pgvector"} {
+			r, err = indexes.Open(ctx, backend)
+			if err == nil || ctx.Err() != nil {
+				break
+			}
+		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer r.Close()
-	return r.Search(ctx, s, q, limit, draft)
+	hits, err := r.Search(ctx, s, q, limit, draft)
+	return hits, backend, err
 }
 
 // The packet is a selection of complete addressed passages. Do not silently

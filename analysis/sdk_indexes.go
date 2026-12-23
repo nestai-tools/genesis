@@ -89,7 +89,7 @@ func releaseIndex(id string, state indexes.State, d *indexes.Dataset) (projectio
 
 func releaseState(raw json.RawMessage, backend, space, accepted string) (indexes.State, error) {
 	var s indexes.State
-	if json.Unmarshal(raw, &s) != nil || s.Space == "" || s.Space != space || s.Backend != backend || s.Accepted != accepted || s.Format != indexes.Format || s.Model != indexes.Model || uuid.Validate(s.Generation) != nil {
+	if json.Unmarshal(raw, &s) != nil || s.Space == "" || s.Space != space || s.Backend != backend || s.Accepted != accepted || !s.Readable() || uuid.Validate(s.Generation) != nil {
 		return indexes.State{}, fmt.Errorf("invalid %s release receipt", backend)
 	}
 	return s, nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -31,6 +32,7 @@ type AskResult struct {
 	Snapshot          string         `json:"snapshot_sha256"`
 	Query             string         `json:"query"`
 	Queries           []string       `json:"queries,omitempty"`
+	SourceTerms       []string       `json:"source_terms,omitempty"`
 	Budget            int            `json:"budget"`
 	Tokens            int            `json:"estimated_tokens"`
 	Included          int            `json:"included_blocks"`
@@ -112,8 +114,9 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 		}
 		opt.Language = defaults.Language
 	}
-	if opt.Budget == 0 {
-		opt.Budget = 12000
+	adaptive := opt.Budget == 0
+	if adaptive {
+		opt.Budget = maxAskBudget
 	}
 	if opt.WithLinks && opt.Refine {
 		return out, fmt.Errorf("refinement applies to a single workspace")
@@ -175,7 +178,11 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 			}
 			return out.insufficient("no_current_knowledge"), nil
 		}
-		raw, err := exchange(map[string]any{"stage": out.Stage, "question": opt.Query, "budget": opt.Budget, "catalog": scope.catalog()})
+		input := map[string]any{"stage": out.Stage, "question": opt.Query, "budget": opt.Budget, "catalog": scope.catalog()}
+		if languages := scope.sourceLanguages(); len(languages) > 0 {
+			input["source_languages"] = languages
+		}
+		raw, err := exchange(input)
 		if err != nil || out.Task != nil {
 			return out, err
 		}
@@ -192,25 +199,45 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 	out.Stage = "ask"
 	var blocks []passage
 	var omitted int
-	if opt.WithLinks {
-		out.Retrieval = "linked"
-		blocks, out.Tokens, omitted = scope.selectLinked(out.Queries, opt.Budget)
-	} else {
-		out.Retrieval, err = v.retrievePassages(ctx, root, opt.Query)
-		if err != nil {
-			out.Retrieval = "offline"
-			if ctx.Err() != nil {
-				return out, ctx.Err()
+	plans := make([]passageSelection, len(scope))
+	for i, w := range scope {
+		via, e := w.view.retrievePassages(ctx, w.member.Path, opt.Query)
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+		if e != nil {
+			via = "offline"
+		}
+		if !opt.WithLinks {
+			out.Retrieval = via
+			v.prepareReviewHints()
+		}
+		plans[i] = w.view.preparePassages(out.Queries)
+	}
+	if adaptive {
+		opt.Budget = scope.askBudget(plans, len(out.Queries))
+		out.Budget = opt.Budget
+	}
+	// Supplement each workspace independently, inside the original plan's
+	// budget. Keep Queries unchanged for the final ticket replay.
+	for i, w := range scope {
+		for _, term := range w.view.supplementPlan(opt.Query, out.Queries, &plans[i]) {
+			if !slices.Contains(out.SourceTerms, term) {
+				out.SourceTerms = append(out.SourceTerms, term)
 			}
 		}
-		v.prepareReviewHints()
+	}
+	if opt.WithLinks {
+		out.Retrieval = "linked"
+		blocks, out.Tokens, omitted = scope.selectLinked(plans, opt.Budget)
+	} else {
 		var tokens int
-		blocks, tokens, omitted = v.selectPassages(out.Queries, opt.Budget)
+		blocks, tokens, omitted = plans[0].selectPassages(opt.Budget)
 		hints, out.Tokens = v.inferenceHints(blocks, tokens, opt.Budget)
 		// A full block selection can leave no room to identify a reviewed
 		// conclusion. Trade trailing context only if this yields a complete proof.
 		if omitted > 0 && len(hints) == 0 && len(v.reviewHints) > 0 {
-			shorter, cost, skipped := v.selectPassages(out.Queries, opt.Budget-opt.Budget/6)
+			shorter, cost, skipped := plans[0].selectPassages(opt.Budget - opt.Budget/6)
 			if extra, total := v.inferenceHints(shorter, cost, opt.Budget); len(extra) > 0 {
 				blocks, omitted, hints, out.Tokens = shorter, skipped, extra, total
 			}

@@ -1,7 +1,8 @@
 name: genesis-indexes
 services:
   pgvector:
-    image: pgvector/pgvector:pg17
+    build: ./deploy/postgres
+    command: ["postgres", "-c", "shared_preload_libraries=pg_search"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:15432:5432"

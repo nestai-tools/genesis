@@ -11,6 +11,21 @@ Genesis obsługuje już drogę od importu przez analizę i zatwierdzenie wiedzy 
 
 **Jak czytać zestawienie.** Ocena dotyczy konkretnego kryterium z planu. „Potwierdzone” oznacza, że w repozytorium lub w opisanej próbie jest dowód spełnienia kryterium. „Częściowe” wskazuje działający fragment i brakujący warunek. „Do wdrożenia” oznacza brak wymaganego mechanizmu. Liczby opisują kryteria o różnej pracochłonności. Oba plany częściowo się pokrywają.
 
+## Future roadmap
+
+### Weaviate jako opcjonalny silnik wyszukiwania
+
+Obecny [RAG w Genesis](indexes.md) korzysta z PostgreSQL z pgvector i ParadeDB oraz z grafu Neo4j. Rozważymy [wyszukiwanie hybrydowe w Weaviate](https://docs.weaviate.io/weaviate/concepts/search/hybrid-search), jeśli duże zbiory lub wiele równoczesnych pytań będą wymagać niezależnego skalowania wyszukiwania. Na razie Genesis nie instaluje Weaviate i nie wysyła do niego danych.
+
+**Jak sprawdzić, czy warto dodać usługę**
+
+1. Przygotować pytania o identyfikatory, nazwy, parafrazy i wiedzę rozproszoną w wielu dokumentach. Dla każdego pytania oznaczyć właściwe bloki oraz wymagane cytaty. Porównać silniki na tych samych wersjach tekstów i wektorach Qwen3.
+2. Przygotować próbny adapter [`SearchProvider`](../projection/indexes/retrieve.go). Pobierać osobno dopasowania słów i wektorów, żeby dało się porównać oba silniki przy tym samym rankingu Genesis. Osobno ocenić łączenie wyników po stronie Weaviate. Pozostawić w Neo4j nawigację po relacjach, a w plikach workspace weryfikację cytatów.
+3. Sprawdzić izolację workspace, wersji indeksu i szkiców przed ograniczeniem wyników. Uwzględnić zakresy projekcji i prywatne instancje. Przetestować zmianę jednego dokumentu, usuwanie, nieudaną publikację i powrót do poprzedniego indeksu. Ustalić, jak dostarczać wektory kart i sekcji używane przez etapy analizy.
+4. Porównać udział pytań z właściwym blokiem w pierwszych pięciu wynikach, kompletność cytatów i koszt kontekstu. Zmierzyć czas odpowiedzi dla 95% zapytań, czas aktualizacji, zużycie pamięci i koszt utrzymania kolejnej usługi.
+
+**Warunek wdrożenia** to powtarzalna poprawa jakości lub czasu odpowiedzi przy docelowym obciążeniu, z zachowaniem izolacji danych i możliwości odbudowy z Git. Przy podobnych wynikach pozostaniemy przy PostgreSQL. Docelowy wybór silnika powinien pozwolić korzystać z jednej aktywnej kopii indeksu wyszukiwania dla danego workspace.
+
 ## Uzupełnienie z 18 grudnia
 
 [Projection SDK i Runtime](projection-sdk.md) publikują wersjonowane zestawy plików z opcjonalnymi bazami. Test odtworzył awarię przed przełączeniem zestawu i wznowił zweryfikowane generacje Neo4j i pgvector. Osobnym zadaniem jest [pełny eksport formularza Grantozy](grantoza.md).

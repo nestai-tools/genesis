@@ -202,3 +202,40 @@ func TestIndentedVerseBreaks(t *testing.T) {
 		t.Fatal(saved, err)
 	}
 }
+
+func TestAskSourcePlanReplay(t *testing.T) {
+	ctx := t.Context()
+	const text = "The pressure valve must be inspected after the water is drained. Mark the date of inspection on the service sheet and report any damage to the operator before restoring power."
+	root := sample(t, text)
+	modelRun(t, root, "book", "structure", `{"document_type":"instrukcja","sections":[{"first":1,"last":1,"title":"Konserwacja","kind":"opis","summary":"Przegląd instalacji.","topics":["serwis"],"continues":false}]}`)
+	proposal := modelRun(t, root, "book", "knowledge", `{"artifacts":[{"key":"v","label":"Zawór","type":"Device","aliases":["pressure valve"],"description":"Reguluje ciśnienie."}],"mentions":[{"artifact":"v","block":1,"quote":"pressure valve","name":"pressure valve"}],"assertions":[],"relations":[]}`)
+	if _, err := analysis.ReviewChange(ctx, root, proposalID(proposal), true, nil); err != nil {
+		t.Fatal(err)
+	}
+	opt := analysis.AskOptions{Query: "Kiedy sprawdzić zawór?", Budget: 800}
+	ask := func() analysis.AskResult {
+		t.Helper()
+		res, err := analysis.Ask(ctx, root, opt, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	planner := ask()
+	if !strings.Contains(planner.Task.Prompt, `"source_languages":["en"]`) || strings.Contains(planner.Task.Prompt, "water is drained") || ask().Task.Ticket != planner.Task.Ticket {
+		t.Fatal(planner.Task.Prompt)
+	}
+	opt.Ticket = planner.Task.Ticket
+	opt.Answer = []byte(`{"queries":["Zawór"]}`)
+	packet := ask()
+	if packet.Budget != opt.Budget || len(packet.Queries) != 1 || packet.Queries[0] != "Zawór" || len(packet.SourceTerms) != 1 || packet.SourceTerms[0] != "pressure valve" {
+		t.Fatal(packet)
+	}
+	opt.Ticket = packet.Task.Ticket
+	opt.Queries = packet.Queries
+	opt.Answer = []byte(`{"status":"answered","claims":[{"text":"Po spuszczeniu wody.","citations":[{"source":1,"quote":"after the water is drained"}]}]}`)
+	answer := ask()
+	if answer.Status != "answered" || len(answer.Sources) != 1 || text[answer.Sources[0].Start:answer.Sources[0].End] != "after the water is drained" {
+		t.Fatal(answer)
+	}
+}

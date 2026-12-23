@@ -12,6 +12,10 @@ Kontrakty dotyczą wymiany z modelem. Wynik wyszukiwania nie zmienia zatwierdzon
 
 Genesis wymaga od 1 do 16 niepustych, różnych haseł o długości do 512 bajtów każde. Przy wykrywaniu duplikatów pomija różnice wielkości liter i odstępów.
 
+W danych wejściowych `ask-plan` opcjonalne `source_languages` zawiera rozpoznane języki źródeł, np. `["en","pl"]`. Planista umieszcza proponowane wyrażenia w językach dokumentów bezpośrednio w `queries`.
+
+Po przyjęciu planu Genesis może dodatkowo zwrócić w wyniku `ask` pole `source_terms`. Na każdy workspace przypadają najwyżej cztery nazwy potwierdzone cytatami i dwa trzysłowne wyrażenia znalezione w różnych blokach. To podpowiedzi do wyszukiwania. Przy składaniu odpowiedzi powtórz dokładnie pierwotne `queries`. [Przykład pytania w innym języku](../../ask.md#pytanie-po-polsku-dokument-po-angielsku)
+
 ## Odpowiedź modelu
 
 Przykład zakłada dwa bloki zawierające przytoczone słowa.

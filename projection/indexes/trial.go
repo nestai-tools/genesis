@@ -149,7 +149,7 @@ func (t *Trial) Search(ctx context.Context, q string, limit int, vectorsOnly boo
 	}
 	s := t.states[len(t.states)-1]
 	if vectorsOnly {
-		return t.runtime.vectors.search(ctx, s, q, limit, false)
+		return (Retriever{Index: t.runtime.vectors}).Search(ctx, s, q, limit, false)
 	}
 	return t.runtime.Search(ctx, s, q, limit, false)
 }

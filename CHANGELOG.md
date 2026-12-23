@@ -1,5 +1,11 @@
 # Historia zmian
 
+## 2026-12-23 · Wyszukiwanie hybrydowe i kontekst odpowiedzi
+
+- [Indeks v5](docs/indexes.md#aktualizacja-do-indeksu-v5) obejmuje także pojedyncze twierdzenia i bloki źródłowe. PostgreSQL z ParadeDB i pgvector dostarcza wyniki do wspólnego rankingu z grafem Neo4j. Starsze instalacje mogą nadal używać wyszukiwania tekstowego PostgreSQL.
+- [Pytania do dokumentów](docs/ask.md#ile-tekstu-trafia-do-odpowiedzi) otrzymują automatyczny budżet źródeł. Opcja `--budget` pozwala wskazać stały limit.
+- [Planowanie wyszukiwania](docs/ask.md#pytanie-po-polsku-dokument-po-angielsku) w `ask` uwzględnia języki dokumentów. Genesis uzupełnia plan o nazwy i wyrażenia odnalezione w zatwierdzonych cytatach i pokazuje je w `source_terms`.
+
 ## 2026-12-23 · Pytania, generowanie i zależności workspace
 
 - [Instancje](docs/instances.md#pytania-do-grafu-instancji) obsługują pytania do wybranej warstwy grafu, propozycje dodatków i odpowiedzi z recenzją oraz raporty wpływu publikacji przed migracją.

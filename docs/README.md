@@ -2,7 +2,7 @@
 
 Genesis przechowuje dokumenty i ich historię w Git. Z pomocą AI tworzy indeksy Markdown, wyodrębnia wiedzę i wiąże ją z cytatami z konkretnych wydań. Możesz przejść od odpowiedzi do źródła, sprawdzić decyzję o połączeniu kart i porównać zmiany między wydaniami.
 
-**[Pierwszy projekt i spis funkcji](features.md)** · **[Pełna dokumentacja CLI](cli.md)** · [Realizacja planu](roadmap.md) · [Otwarte zadania](TODO.md) · [Historia zmian](../CHANGELOG.md)
+**[Pierwszy projekt i spis funkcji](features.md)** · **[Pełna dokumentacja CLI](cli.md)** · [Realizacja planu](roadmap.md) · [Future roadmap](roadmap.md#future-roadmap) · [Otwarte zadania](TODO.md) · [Historia zmian](../CHANGELOG.md)
 
 ## Jak korzystać z dokumentacji
 

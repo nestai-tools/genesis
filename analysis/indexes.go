@@ -189,6 +189,11 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 	if old.Format == s.Format && old.Model == s.Model && old.Generation != "" && old.Backend == s.Backend && !opt.Rebuild {
 		if err := runtime.Validate(ctx, old); err == nil {
 			if old.Snapshot == s.Snapshot && old.Head == s.Head {
+				if !opt.Status {
+					if err := runtime.EnsureTextIndex(ctx); err != nil {
+						return result, err
+					}
+				}
 				if pending && !opt.Status {
 					err = inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, _ *inventory) error {
 						if workspace.ProjectionHead(root) != s.Head {
@@ -314,7 +319,7 @@ func Retrieve(ctx context.Context, root, q string, limit int, draft bool) (Retri
 				return err
 			}
 			if prev.Snapshot == s.Snapshot && prev.Head == "" {
-				hits, _ = searchGeneration(ctx, prev, q, limit, draft)
+				hits, _, _ = searchGeneration(ctx, prev, q, limit, draft)
 				if err := ctx.Err(); err != nil {
 					return err
 				}

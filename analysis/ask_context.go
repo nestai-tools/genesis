@@ -143,17 +143,88 @@ func (v *View) passagesFor(query string, facts map[passageKey][]string) [][]pass
 	return queues
 }
 
-// Round-robin across terms AND documents. Deduplicate overlapping results and
-// budget the actual JSON array, skipping oversized blocks without cutting text.
-func (v *View) selectPassages(queries []string, budget int) ([]passage, int, int) {
-	facts := map[passageKey][]string{}
-	var queues [][]passage
+const maxAskBudget = 12000
+
+type passageSelection struct {
+	queues [][]passage
+	facts  map[passageKey][]string
+}
+
+func (v *View) preparePassages(queries []string) passageSelection {
+	s := passageSelection{facts: map[passageKey][]string{}}
 	if len(v.retrieved) > 0 {
-		queues = append(queues, v.retrieved)
+		s.queues = append(s.queues, rankRetrieved(v.retrieved, queries))
 	}
 	for _, q := range queries {
-		queues = append(queues, v.passagesFor(q, facts)...)
+		s.queues = append(s.queues, v.passagesFor(q, s.facts)...)
 	}
+	return s
+}
+
+// A block can be reached directly, via a section and through several cards.
+// Count each planned phrase once, preserving retrieval order for ties.
+func rankRetrieved(blocks []passage, queries []string) []passage {
+	scores := map[passageKey]int{}
+	var result []passage
+	for _, b := range blocks {
+		key := passageKey{b.path, b.Block}
+		if _, ok := scores[key]; ok {
+			continue
+		}
+		text := normalizeQuery(b.Text)
+		score := 0
+		for _, q := range queries {
+			if strings.Contains(text, normalizeQuery(q)) {
+				score++
+			}
+		}
+		scores[key] = score
+		result = append(result, b)
+	}
+	slices.SortStableFunc(result, func(a, b passage) int {
+		return cmp.Compare(scores[passageKey{b.path, b.Block}], scores[passageKey{a.path, a.Block}])
+	})
+	return result
+}
+
+// Estimate a useful ceiling from the plan and the documents it matched.
+// Reserve room for the first complete result in each queue, including its
+// metadata. A large block that could fit the old ceiling should still fit.
+func (scope questionScope) askBudget(plans []passageSelection, terms int) int {
+	documents, firstCost := 0, 1
+	for i, plan := range plans {
+		docs := map[string]bool{}
+		seen := map[passageKey]bool{}
+		for _, queue := range plan.queues {
+			if len(queue) == 0 {
+				continue
+			}
+			b := queue[0]
+			k := passageKey{b.path, b.Block}
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			docs[b.Document] = true
+			b.Number = len(seen)
+			b.Facts = plan.facts[k]
+			b.Workspace, b.WorkspaceID = scope[i].member.Name, scope[i].member.WorkspaceID
+			data, _ := json.Marshal(b)
+			firstCost += projection.Tokens(string(data) + ",")
+			if firstCost >= maxAskBudget {
+				return maxAskBudget
+			}
+		}
+		documents += len(docs)
+	}
+	target := 2400 + 600*max(0, terms-1) + 1200*max(0, documents-1)
+	return min(maxAskBudget, max(target, firstCost))
+}
+
+// Round-robin across terms AND documents. Deduplicate overlapping results and
+// budget the actual JSON array, skipping oversized blocks without cutting text.
+func (s passageSelection) selectPassages(budget int) ([]passage, int, int) {
+	queues := slices.Clone(s.queues)
 	seen := map[passageKey]bool{}
 	var out []passage
 	size := 2 // brackets
@@ -169,7 +240,7 @@ func (v *View) selectPassages(queries []string, budget int) ([]passage, int, int
 				}
 				seen[key] = true
 				p.Number = len(out) + 1
-				p.Facts = facts[key]
+				p.Facts = s.facts[key]
 				data, _ := json.Marshal(p)
 				extra := utf8.RuneCount(data)
 				if len(out) > 0 {

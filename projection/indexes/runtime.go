@@ -31,7 +31,10 @@ type Node struct {
 }
 
 // Entry is the only subset sent to the embedding model.
-func (n Node) Entry() bool { return n.Kind == "section" || n.Kind == "artifact" }
+func (n Node) Entry() bool {
+	return n.Kind == "section" || n.Kind == "artifact" ||
+		(n.Kind == "assertion" || n.Kind == "block") && n.Text != ""
+}
 
 type Edge struct{ From, To, Kind, Predicate, Evidence string }
 type Dataset struct {
@@ -55,7 +58,13 @@ func (d *Dataset) checkpoint(ctx context.Context) error {
 	return ctx.Err()
 }
 
-const Format = "genesis-navigation-v4"
+const Format = "genesis-navigation-v5"
+
+// Readable also permits existing card/section generations until republished.
+// Only v5 can satisfy a request to build or refresh an index.
+func (s State) Readable() bool {
+	return (s.Format == Format || s.Format == "genesis-navigation-v4") && s.Model == Model
+}
 
 type State struct {
 	Pool        string    `json:"slot_pool,omitempty"`

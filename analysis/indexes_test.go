@@ -144,8 +144,10 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	if err != nil || status.Status != "current" {
 		t.Fatal(status, err)
 	}
-	if idx := status.Index; idx.Model != indexes.Model || idx.Entries == 0 || idx.Entries >= idx.Nodes || idx.Embedded+idx.Reused != idx.Entries {
-		t.Fatal("only cards and sections should be embedded", idx)
+	// Each of the two documents contributes one section and one block.
+	wantEntries := res.State.Counts.Artifacts + res.State.Counts.Assertions + 4
+	if idx := status.Index; idx.Model != indexes.Model || idx.Entries != wantEntries || idx.Embedded+idx.Reused != idx.Entries {
+		t.Fatal("missing or unexpected search entries", idx)
 	}
 	for _, offline := range []bool{false, true} {
 		t.Run(fmt.Sprintf("offline=%v", offline), func(t *testing.T) {
@@ -192,10 +194,17 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	if err != nil || len(hs.Hits) == 0 {
 		t.Fatal(hs, err)
 	}
+	foundClaim := false
 	for _, h := range hs.Hits {
 		if h.Draft {
 			t.Fatal("draft in public results")
 		}
+		if h.AssertionID != "" && h.Kind == "block" && h.Doc == "book" && h.Block == 1 && strings.Contains(h.Text, "Alicja miała sześć lat.") {
+			foundClaim = true
+		}
+	}
+	if !foundClaim {
+		t.Fatal("assertion did not resolve to the original Markdown block", hs)
 	}
 	again, err := analysis.Process(ctx, root, opt, gen)
 	if err != nil || len(again.Completed) != 0 {

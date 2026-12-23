@@ -56,9 +56,18 @@ func Reachable(ctx context.Context, backend string) bool {
 	return (backend == "neo4j" || port("15432") && EncoderReady(scope)) && (backend == "pgvector" || port("17687"))
 }
 
-// Check authenticates a read-only connection and checks that pgvector can
-// be enabled on this server. It never installs an extension or writes a row.
+// Check authenticates a read-only connection and checks extension availability.
+// It never installs an extension or writes a row.
 func Check(ctx context.Context, backend string) bool {
+	if backend == "pg_search" {
+		r, err := Open(ctx, "pgvector")
+		if err != nil {
+			return false
+		}
+		defer r.Close()
+		var ok bool
+		return r.vectors.db.QueryRow(ctx, "SELECT "+paradeAvailable).Scan(&ok) == nil && ok
+	}
 	r, err := Open(ctx, backend)
 	if err != nil {
 		return false

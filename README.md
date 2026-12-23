@@ -243,7 +243,7 @@ genesis research "Compare the filters for the Orion P4 and P2. How many of each 
 
 ## Indexes
 
-One local Docker Compose project serves all workspaces. **Neo4j** mirrors document structure and relationships. **PostgreSQL with pgvector** indexes short descriptions of cards and sections. **Qwen3-Embedding-0.6B** computes embeddings locally. The first start downloads container images and model weights.
+One local Docker Compose project serves all workspaces. **Neo4j** mirrors document structure and relationships. **PostgreSQL with pgvector and ParadeDB** combines keyword and vector search over cards, section summaries, individual assertions and source blocks. [Upgrading an existing index](docs/indexes.md#aktualizacja-do-indeksu-v5) reuses unchanged embeddings. **Qwen3-Embedding-0.6B** computes embeddings locally. The first start downloads container images and model weights.
 
 With Docker and Compose running, enable indexes for an existing workspace after building its document structure. On Windows, use Linux containers in Docker Desktop.
 
