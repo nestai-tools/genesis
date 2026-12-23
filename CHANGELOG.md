@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 2026-12-23 · Genesis na macOS
+
+- [Paczki dla macOS](docs/installation.md#macos) zawierają program `genesis` i instalator dla Apple Silicon lub Intela. Od wersji `v0.2.9` oba warianty przechodzą test instalacji i lokalnego API na Macach przed publikacją w GitHub Releases.
+
 ## 2026-12-23 · Wyszukiwanie hybrydowe i kontekst odpowiedzi
 
 - [Indeks v5](docs/indexes.md#aktualizacja-do-indeksu-v5) obejmuje także pojedyncze twierdzenia i bloki źródłowe. PostgreSQL z ParadeDB i pgvector dostarcza wyniki do wspólnego rankingu z grafem Neo4j. Starsze instalacje mogą nadal używać wyszukiwania tekstowego PostgreSQL.

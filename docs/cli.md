@@ -74,7 +74,7 @@ Powtarzane `--workspace` ogranicza dostęp do wybranych aliasów. Alternatywnie 
 
 ## Instalacja i usługi
 
-Te polecenia dotyczą bieżącego użytkownika i działają poza workspace. [Instalacja na Windowsie i Linuxie](installation.md) opisuje wymagania, ścieżki, hasła i warianty uruchomienia.
+Te polecenia dotyczą bieżącego użytkownika i działają poza workspace. [Instrukcja instalacji](installation.md) opisuje wymagania, ścieżki, hasła i warianty uruchomienia.
 
 ### `genesis doctor`
 

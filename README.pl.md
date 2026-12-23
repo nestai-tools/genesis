@@ -32,8 +32,9 @@ Otwórz **[GitHub Releases](https://github.com/nestai-tools/genesis/releases)** 
 | --- | --- | --- | --- |
 | Windows | `genesis-windows-amd64.zip` | `genesis-windows-arm64.zip` | `genesis.exe` |
 | Linux / WSL | `genesis-linux-amd64.tar.gz` | `genesis-linux-arm64.tar.gz` | `genesis` |
+| macOS (od v0.2.9) | `genesis-darwin-amd64.tar.gz` | `genesis-darwin-arm64.tar.gz` | `genesis` |
 
-Do tworzenia projektów zainstaluj **Git**. Poniższe przykłady dotyczą x64. Na ARM zamień `amd64` na `arm64`. **Przed rozpakowaniem** porównaj sumę kontrolną archiwum z odpowiednim wpisem w `SHA256SUMS`. Każda paczka zawiera instalator i instrukcję `INSTALL.md`.
+Do tworzenia projektów zainstaluj **Git**. Przykłady dla Windowsa i Linuxa dotyczą x64. Na ARM zamień `amd64` na `arm64`. **Przed rozpakowaniem** porównaj sumę kontrolną archiwum z odpowiednim wpisem w `SHA256SUMS`. Każda paczka zawiera instalator i instrukcję `INSTALL.md`.
 
 ### Windows · PowerShell
 
@@ -64,6 +65,24 @@ genesis version
 ```
 
 Instalator zapisuje program `genesis` w `~/.local/bin`. Windows i WSL mają osobne ustawienia oraz rejestry projektów.
+
+### macOS · Terminal
+
+Na Macu z Apple Silicon (seria M) wybierz `arm64`. Na Macu z procesorem Intel zamień w poleceniach `arm64` na `amd64`.
+
+```bash
+shasum -a 256 genesis-darwin-arm64.tar.gz
+```
+
+```bash
+mkdir -p genesis-release
+tar -xzf genesis-darwin-arm64.tar.gz -C genesis-release
+./genesis-release/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+genesis version
+```
+
+Wydania nie mają podpisu Apple Developer ID ani poświadczenia Apple. Jeśli macOS zablokuje uruchomienie, sprawdź źródło pobrania i [zalecenia Apple](https://support.apple.com/pl-pl/102445).
 
 ## Szybki start
 
@@ -343,7 +362,7 @@ Dla wielu projektów użyj `--root ./calls` zamiast `--workspace`, aby ograniczy
 
 Potrzebujesz **Go 1.25** i Gita. W głównym katalogu repozytorium wykonaj `go test ./...`, aby uruchomić testy. Lokalna kompilacja zwraca `dev` po wywołaniu `genesis version`.
 
-**Linux / WSL** · `make build` instaluje program w `~/.local/bin`.
+**Linux / WSL / macOS** · `make build` instaluje program w `~/.local/bin`.
 
 ```bash
 make build
@@ -358,7 +377,7 @@ go build -o .\genesis.exe .\cmd\genesis
 .\genesis.exe version
 ```
 
-**Paczki wydania** · Zainstaluj Make i Python 3, a następnie wykonaj `make release`. W katalogu `dist/` powstaną cztery archiwa i plik `SHA256SUMS`. Git pomija ten katalog. Ręczne uruchomienie [procesu wydawniczego](.github/workflows/release.yml) w GitHub Actions wykonuje testy i buduje paczki bez publikacji. Wysłanie nowego tagu `vX.Y.Z` uruchamia testy i publikację w [GitHub Releases](https://github.com/nestai-tools/genesis/releases).
+**Paczki wydania** · Zainstaluj Make i Python 3, a następnie wykonaj `make release`. W katalogu `dist/` powstanie sześć archiwów i plik `SHA256SUMS`. Git pomija ten katalog. Ręczne uruchomienie [procesu wydawniczego](.github/workflows/release.yml) w GitHub Actions wykonuje testy i buduje paczki bez publikacji. Wysłanie nowego tagu `vX.Y.Z` uruchamia testy i publikację w [GitHub Releases](https://github.com/nestai-tools/genesis/releases).
 
 ## Dokumentacja techniczna
 

@@ -58,7 +58,7 @@ def build(target):
 
 
 if __name__ == "__main__":
-    targets = [(s, a) for s in ("linux", "windows") for a in ("amd64", "arm64")]
+    targets = [(s, a) for s in ("linux", "windows", "darwin") for a in ("amd64", "arm64")]
     with ThreadPoolExecutor(max_workers=2) as pool:
         sums = "".join(pool.map(build, targets))
     (DIST / "SHA256SUMS").write_bytes(sums.encode())

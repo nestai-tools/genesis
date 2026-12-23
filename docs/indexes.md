@@ -22,7 +22,7 @@ Załóżmy, że w umowie podano czas naprawy, a na karcie urządzenia jest tylko
 
 ## Uruchomienie
 
-Po [instalacji na Windowsie lub Linuxie](installation.md) uruchom lokalny silnik Docker z wtyczką Compose. Polecenia działają w dowolnym katalogu. Pierwsze uruchomienie pobiera obrazy, biblioteki i model.
+Po [instalacji Genesis](installation.md) uruchom lokalny silnik Docker z wtyczką Compose. Polecenia działają w dowolnym katalogu. Pierwsze uruchomienie pobiera obrazy, biblioteki i model.
 
 ```bash
 genesis doctor

@@ -51,15 +51,17 @@ jobs:
           go mod verify
           go vet ./...
           go test -race ./...
-      - name: Package Linux and Windows
+      - name: Package Linux, Windows and macOS
         env:
           GENESIS_VERSION: ${{ steps.version.outputs.version }}
         run: |
           make release
           cd dist
           sha256sum --check SHA256SUMS
-          test "$(./genesis-linux-amd64/genesis version)" = "genesis $GENESIS_VERSION"
-          python3 ../deploy/test_serve.py ./genesis-linux-amd64/genesis
+          dest="$RUNNER_TEMP/Genesis CLI"
+          ./genesis-linux-amd64/install.sh --no-path --bin-dir "$dest"
+          test "$("$dest/genesis" version)" = "genesis $GENESIS_VERSION"
+          python3 ../deploy/test_serve.py "$dest/genesis"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: genesis-packages
@@ -70,6 +72,8 @@ jobs:
             dist/genesis-linux-arm64.tar.gz
             dist/genesis-windows-amd64.zip
             dist/genesis-windows-arm64.zip
+            dist/genesis-darwin-amd64.tar.gz
+            dist/genesis-darwin-arm64.tar.gz
             dist/SHA256SUMS
 
   windows:
@@ -106,8 +110,47 @@ jobs:
           python deploy/test_serve.py $exe
           if ($LASTEXITCODE) { throw 'API test failed' }
 
+  macos:
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: genesis-packages
+      - name: Verify native macOS installation
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          shasum -a 256 -c SHA256SUMS
+          mkdir package
+          tar -xzf "genesis-darwin-$ARCH.tar.gz" -C package
+          (cd package && shasum -a 256 -c SHA256SUMS)
+          dest="$RUNNER_TEMP/Genesis CLI"
+          ./package/install.sh --no-path --bin-dir "$dest"
+          exe="$dest/genesis"
+          test "$(lipo -archs "$exe")" = "$(uname -m)"
+          if [[ "$ARCH" == arm64 ]]; then
+            codesign --verify "$exe"
+          fi
+          test "$("$exe" version)" = "genesis $VERSION"
+          "$exe" setup --mode core
+          python3 deploy/test_serve.py "$exe"
+
   publish:
-    needs: [build, windows]
+    needs: [build, windows, macos]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -133,4 +176,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             --title "Genesis $GITHUB_REF_NAME" "${options[@]}" \
             genesis-linux-amd64.tar.gz genesis-linux-arm64.tar.gz \
-            genesis-windows-amd64.zip genesis-windows-arm64.zip SHA256SUMS
+            genesis-windows-amd64.zip genesis-windows-arm64.zip \
+            genesis-darwin-amd64.tar.gz genesis-darwin-arm64.tar.gz SHA256SUMS

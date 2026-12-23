@@ -13,6 +13,11 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 case "$dest" in /*) ;; *) echo "Use an absolute installation directory." >&2; exit 2 ;; esac
+case "$(uname -s)" in
+  Linux) system=linux ;;
+  Darwin) system=darwin ;;
+  *) echo "Unsupported operating system." >&2; exit 1 ;;
+esac
 source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if [ ! -f "$source_dir/genesis" ]; then
   case "$(uname -m)" in
@@ -20,20 +25,29 @@ if [ ! -f "$source_dir/genesis" ]; then
     aarch64|arm64) arch=arm64 ;;
     *) echo "Unsupported CPU." >&2; exit 1 ;;
   esac
-  source_dir="$source_dir/dist/genesis-linux-$arch"
+  source_dir="$source_dir/dist/genesis-$system-$arch"
 fi
 if [ ! -f "$source_dir/SHA256SUMS" ]; then
-  echo "Extract a Genesis Linux release first, or run make release in the source tree." >&2
+  echo "Extract a Genesis Linux or macOS release first, or run make release in the source tree." >&2
   exit 1
 fi
 expected=$(awk '$2=="genesis"{print $1}' "$source_dir/SHA256SUMS")
 mkdir -p "$dest"
+if [ -d "$dest/genesis" ]; then
+  echo "Cannot replace directory $dest/genesis." >&2
+  exit 1
+fi
 temp=$(mktemp "$dest/.genesis.XXXXXXXX")
 trap 'rm -f -- "$temp"' EXIT
 cp "$source_dir/genesis" "$temp"
-[ "$(sha256sum "$temp" | cut -d' ' -f1)" = "$expected" ] || { echo "Genesis checksum mismatch." >&2; exit 1; }
+if [ "$system" = darwin ]; then
+  actual=$(shasum -a 256 < "$temp")
+else
+  actual=$(sha256sum < "$temp")
+fi
+[ "${actual%% *}" = "$expected" ] || { echo "Genesis checksum mismatch." >&2; exit 1; }
 chmod 755 "$temp"
-mv -fT "$temp" "$dest/genesis"
+mv -f "$temp" "$dest/genesis"
 echo "Installed $dest/genesis"
 case ":$PATH:" in *":$dest:"*) exit 0 ;; esac
 if [ "$update" = yes ] && [ "$dest" = "$HOME/.local/bin" ]; then

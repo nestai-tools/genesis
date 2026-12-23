@@ -24,7 +24,7 @@ git tag -a v0.1.0 -m "Genesis v0.1.0"
 git push origin v0.1.0
 ```
 
-5. Poczekaj na zielone zadania `build`, `windows` i `publish` w Actions. Otwórz [listę wydań](https://github.com/nestai-tools/genesis/releases). Sprawdź pięć załączników wymienionych poniżej. GitHub może dodatkowo pokazać automatyczne archiwa kodu źródłowego.
+5. Poczekaj na powodzenie zadań `build`, `windows`, obu wariantów `macos` i `publish` w Actions. Otwórz [listę wydań](https://github.com/nestai-tools/genesis/releases). Sprawdź siedem załączników wymienionych poniżej. GitHub może dodatkowo pokazać automatyczne archiwa kodu źródłowego.
 
 ## Pliki i wersje
 
@@ -34,7 +34,9 @@ git push origin v0.1.0
 | `genesis-windows-arm64.zip` | Windows ARM64 |
 | `genesis-linux-amd64.tar.gz` | Linux Intel i AMD oraz WSL x64, `genesis` i `install.sh` |
 | `genesis-linux-arm64.tar.gz` | Linux ARM64 |
-| `SHA256SUMS` | Sumy SHA-256 czterech archiwów |
+| `genesis-darwin-amd64.tar.gz` | macOS Intel, `genesis` i `install.sh` |
+| `genesis-darwin-arm64.tar.gz` | macOS Apple Silicon, `genesis` i `install.sh` |
+| `SHA256SUMS` | Sumy SHA-256 sześciu archiwów |
 
 Każde archiwum zawiera też instrukcję `INSTALL.md`, plik [`LICENSE`](../LICENSE) z tekstem licencji Apache 2.0 oraz sumy kontrolne rozpakowanych plików w `SHA256SUMS`. Polecenie `genesis version` wyświetla tag wydania. Lokalne kompilacje mają wersję `dev`. Ręczne próby w Actions używają `dev-<commit>`.
 
@@ -75,8 +77,9 @@ Dla strony pobierania przeznaczonej dla ludzi można podać [najnowsze stabilne 
 ## Co robi automat
 
 1. Ubuntu sprawdza tag oraz zależności Go, wykonuje `go vet ./...`, `go test -race ./...` i `make release`. Sprawdza sumy archiwów, numer wersji oraz [test HTTP i SSE](../deploy/test_serve.py) na Linuxie x64.
-2. Runner Windows pobiera te same paczki i sprawdza instalator, wersję, import, status oraz lokalne API na Windows x64. Warianty ARM64 są kompilowane krzyżowo.
-3. Zadanie publikacji otrzymuje `contents: write`. Pobiera te same pliki, weryfikuje sumy i porównuje commit bieżącego tagu ze źródłem kompilacji. [`gh release create`](https://cli.github.com/manual/gh_release_create) korzysta z `--verify-tag` oraz `--generate-notes`. Do publikacji w tym repozytorium workflow używa wbudowanego tokenu GitHuba.
+2. Runner Windows pobiera te same paczki i sprawdza instalator, wersję, import, status oraz lokalne API na Windows x64.
+3. Na [runnerach macOS](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) z Apple Silicon i Intelem workflow sprawdza sumy archiwów i rozpakowanych plików, instalację, architekturę, wersję, konfigurację Core oraz lokalne API. Na Apple Silicon sprawdza też podpis ad hoc utworzony przez linker Go. Paczki macOS powstają na Ubuntu bez podpisu Developer ID i poświadczenia Apple.
+4. Po udanych testach zadanie publikacji otrzymuje `contents: write`. Pobiera te same pliki, weryfikuje sumy i porównuje commit bieżącego tagu ze źródłem kompilacji. [`gh release create`](https://cli.github.com/manual/gh_release_create) korzysta z `--verify-tag` oraz `--generate-notes`. Do publikacji w tym repozytorium workflow używa wbudowanego tokenu GitHuba.
 
 W ustawieniach repozytorium ogranicz tworzenie i zmianę tagów `v*` do uprawnionych osób. Jeżeli organizacja ogranicza dozwolone akcje lub zapis tokenem workflow, sprawdź jej zasady przed wydaniem. Akcje są przypięte do pełnych identyfikatorów commitów zgodnie z [zaleceniami GitHub Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions).
 

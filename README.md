@@ -32,8 +32,9 @@ Open **[GitHub Releases](https://github.com/nestai-tools/genesis/releases)** and
 | --- | --- | --- | --- |
 | Windows | `genesis-windows-amd64.zip` | `genesis-windows-arm64.zip` | `genesis.exe` |
 | Linux / WSL | `genesis-linux-amd64.tar.gz` | `genesis-linux-arm64.tar.gz` | `genesis` |
+| macOS (v0.2.9+) | `genesis-darwin-amd64.tar.gz` | `genesis-darwin-arm64.tar.gz` | `genesis` |
 
-Install **Git** to create workspaces. The examples below use x64. On ARM, replace `amd64` with `arm64`. Compare the hash of the downloaded archive with its entry in `SHA256SUMS` **before extracting it**. Each archive includes an installer and `INSTALL.md`.
+Install **Git** to create workspaces. The Windows and Linux examples use x64. On ARM, replace `amd64` with `arm64`. Compare the hash of the downloaded archive with its entry in `SHA256SUMS` **before extracting it**. Each archive includes an installer and `INSTALL.md`.
 
 ### Windows · PowerShell
 
@@ -64,6 +65,24 @@ genesis version
 ```
 
 The installer places `genesis` in `~/.local/bin`. Windows and WSL keep separate settings and workspace registries.
+
+### macOS · Terminal
+
+Use `arm64` for Apple Silicon (M series). On Intel Macs, replace `arm64` with `amd64`.
+
+```bash
+shasum -a 256 genesis-darwin-arm64.tar.gz
+```
+
+```bash
+mkdir -p genesis-release
+tar -xzf genesis-darwin-arm64.tar.gz -C genesis-release
+./genesis-release/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+genesis version
+```
+
+Releases lack Apple Developer ID signing and notarization. If macOS blocks the download from running, check its source and review [Apple’s guidance](https://support.apple.com/en-us/102445).
 
 ## Quick start
 
@@ -345,7 +364,7 @@ For multiple projects, use `--root ./calls` instead of `--workspace` to limit ac
 
 Use **Go 1.25** and Git. From the repository root, run `go test ./...` to test the code. A local build reports `dev` when you run `genesis version`.
 
-**Linux / WSL** · `make build` installs the binary in `~/.local/bin`.
+**Linux / WSL / macOS** · `make build` installs the binary in `~/.local/bin`.
 
 ```bash
 make build
@@ -360,7 +379,7 @@ go build -o .\genesis.exe .\cmd\genesis
 .\genesis.exe version
 ```
 
-**Release packages** · With Make and Python 3 installed, run `make release` to create the four archives and `SHA256SUMS` in `dist/`. Git ignores this directory. Running the [release workflow](.github/workflows/release.yml) manually in GitHub Actions tests the code and builds the packages without publishing them. Pushing a new `vX.Y.Z` tag triggers tests and publication to [GitHub Releases](https://github.com/nestai-tools/genesis/releases).
+**Release packages** · With Make and Python 3 installed, run `make release` to create six archives and `SHA256SUMS` in `dist/`. Git ignores this directory. Running the [release workflow](.github/workflows/release.yml) manually in GitHub Actions tests the code and builds the packages without publishing them. Pushing a new `vX.Y.Z` tag triggers tests and publication to [GitHub Releases](https://github.com/nestai-tools/genesis/releases).
 
 ## Technical reference
 
