@@ -1,9 +1,10 @@
 package analysis
 
 import (
-	"encoding/json"
 	"maps"
 	"slices"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Pack consecutive comparisons for one bridge by byte budget. The number
@@ -85,10 +86,10 @@ func (g *discoveryGroup) proposePack(snapshot string, raw []byte) error {
 	var reply struct {
 		Comparisons []struct {
 			ID     int
-			Answer json.RawMessage
+			Answer wire.Record
 		}
 	}
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	if err := wire.Decode(raw, &reply); err != nil {
 		return err
 	}
 	parts := slices.Clone(g.parts)

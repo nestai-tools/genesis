@@ -18,7 +18,7 @@ const schemaUsage = `Usage: genesis schema <command> [--workspace <name>] [--jso
   use <profiles>               Enable auto or comma-separated profiles.
   show                         Show active types and proposal IDs.
   export                       Write a portable profile to stdout as JSON.
-  import <file>                Load a portable JSON profile.
+  import <file>                Load a portable profile in GNS1 or JSON.
   discover | enrich            Run the next schema stage, or use --prepare.
   review                       Review pending batches and the entire catalog.
   override <id>=<decision> --reason <text>  Accept, reject or mark ambiguous.
@@ -31,17 +31,25 @@ func profileNames(s string) []string {
 	}
 	return a
 }
+func printSchemaSizeWarning(out io.Writer, w *analysis.SchemaSizeStats) {
+	if w != nil {
+		fmt.Fprintf(out, "Schema size limit blocked %d proposals · %d type names · %d documents · active catalog %d/%d bytes · genesis schema show\n",
+			w.BlockedProposals, w.TypeNames, w.Documents, w.Bytes, w.LimitBytes)
+	}
+}
+
 func printSchema(out io.Writer, r analysis.SchemaResult) {
 	if r.Status == "disabled" {
 		fmt.Fprintln(out, "Schema discovery disabled. Enable with genesis schema use auto or genesis schema use grants.")
 		return
 	}
 	fmt.Fprintf(out, "Schema v%d · %d types · %d pending · %s · %s\n", r.Version, r.Types, r.Pending, r.Status, r.Index)
+	printSchemaSizeWarning(out, r.SizeWarning)
 	if r.GlobalPending {
 		fmt.Fprintln(out, "Global review pending · genesis schema review")
 	}
 	if g := r.LastGlobal; g != nil {
-		fmt.Fprintf(out, "Last global review · %d → %d types · %d applied · %d ambiguous · schemas/global-reviews/%04d.json\n", g.Before, g.After, g.Applied, g.Ambiguous, r.GlobalReviews)
+		fmt.Fprintf(out, "Last global review · %d → %d types · %d applied · %d ambiguous · schemas/global-reviews/%04d.gfb\n", g.Before, g.After, g.Applied, g.Ambiguous, r.GlobalReviews)
 	}
 	if r.State != nil {
 		fmt.Fprintf(out, "Profiles · %s\nTypes · %s\n", strings.Join(slices.Sorted(maps.Keys(r.State.Active.Profiles)), ", "), strings.Join(slices.Sorted(maps.Keys(r.State.Active.Types)), ", "))
@@ -49,6 +57,9 @@ func printSchema(out io.Writer, r analysis.SchemaResult) {
 			status := "pending"
 			if n := len(p.History); n > 0 {
 				status = p.History[n-1].Decision
+			}
+			if p.BlockedBySize() {
+				status += " · size limit"
 			}
 			fmt.Fprintf(out, "%s · %s · %s\n", p.ID, p.Definition.Name, printable(status))
 		}

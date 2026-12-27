@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -50,11 +51,15 @@ func (src *publishedSources) read(ref string) (string, error) {
 		return "", fmt.Errorf("unknown published output %q", file)
 	}
 	if !filter {
+		if strings.HasSuffix(file, wire.Extension) {
+			raw, err := wire.Payload(text).MarshalJSON()
+			return string(raw), err
+		}
 		return text, nil
 	}
 	if src.tables[file] == nil {
-		var rows []json.RawMessage
-		if err := json.Unmarshal([]byte(text), &rows); err != nil {
+		rows, err := wire.Rows([]byte(text))
+		if err != nil {
 			return "", err
 		}
 		table := map[string]string{}
@@ -62,7 +67,7 @@ func (src *publishedSources) read(ref string) (string, error) {
 			var row struct {
 				ID string `json:"id"`
 			}
-			if err := json.Unmarshal(raw, &row); err != nil {
+			if err := raw.Decode(&row); err != nil {
 				return "", err
 			}
 			if row.ID == "" {
@@ -71,7 +76,11 @@ func (src *publishedSources) read(ref string) (string, error) {
 			if _, exists := table[row.ID]; exists {
 				return "", fmt.Errorf("ambiguous row %q in %s", row.ID, file)
 			}
-			table[row.ID] = string(raw)
+			text, err := raw.Text()
+			if err != nil {
+				return "", err
+			}
+			table[row.ID] = text
 		}
 		src.tables[file] = table
 	}

@@ -5,6 +5,7 @@
 
 # Local CLI builds
 /bin/genesis
+/bin/genesis-before-*
 
 # Optional local Docker credentials
 indexes.env

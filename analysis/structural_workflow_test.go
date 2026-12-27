@@ -11,6 +11,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func structuralFixture(t *testing.T) string {
@@ -238,9 +239,9 @@ func TestStructuralLegacyReportOnlyRunsGlobalReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Reproduce the report from an installation without a global pass.
-	report := filepath.Join(root, filepath.Dir(res.Index), "report.json")
+	report := filepath.Join(root, filepath.Dir(res.Index), "report.gfb")
 	res.Structural.Global = nil
-	raw, err := json.Marshal(res.Structural)
+	raw, err := wire.Marshal(res.Structural)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,10 +2,11 @@ package analysis
 
 import (
 	"cmp"
-	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Only accepted assertions from the current revision can supply hints.
@@ -143,22 +144,22 @@ type temporalVotes struct {
 func (refs *localRefs) decodeTemporal(stage string, raw []byte) ([]byte, error) {
 	if stage == "temporal" {
 		var a temporalAnswerData
-		if err := json.Unmarshal(raw, &a); err != nil {
+		if err := wire.Decode(raw, &a); err != nil {
 			return nil, err
 		}
 		for i, e := range a.Events {
 			a.Events[i].Artifact = refs.decode(e.Artifact)
 		}
-		return json.Marshal(a)
+		return wire.Marshal(a)
 	}
 	var a temporalVotes
-	if err := json.Unmarshal(raw, &a); err != nil {
+	if err := wire.Decode(raw, &a); err != nil {
 		return nil, err
 	}
 	for i, v := range a.Verdicts {
 		a.Verdicts[i].ID = refs.decode(v.ID)
 	}
-	return json.Marshal(a)
+	return wire.Marshal(a)
 }
 
 // Keep the original validation and repair callbacks. This adapter is

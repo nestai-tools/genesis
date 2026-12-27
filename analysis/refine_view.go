@@ -3,7 +3,6 @@ package analysis
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/nestai-tools/genesis/evolution"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -216,20 +216,24 @@ func (w *refinementWork) publish(ctx context.Context, p RefinementProposal, gate
 	}
 	prior := map[string][]byte{}
 	if w.previous != nil {
-		prior[refinementLedger] = w.previous
+		expected := w.ledger.markdown()
+		prior[wire.PriorName(refinementLedger, w.previous)] = w.previous
+		if !wire.IsFrame(w.previous) {
+			expected = bytes.Replace(expected, []byte("](ledger.gfb)"), []byte("](ledger.json)"), 1)
+		}
 		raw, err := w.dir.ReadFile(refinementIndex)
-		if err != nil || !bytes.Equal(raw, w.ledger.markdown()) {
+		if err != nil || !bytes.Equal(raw, expected) {
 			return errors.New("modified refinement index, restore it before publishing")
 		}
 		prior[refinementIndex] = raw
 	}
 	w.ledger.Log = append(w.ledger.Log, refinementReceipt{p, registry, gate, evolution.Policy})
 	w.ledger.SHA = refinementHash(w.ledger.Log)
-	data, err := json.MarshalIndent(w.ledger, "", "  ")
+	data, err := wire.Marshal(w.ledger)
 	if err != nil {
 		return err
 	}
-	files := map[string][]byte{refinementLedger: append(data, '\n'), refinementIndex: w.ledger.markdown()}
+	files := map[string][]byte{refinementLedger: data, refinementIndex: w.ledger.markdown()}
 	if err = navigation(w.dir, files); err != nil {
 		return err
 	}
@@ -241,5 +245,5 @@ func (w *refinementWork) publish(ctx context.Context, p RefinementProposal, gate
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	return w.lock.PublishKnowledge(fmt.Sprintf("refine: %s %s %s", p.state(), p.Change.Kind, p.ID[:12]), files, prior, workspace.ProjectionFiles{Next: next, Previous: old})
+	return publishLocal(ctx, w.dir, w.lock, fmt.Sprintf("refine: %s %s %s", p.state(), p.Change.Kind, p.ID[:12]), files, prior, workspace.ProjectionFiles{Next: next, Previous: old})
 }

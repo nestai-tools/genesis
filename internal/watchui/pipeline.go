@@ -62,7 +62,7 @@ func stageLabel(action string) string {
 	case "knowledge.delta":
 		return "Delta"
 	case "project.indexes":
-		return "Indexes"
+		return "Graph"
 	case "project.knowledge":
 		return "Publish"
 	case "project.build":
@@ -147,16 +147,17 @@ func pipeline(s analysis.WorkspaceStatus) []milestone {
 	if s.Reconcile != "" {
 		add("knowledge.reconcile", "done")
 	}
-	if s.IndexPhase != "" && s.IndexPhase != "pending" && s.IndexPhase != "deferred" && s.IndexPhase != "offline" {
-		add("project.indexes", "done")
-	}
 	if p != nil && p.Stage != "project.indexes" && p.Phase == "complete" && p.Stage != "" && p.Stage != next && !slices.Contains(s.Queue, p.Stage) {
 		add(p.Stage, "done")
 	}
-	add(active, "running")
-	add(next, "next")
+	if active != "project.indexes" {
+		add(active, "running")
+	}
+	if next != "project.indexes" {
+		add(next, "next")
+	}
 	for _, a := range s.Queue {
-		if a != "project.knowledge" && a != "project.build" {
+		if a != "project.knowledge" && a != "project.build" && a != "project.indexes" {
 			add(a, "waiting")
 		}
 	}
@@ -172,6 +173,12 @@ func pipeline(s analysis.WorkspaceStatus) []milestone {
 	}
 	if slices.Contains(s.Queue, "project.build") {
 		add("project.build", "waiting")
+	}
+	switch {
+	case active == "project.indexes", next == "project.indexes", slices.Contains(s.Queue, "project.indexes"):
+		add("project.indexes", "waiting")
+	case s.IndexPhase != "" && s.IndexPhase != "pending" && s.IndexPhase != "deferred" && s.IndexPhase != "offline":
+		add("project.indexes", "done")
 	}
 	return out
 }
@@ -352,9 +359,6 @@ func (m *model) flowRows(width int) []string {
 		desc = "Next · " + title
 		if m.reviewSeries() {
 			desc = fmt.Sprintf("Review ×%d · Auto-approve", s.ReviewCount)
-			if s.IndexBackend != "" {
-				desc += " + refresh indexes"
-			}
 		} else if x.action == "knowledge.review" {
 			desc = "Next · Auto-review and approve"
 		}

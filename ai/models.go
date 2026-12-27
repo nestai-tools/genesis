@@ -18,6 +18,13 @@ import (
 var builtInModels []byte
 
 type StageModel struct {
+	Model     string         `json:"model"`
+	Effort    string         `json:"effort"`
+	ReuseFrom *PreviousModel `json:"reuse_from,omitempty"`
+}
+
+// PreviousModel selects a read-only checkpoint profile, never a provider call.
+type PreviousModel struct {
 	Model  string `json:"model"`
 	Effort string `json:"effort"`
 }
@@ -36,7 +43,7 @@ func LoadModels(root string, defaults analysis.Settings) (Models, error) {
 	if defaults.Model != "" && defaults.Model != "default" {
 		for _, choices := range models {
 			if _, ok := choices[defaults.Provider]; ok {
-				choices[defaults.Provider] = StageModel{defaults.Model, defaults.Effort}
+				choices[defaults.Provider] = StageModel{Model: defaults.Model, Effort: defaults.Effort}
 			}
 		}
 	}
@@ -69,13 +76,15 @@ func LoadModels(root string, defaults analysis.Settings) (Models, error) {
 			return nil, fmt.Errorf("genesis.models.json: invalid or empty stage %q", stage)
 		}
 		for name, c := range choices {
-			if _, ok := models[stage][name]; !ok || strings.TrimSpace(c.Model) == "" || strings.HasPrefix(c.Model, "-") || strings.ContainsAny(c.Model, " \t\r\n") {
+			if _, ok := models[stage][name]; !ok || !validModelName(c.Model) {
 				return nil, fmt.Errorf("genesis.models.json: invalid provider or model for %s/%s", stage, name)
 			}
-			switch c.Effort {
-			case "default", "low", "medium", "high", "xhigh":
-			default:
+			if !validModelEffort(c.Effort) {
 				return nil, fmt.Errorf("genesis.models.json: invalid effort for %s/%s", stage, name)
+			}
+			if old := c.ReuseFrom; old != nil && (stage != "analyze.knowledge" || !validModelName(old.Model) ||
+				!validModelEffort(old.Effort) || old.Model == c.Model && old.Effort == c.Effort) {
+				return nil, fmt.Errorf("genesis.models.json: invalid reuse_from for %s/%s", stage, name)
 			}
 			models[stage][name] = c
 		}
@@ -84,10 +93,42 @@ func LoadModels(root string, defaults analysis.Settings) (Models, error) {
 	// existed. A separate entry explicitly enables a second model.
 	for name, primary := range custom["analyze.knowledge"] {
 		if _, ok := custom["analyze.knowledge.simple"][name]; !ok {
+			primary.ReuseFrom = nil
 			models["analyze.knowledge.simple"][name] = primary
 		}
 	}
 	return models, nil
+}
+
+func validModelName(name string) bool {
+	return strings.TrimSpace(name) != "" && !strings.HasPrefix(name, "-") && !strings.ContainsAny(name, " \t\r\n")
+}
+
+func validModelEffort(effort string) bool {
+	switch effort {
+	case "default", "low", "medium", "high", "xhigh":
+		return true
+	}
+	return false
+}
+
+// PriorKnowledge returns a profile only for its configured destination.
+// Explicit model/effort overrides must not inherit a different model's opt-in.
+func (m Models) PriorKnowledge(selected analysis.Settings) (analysis.Settings, bool) {
+	cfg := m["analyze.knowledge"][selected.Provider]
+	if cfg.ReuseFrom == nil || cfg.Model != selected.Model || normalizeEffort(cfg.Effort) != selected.Effort {
+		return analysis.Settings{}, false
+	}
+	selected.Model = cfg.ReuseFrom.Model
+	selected.Effort = normalizeEffort(cfg.ReuseFrom.Effort)
+	return selected, true
+}
+
+func normalizeEffort(s string) string {
+	if s == "default" {
+		return ""
+	}
+	return s
 }
 
 // Select returns settings for the requested provider only. A CLI override
@@ -109,8 +150,6 @@ func (m Models) Select(stage string, flags, defaults analysis.Settings) (analysi
 	if flags.Effort == "" {
 		flags.Effort = choice.Effort
 	}
-	if flags.Effort == "default" {
-		flags.Effort = ""
-	}
+	flags.Effort = normalizeEffort(flags.Effort)
 	return flags, nil
 }

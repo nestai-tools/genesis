@@ -22,10 +22,11 @@ def test(binary):
                                 cwd=work, env=env, stdout=subprocess.PIPE,
                                 text=True, encoding="utf-8")
         try:
-            match = re.search(r"http://127\.0\.0\.1:\d+/v1", proc.stdout.readline())
+            match = re.search(r"http://127\.0\.0\.1:\d+(?=/v[12]\b)", proc.stdout.readline())
             if not match:
                 raise RuntimeError("genesis serve did not report a listening address")
-            url = match.group()
+            host = match.group()
+            url = host + "/v1"
             secret = Path(proc.stdout.readline().strip().split(" · ", 1)[1])
             token = secret.read_text()
             if os.name == "posix":
@@ -54,6 +55,17 @@ def test(binary):
             assert health["write"] and not health["allow_ai"]
             base = "/workspaces/grants-test"
             request("/workspaces", {"name": "grants-test", "profiles": ["grants"]})
+            workspaces = request("/workspaces")
+            assert len(workspaces) == 1 and workspaces[0]["name"] == "grants-test"
+            assert "sqlite" in workspaces[0] and "nodes" in workspaces[0]
+            assert "search_entries" not in workspaces[0]
+            req = Request(host + "/v2/workspaces", headers={"Authorization": f"Bearer {token}"})
+            with http.open(req, timeout=30) as reply:
+                assert reply.headers.get_content_type() == "application/vnd.genesis.flatbuffers"
+                frame = reply.read()
+                assert int.from_bytes(frame[:4], "little") == len(frame) - 4
+                assert frame[8:12] == b"GNS1" and b"grants-test" in frame
+                assert b"sqlite" in frame and b"nodes" in frame and b"search_entries" not in frame
             request(base + "/documents?id=sample&filename=source.md", b"# Test\n\nExample.")
             assert request(base + "/documents")[0]["id"] == "sample"
             assert request(base + "/status")["documents"][0]["id"] == "sample"

@@ -2,18 +2,19 @@ package indexes
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // InstanceItem represents a private node, a reference (ID only), or an
 // edge. Never add the Genesis label to these records: public navigation
 // and collection operate on that label independently of private instances.
 type InstanceItem struct {
-	ID, Kind, Label, Type, Data, From, To string
+	ID, Kind, Label, Type, From, To string
+	Data                            []byte // GNS1 record, absent for references.
 }
 
 type InstanceIndex struct {
@@ -37,8 +38,11 @@ func (r *Runtime) SyncInstance(ctx context.Context, namespace, generation string
 		if v.ID == "" || rows[v.ID] != nil || (v.From == "") != (v.To == "") {
 			return nil, errors.New("invalid or duplicate instance record")
 		}
-		raw, _ := json.Marshal(v)
-		rows[v.ID] = params{"id": v.ID, "kind": v.Kind, "label": v.Label, "type": v.Type, "data": v.Data, "from": v.From, "to": v.To, "sha": Hash(string(raw))}
+		sum, err := wire.Digest(v)
+		if err != nil {
+			return nil, err
+		}
+		rows[v.ID] = params{"id": v.ID, "kind": v.Kind, "label": v.Label, "type": v.Type, "data": v.Data, "from": v.From, "to": v.To, "sha": sum}
 	}
 	for _, v := range items {
 		if v.From != "" && (rows[v.From] == nil || rows[v.To] == nil || rows[v.From]["from"] != "" || rows[v.To]["from"] != "") {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -92,8 +93,8 @@ func (v *View) synthesisKey(stage string) string {
 		ids = append(ids, e.ID)
 	}
 	slices.Sort(ids[1:])
-	data, _ := json.Marshal(ids)
-	return digest(data)
+	key, _ := v.snapshotDigest(ids)
+	return key
 }
 func (v *View) reportPath(stage string) string {
 	return "knowledge/" + stage + "/" + v.synthesisKey(stage) + "/"
@@ -205,6 +206,12 @@ func (v *View) checkEvents(r *TemporalReport) error {
 // Resolve reports against the current graph, also when a pending report
 // is about to be published in the same transaction as the Markdown views.
 func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
+	return v.loadSynthesisWithSchema(dir, pending, data, nil)
+}
+
+// A plan already validated this schema and its decision history under the
+// publication lock. Reuse that edition for both hierarchy and chronology.
+func (v *View) loadSynthesisWithSchema(dir *os.Root, pending string, data []byte, active *SchemaBundle) error {
 	v.Temporal, v.Reconcile, v.Events, v.TimeLinks, v.Compared = nil, nil, nil, nil, nil
 	v.TemporalDiscovery, v.timeProfiles = nil, nil
 	v.Snapshot = v.base
@@ -213,27 +220,26 @@ func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
 	}
 	v.Structural, v.structural = nil, nil
 	for _, stage := range []string{structuralStage, "temporal", "temporal-discovery", "reconcile"} {
-		if stage == structuralStage {
-			if pending != stage {
-				if _, err := dir.Stat("knowledge/" + stage); os.IsNotExist(err) {
-					continue
-				}
+		if stage == structuralStage && pending != stage {
+			if _, err := dir.Stat("knowledge/" + stage); os.IsNotExist(err) {
+				continue
 			}
+		}
+		if stage == "temporal-discovery" && v.Temporal == nil {
+			continue
+		}
+		if (stage == structuralStage || stage == "temporal-discovery") && active == nil {
 			s, err := readSchema(dir)
 			if err != nil {
 				return err
 			}
-			v.setStructuralSchema(s.Active)
+			active = &s.Active
+		}
+		if stage == structuralStage {
+			v.setStructuralSchema(*active)
 		}
 		if stage == "temporal-discovery" {
-			if v.Temporal == nil {
-				continue
-			}
-			schema, err := readSchema(dir)
-			if err != nil {
-				return err
-			}
-			v.timeProfiles = slices.Sorted(maps.Keys(schema.Active.Profiles))
+			v.timeProfiles = slices.Sorted(maps.Keys(active.Profiles))
 			if len(v.timeProfiles) == 0 {
 				v.timeProfiles = []string{"auto"}
 			}
@@ -241,7 +247,7 @@ func (v *View) loadSynthesis(dir *os.Root, pending string, data []byte) error {
 		raw := data
 		if stage != pending {
 			var err error
-			raw, err = dir.ReadFile(v.reportPath(stage) + "report.json")
+			raw, err = wire.Read(dir, v.reportPath(stage)+"report.gfb")
 			if os.IsNotExist(err) {
 				continue
 			}
@@ -379,11 +385,13 @@ func publishSynthesis(ctx context.Context, dir *os.Root, lock *workspace.Revisio
 	base := v.reportPath(stage)
 	prev := map[string][]byte{}
 	if v.report(stage) != nil {
-		for _, name := range []string{"report.json", "index.md"} {
-			prev[base+name], err = dir.ReadFile(base + name)
+		for _, name := range []string{"report.gfb", "index.md"} {
+			key := base + name
+			original, err := wire.Read(dir, key)
 			if err != nil {
 				return err
 			}
+			prev[wire.PriorName(key, original)] = original
 		}
 	}
 	if stage == structuralStage && v.structural != nil {
@@ -394,7 +402,7 @@ func publishSynthesis(ctx context.Context, dir *os.Root, lock *workspace.Revisio
 	if err := v.loadSynthesis(dir, stage, data); err != nil {
 		return err
 	}
-	files := map[string][]byte{base + "report.json": data, base + "index.md": []byte(v.synthesisMarkdown(stage))}
+	files := map[string][]byte{base + "report.gfb": data, base + "index.md": []byte(v.synthesisMarkdown(stage))}
 	if stage == structuralStage {
 		if err := v.structuralFiles(dir, files, prev); err != nil {
 			return err
@@ -410,7 +418,7 @@ func publishSynthesis(ctx context.Context, dir *os.Root, lock *workspace.Revisio
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return lock.PublishKnowledge("knowledge: "+stage+" review", files, prev, workspace.ProjectionFiles{Next: next, Previous: prior})
+	return publishLocal(ctx, dir, lock, "knowledge: "+stage+" review", files, prev, workspace.ProjectionFiles{Next: next, Previous: prior})
 }
 
 // Temporal extracts time information and submits it to an independent reviewer.
@@ -453,7 +461,7 @@ func synthesize(ctx context.Context, root, stage string, opt SynthesisOptions, g
 				return nil, fmt.Errorf("finish extraction and identity review for %s first", d.ID)
 			}
 		}
-		v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+		v, err := inv.view(ctx, dir)
 		if err == nil && stage == structuralStage {
 			state, err := readSchema(dir)
 			if err != nil {
@@ -628,15 +636,6 @@ func runSynthesis(ctx context.Context, root, stage string, header SynthesisHeade
 	batches := make([]workflowBatch, 0, header.Groups)
 	for i := range temporal {
 		g := &temporal[i]
-		if sig := signals(ctx); sig != nil {
-			ids := map[string]string{}
-			for _, b := range g.Blocks {
-				for id, label := range b.Artifacts {
-					ids[id] = label
-				}
-			}
-			g.Context = nearby(sig, ids)
-		}
 		if generate == nil {
 			batches = append(batches, temporalBatch(ctx, g))
 		}
@@ -651,7 +650,6 @@ func runSynthesis(ctx context.Context, root, stage string, header SynthesisHeade
 	}
 	for i := range compare {
 		g := &compare[i]
-		g.Context = nearby(signals(ctx), map[string]string{g.Subject: ""})
 		batches = append(batches, workflowBatch{input: *g, adaptive: true, apply: func(raw []byte) error {
 			if err := g.assess(raw); err != nil {
 				return err

@@ -10,7 +10,9 @@ import (
 	"os"
 	"path"
 	"strings"
+	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 )
@@ -31,12 +33,14 @@ type DocumentStatus struct {
 	Status            string   `json:"status"`
 }
 type WorkspaceStatus struct {
+	PlanAt                             time.Time        `json:"plan_at,omitzero"`
 	Until                              string           `json:"until,omitempty"`
 	SchemaGlobalPending                bool             `json:"schema_global_pending,omitempty"`
 	SchemaVersion                      int              `json:"schema_version,omitempty"`
 	SchemaSHA                          string           `json:"schema_sha256,omitempty"`
 	SchemaPending                      int              `json:"schema_pending,omitempty"`
 	SchemaTypes                        int              `json:"schema_types,omitempty"`
+	SchemaSizeWarning                  *SchemaSizeStats `json:"schema_size_warning,omitempty"`
 	Workspace                          string           `json:"workspace"`
 	WorkspaceID                        string           `json:"workspace_id,omitempty"`
 	InstanceID                         string           `json:"instance_id,omitempty"`
@@ -87,6 +91,7 @@ type inventory struct {
 	discoveryTokens int
 	synthesisSteps  []Step
 	graph           delta
+	receipts        map[string]DecisionLog
 	current         map[string]*DocumentStatus
 	editions        map[string]map[int]string // document -> accepted revision -> source SHA
 	pending         map[string]delta
@@ -133,14 +138,15 @@ func readInventory(ctx context.Context, dir *os.Root) (*inventory, error) {
 		return nil, err
 	}
 	var config struct{ Workspace struct{ Name string } }
-	raw, err := dir.ReadFile("genesis.init.json")
+	raw, err := wire.Read(dir, "genesis.init.json")
 	if err != nil {
 		return nil, err
 	}
-	if err = json.Unmarshal(raw, &config); err != nil {
+	if err = wire.Decode(raw, &config); err != nil {
 		return nil, err
 	}
 	inv := &inventory{graph: g, current: map[string]*DocumentStatus{}, editions: map[string]map[int]string{}, pending: map[string]delta{}, text: map[string]string{}}
+	inv.receipts = make(map[string]DecisionLog)
 	inv.Workspace = config.Workspace.Name
 	binding, err := workspace.IndexBinding(dir.Name())
 	if err != nil {
@@ -191,12 +197,12 @@ func readInventory(ctx context.Context, dir *os.Root) (*inventory, error) {
 			return nil, fmt.Errorf("%s: %w", d.ID, err)
 		}
 	}
-	paths, err := fs.Glob(dir.FS(), "knowledge/changes/*.json")
+	paths, err := wire.Glob(dir, "knowledge/changes/*.gfb")
 	if err != nil {
 		return nil, err
 	}
 	for _, name := range paths {
-		id := strings.TrimSuffix(path.Base(name), ".json")
+		id := strings.TrimSuffix(path.Base(name), ".gfb")
 		closed, err := closedChange(dir, id, nil)
 		if err != nil {
 			return nil, err
@@ -217,9 +223,11 @@ func readInventory(ctx context.Context, dir *os.Root) (*inventory, error) {
 			inv.Extracted.add(totals)
 		}
 		if closed == "accepted" {
-			if _, err := readLog(dir, id); err != nil {
+			log, err := readLog(dir, id)
+			if err != nil {
 				return nil, err
 			}
+			inv.receipts[id] = log
 			if inv.editions[r.DocumentID] == nil {
 				inv.editions[r.DocumentID] = map[int]string{}
 			}
@@ -269,7 +277,7 @@ func (inv *inventory) previous(id string, to int) int {
 }
 func checkMarkdown(dir *os.Root, d *DocumentStatus) (bool, error) {
 	base := "documents/" + d.ID + "/"
-	data, err := dir.ReadFile(base + "manifest.json")
+	data, err := wire.Read(dir, base+"manifest.gfb")
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -282,8 +290,8 @@ func checkMarkdown(dir *os.Root, d *DocumentStatus) (bool, error) {
 		StructureSHA string `json:"structure_sha256"`
 		Files        map[string]string
 	}
-	if err = json.Unmarshal(data, &m); err != nil || m.Schema != "genesis.edp/v1" || m.Run.DocumentID != d.ID || m.Files["index.md"] == "" {
-		return false, fmt.Errorf("invalid %smanifest.json", base)
+	if err = wire.Decode(data, &m); err != nil || m.Schema != "genesis.edp/v1" || m.Run.DocumentID != d.ID || m.Files["index.md"] == "" {
+		return false, fmt.Errorf("invalid %smanifest.gfb", base)
 	}
 	if m.StructureSHA != d.StructureSHA {
 		return false, nil
@@ -292,7 +300,7 @@ func checkMarkdown(dir *os.Root, d *DocumentStatus) (bool, error) {
 		if !fs.ValidPath(name) {
 			return false, fmt.Errorf("invalid manifest path %q", name)
 		}
-		data, err = dir.ReadFile(base + name)
+		data, err = wire.Read(dir, base+name)
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, nil
 		}
@@ -307,10 +315,10 @@ func checkMarkdown(dir *os.Root, d *DocumentStatus) (bool, error) {
 }
 
 func (inv *inventory) projections(ctx context.Context, dir *os.Root, schema SchemaBundle) (bool, error) {
-	if _, err := dir.Stat(viewsManifest); os.IsNotExist(err) && len(inv.graph.Artifacts) == 0 {
+	if _, err := wire.Stat(dir, viewsManifest); os.IsNotExist(err) && len(inv.graph.Artifacts) == 0 {
 		return false, nil
 	}
-	v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+	v, err := inv.viewWithSchema(ctx, dir, &schema)
 	if err != nil {
 		return false, err
 	}

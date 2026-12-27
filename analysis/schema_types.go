@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Profiles are data. Only the closed set of validators below can execute.
@@ -45,6 +47,12 @@ type SchemaBundle struct {
 }
 
 const profileVersion = "genesis.profile/v1"
+
+const (
+	schemaByteLimit = 96_000
+	// This reason is persisted in decision histories, including older workspaces.
+	schemaSizeReason = "schema exceeds 96 KB"
+)
 
 type domainSeed struct{ hint, types string }
 
@@ -203,13 +211,16 @@ func (b SchemaBundle) check() error {
 		return err
 	}
 	raw, _ := json.Marshal(b)
-	if len(raw) > 96000 {
-		return errors.New("schema exceeds 96 KB")
+	if len(raw) > schemaByteLimit {
+		return errors.New(schemaSizeReason)
 	}
 	return nil
 }
 
 func strictJSON(raw []byte, dst any) error {
+	if wire.IsFrame(raw) {
+		return wire.UnmarshalStrict(raw, dst)
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {

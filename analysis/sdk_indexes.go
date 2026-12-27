@@ -2,20 +2,21 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
-// Release generations do not overwrite the live navigation receipt. Each
-// backend owns a private generation, allowing the other to resume separately.
-func releaseIndex(id string, state indexes.State, d *indexes.Dataset) (projection.Materializer, func()) {
+// An SDK release owns a private graph independent of the navigation receipt.
+func releaseIndex(state indexes.State, d *indexes.Dataset) (projection.Materializer, func()) {
+	const id = indexes.Backend
 	var db *indexes.Runtime
 	var owned indexes.State
 	connect := func(ctx context.Context) error {
@@ -31,7 +32,7 @@ func releaseIndex(id string, state indexes.State, d *indexes.Dataset) (projectio
 			db.Close()
 		}
 	}
-	drop := func(ctx context.Context, _ json.RawMessage) error {
+	drop := func(ctx context.Context, _ []byte) error {
 		if db == nil || owned.Generation == "" {
 			return nil
 		}
@@ -39,25 +40,22 @@ func releaseIndex(id string, state indexes.State, d *indexes.Dataset) (projectio
 	}
 	return projection.Materializer{
 		ID: id, Version: indexes.Format, Key: state.Space + "/" + state.Pool + "/" + state.Snapshot, Inputs: []string{},
-		Refresh: func(raw json.RawMessage) (json.RawMessage, error) {
+		Refresh: func(raw []byte) ([]byte, error) {
 			var old indexes.State
-			if err := json.Unmarshal(raw, &old); err != nil {
+			if err := wire.Decode(raw, &old); err != nil {
 				return nil, err
 			}
 			old.Accepted, old.Head, old.Phase = state.Accepted, state.Head, state.Phase
-			if id == "pgvector" {
-				old.Nodes, old.Edges = len(d.Nodes), len(d.Edges)
-			}
-			return json.Marshal(old)
+			return wire.Marshal(old)
 		},
-		Stats: func(raw json.RawMessage, m *projection.Metrics) {
+		Stats: func(raw []byte, m *projection.Metrics) {
 			var s indexes.State
-			if json.Unmarshal(raw, &s) == nil && id == "neo4j" {
+			if wire.Decode(raw, &s) == nil {
 				m.Nodes, m.Edges = s.Nodes, s.Edges
 				m.ReusedNodes, m.ReusedEdges = s.ReusedNodes, s.ReusedEdges
 			}
 		},
-		Prepare: func(ctx context.Context, _ projection.Files) (json.RawMessage, error) {
+		Prepare: func(ctx context.Context, _ projection.Files) ([]byte, error) {
 			if err := connect(ctx); err != nil {
 				return nil, err
 			}
@@ -68,9 +66,9 @@ func releaseIndex(id string, state indexes.State, d *indexes.Dataset) (projectio
 				defer cancel()
 				return nil, errors.Join(err, drop(clean, nil))
 			}
-			return json.Marshal(owned)
+			return wire.Marshal(owned)
 		},
-		Validate: func(ctx context.Context, meta json.RawMessage) error {
+		Validate: func(ctx context.Context, meta []byte) error {
 			s, err := releaseState(meta, id, state.Space, state.Accepted)
 			if err != nil {
 				return err
@@ -87,9 +85,9 @@ func releaseIndex(id string, state indexes.State, d *indexes.Dataset) (projectio
 	}, closeDB
 }
 
-func releaseState(raw json.RawMessage, backend, space, accepted string) (indexes.State, error) {
+func releaseState(raw []byte, backend, space, accepted string) (indexes.State, error) {
 	var s indexes.State
-	if json.Unmarshal(raw, &s) != nil || s.Space == "" || s.Space != space || s.Backend != backend || s.Accepted != accepted || !s.Readable() || uuid.Validate(s.Generation) != nil {
+	if wire.Decode(raw, &s) != nil || s.Space == "" || s.Space != space || s.Backend != backend || s.Accepted != accepted || !s.Readable() || uuid.Validate(s.Generation) != nil {
 		return indexes.State{}, fmt.Errorf("invalid %s release receipt", backend)
 	}
 	return s, nil
@@ -100,6 +98,7 @@ type ProjectionRead struct {
 	Commit     string                   `json:"published_commit"`
 	Path       string                   `json:"path,omitempty"`
 	Content    string                   `json:"content,omitempty"`
+	Data       wire.Payload             `json:"data,omitempty"`
 	Origin     *projection.Step         `json:"origin,omitempty"`
 	Hits       map[string][]indexes.Hit `json:"hits,omitempty"`
 }
@@ -130,7 +129,11 @@ func ReadProjection(ctx context.Context, root, target, path, query string, limit
 		}
 		out.Origin = &step
 		out.Path = path
-		out.Content = p.Files[path]
+		if strings.HasSuffix(path, wire.Extension) {
+			out.Data = []byte(p.Files[path])
+		} else {
+			out.Content = p.Files[path]
+		}
 		return out, nil
 	}
 	if limit == 0 {
@@ -140,33 +143,28 @@ func ReadProjection(ctx context.Context, root, target, path, query string, limit
 	if err != nil {
 		return empty, err
 	}
-	out.Hits = map[string][]indexes.Hit{}
-	for _, id := range []string{"neo4j", "pgvector"} {
-		a, ok := p.Adapters[id]
-		if !ok {
-			continue
-		}
-		s, err := releaseState(a.Data, id, space, p.Snapshot)
-		if err != nil {
-			return empty, err
-		}
-		db, err := indexes.Open(ctx, id)
-		if err != nil {
-			return empty, err
-		}
-		defer db.Close()
-		if err := db.Validate(ctx, s); err != nil {
-			return empty, err
-		}
-		hits, err := db.Search(ctx, s, query, limit, false)
-		if err != nil {
-			return empty, err
-		}
-		out.Hits[id] = hits
+	const id = indexes.Backend
+	a, ok := p.Adapters[id]
+	if !ok {
+		return empty, errors.New("release has no graph; build with --backend neo4j")
 	}
-	if len(out.Hits) == 0 {
-		return empty, errors.New("release has no search adapters; build with --backend neo4j, pgvector or both")
+	s, err := releaseState(a.Data, id, space, p.Snapshot)
+	if err != nil {
+		return empty, err
 	}
+	db, err := indexes.Open(ctx, id)
+	if err != nil {
+		return empty, err
+	}
+	defer db.Close()
+	if err := db.Validate(ctx, s); err != nil {
+		return empty, err
+	}
+	hits, err := db.Search(ctx, s, query, limit, false)
+	if err != nil {
+		return empty, err
+	}
+	out.Hits = map[string][]indexes.Hit{id: hits}
 	return out, nil
 }
 

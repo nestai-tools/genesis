@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 type PremiseRelation struct {
@@ -192,7 +193,7 @@ func (v *View) findings(dir *os.Root, check string) (map[string][]discoveryFindi
 	if check == "" {
 		return nil, nil
 	}
-	data, err := dir.ReadFile("knowledge/crosschecks/" + check + "/report.json")
+	data, err := wire.Read(dir, "knowledge/crosschecks/"+check+"/report.gfb")
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +201,7 @@ func (v *View) findings(dir *os.Root, check string) (map[string][]discoveryFindi
 		Schema  string
 		Answers []CheckAnswer
 	}
-	if digest(data) != check || json.Unmarshal(data, &report) != nil || report.Schema != "genesis.crosscheck/v1" {
+	if digest(data) != check || wire.Decode(data, &report) != nil || report.Schema != "genesis.crosscheck/v1" {
 		return nil, fmt.Errorf("invalid discovery cross-check")
 	}
 	// The cross-check precedes identity decisions. Translate its incoming
@@ -290,7 +291,6 @@ func (v *View) eachDiscoveryGroup(ctx context.Context, dir *os.Root, crosscheck 
 						}
 						group := discoveryGroup{Stage: "discovery", Via: n.ID, Labels: labels, Premises: facts, Findings: []discoveryFinding{}}
 						group.addContext(v, findings)
-						group.Context = nearby(signals(ctx), group.Labels)
 						yield(group)
 					}
 				}
@@ -350,7 +350,7 @@ func (g *discoveryGroup) propose(snapshot string, raw []byte) error {
 		return g.proposePack(snapshot, raw)
 	}
 	var out struct{ Proposals []PremiseRelation }
-	if err := json.Unmarshal(raw, &out); err != nil {
+	if err := wire.Decode(raw, &out); err != nil {
 		return err
 	}
 	var proposals []Inference
@@ -373,7 +373,7 @@ func (g *discoveryGroup) review(raw []byte) error {
 	var out struct {
 		Verdicts []struct{ ID, Decision, Reason string }
 	}
-	if err := json.Unmarshal(raw, &out); err != nil {
+	if err := wire.Decode(raw, &out); err != nil {
 		return err
 	}
 	if len(out.Verdicts) != len(g.Proposals) {

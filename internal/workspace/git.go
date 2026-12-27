@@ -448,6 +448,16 @@ func (lock *RevisionLock) saveAnalysis(stage, path string, data []byte, view []r
 // ProjectionHead is a cheap fast path for a clean, versioned workspace.
 // Without a trustworthy head callers must validate the full file snapshot.
 func ProjectionHead(root string) string {
+	return projectionHead(root, true)
+}
+
+// CommittedProjectionHead is a preliminary check only. Call ProjectionHead
+// before using any graph results to also exclude unpublished working edits.
+func CommittedProjectionHead(root string) string {
+	return projectionHead(root, false)
+}
+
+func projectionHead(root string, checkWorkingTree bool) string {
 	r, err := openRepository(root)
 	if err != nil {
 		return ""
@@ -459,15 +469,17 @@ func ProjectionHead(root string) string {
 	if err != nil || len(tree) == 0 {
 		return ""
 	}
-	dirty, err := r.git(append([]string{"--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--"}, paths...)...)
-	if err != nil || len(dirty) > 0 {
-		return ""
+	if checkWorkingTree {
+		dirty, err := r.git(append([]string{"--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--"}, paths...)...)
+		if err != nil || len(dirty) > 0 {
+			return ""
+		}
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(tree))
 }
 
 func projectionInputPaths() []string {
-	return []string{"sources", "documents", "projection-inputs", "knowledge/artifacts", "knowledge/changes", "knowledge/reviews", "knowledge/accepted", "knowledge/superseded", "knowledge/relations", "knowledge/assertions", "knowledge/mentions", "knowledge/evidence", "knowledge/discoveries", "knowledge/structural-discovery", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.json", "schemas/state.json"}
+	return []string{"sources", "documents", "projection-inputs", "knowledge/artifacts", "knowledge/changes", "knowledge/reviews", "knowledge/accepted", "knowledge/superseded", "knowledge/relations", "knowledge/assertions", "knowledge/mentions", "knowledge/evidence", "knowledge/discoveries", "knowledge/structural-discovery", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.gfb", "knowledge/refinements/ledger.json", "schemas/state.gfb", "schemas/state.json"}
 }
 
 // InputRevision ignores commits that only publish or edit projections.

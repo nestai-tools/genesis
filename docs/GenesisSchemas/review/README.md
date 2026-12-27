@@ -1,6 +1,6 @@
 # Review
 
-Po przyjęciu [propozycji](../delta/README.md) Genesis zapisuje [rekord `genesis.review/v1`](schema.json) w `knowledge/accepted/<sha>.json`. Ten sam identyfikator prowadzi do czytelnego pliku `.md`. [Instrukcja przeglądu i korekty](../../knowledge.md#automatyczny-przegląd-i-publikacja) opisuje obsługę w CLI i przez agenta.
+Po przyjęciu [propozycji](../delta/README.md) Genesis zapisuje [rekord `genesis.review/v1`](schema.json) w `knowledge/accepted/<sha>.gfb`. Ten sam identyfikator prowadzi do czytelnego pliku `.md`. [Instrukcja przeglądu i korekty](../../knowledge.md#automatyczny-przegląd-i-publikacja) opisuje obsługę w CLI i przez agenta.
 
 | Pole | Znaczenie |
 | --- | --- |

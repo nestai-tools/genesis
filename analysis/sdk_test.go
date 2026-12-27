@@ -2,7 +2,6 @@ package analysis_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
@@ -55,10 +55,10 @@ func TestProjectionActionsAndConcurrentCommit(t *testing.T) {
 	if first.Status != "published" || run("build").(projection.Report).Status != "current" {
 		t.Fatal(first)
 	}
-	in.Path = "relations.json"
+	in.Path = "relations.gfb"
 	read := run("read").(analysis.ProjectionRead)
 	var links []analysis.Fact
-	if json.Unmarshal([]byte(read.Content), &links) != nil || len(links) != 1 || links[0].Source == nil || links[0].Source.Quote == "" {
+	if wire.Unmarshal(read.Data, &links) != nil || len(links) != 1 || links[0].Source == nil || links[0].Source.Quote == "" {
 		t.Fatal(read)
 	}
 	if read.Origin.Definition.ID != "relations" || read.Generation != first.Published.Generation {
@@ -102,36 +102,37 @@ func TestProjectionReleaseDatabases(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Each test workspace owns its own temporary namespace. Interruption
-	// after both real adapters have validated must not change the active set.
+	// after the graph has validated must not change the active set.
 	fail := true
 	sentinel := errors.New("final adapter failed")
 	checked := 0
 	r.Materializers = []projection.Materializer{{
 		ID: "test", Version: "1", Key: "test",
-		Prepare: func(context.Context, projection.Files) (json.RawMessage, error) { return []byte("{}"), nil },
-		Validate: func(context.Context, json.RawMessage) error {
+		Prepare: func(context.Context, projection.Files) ([]byte, error) { return []byte("{}"), nil },
+		Validate: func(context.Context, []byte) error {
 			checked++
 			if fail && checked == 2 {
 				return sentinel
 			}
 			return nil
 		},
-		Discard: func(context.Context, json.RawMessage) error { return nil },
+		Discard: func(context.Context, []byte) error { return nil },
 	}}
-	if _, err = analysis.BuildProjections(ctx, root, r, opts, "both"); !errors.Is(err, sentinel) {
+	if _, err = analysis.BuildProjections(ctx, root, r, opts, "neo4j"); !errors.Is(err, sentinel) {
 		t.Fatal(err)
 	}
 	if old, err := projection.OpenRelease(root, "knowledge"); err != nil || old.Generation != base.Published.Generation || len(old.Adapters) > 0 {
 		t.Fatal(old.Generation, err)
 	}
 	fail = false
-	next, err := analysis.BuildProjections(ctx, root, r, opts, "both")
+	next, err := analysis.BuildProjections(ctx, root, r, opts, "neo4j")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"pgvector", "neo4j"} {
+	{
+		const id = "neo4j"
 		var s indexes.State
-		if err = json.Unmarshal(next.Published.Adapters[id].Data, &s); err != nil {
+		if err = wire.Unmarshal(next.Published.Adapters[id].Data, &s); err != nil {
 			t.Fatal(err)
 		}
 		db, err := indexes.Open(ctx, id)
@@ -149,7 +150,7 @@ func TestProjectionReleaseDatabases(t *testing.T) {
 		}
 	}
 	got, err := analysis.ReadProjection(ctx, root, "knowledge", "", "Alicja", 4)
-	if err != nil || len(got.Hits["pgvector"]) == 0 || len(got.Hits["neo4j"]) == 0 || got.Generation != next.Published.Generation {
+	if err != nil || len(got.Hits) != 1 || len(got.Hits["neo4j"]) == 0 || got.Generation != next.Published.Generation {
 		t.Fatal(err, got)
 	}
 	if _, err := os.Stat(filepath.Join(root, indexes.Receipt)); !os.IsNotExist(err) {

@@ -91,7 +91,7 @@ func TestStandalonePublicationAndInstance(t *testing.T) {
 	run(false, append([]string{"instance", "record", "one", "--event", "stale", "--revision", "1"}, args...)...)
 	run(false, append([]string{"instance", "read", "another"}, args...)...)
 	commit("private")
-	if git("private", "ls-files", "instance.json") != "instance.json" {
+	if git("private", "ls-files", "instance.gfb") != "instance.gfb" {
 		t.Fatal("missing state")
 	}
 	if err := os.WriteFile("project/projection.json", []byte(strings.Replace(exampleRecipe, "1.0.0", "1.1.0", 1)), 0600); err != nil {

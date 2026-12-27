@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -58,9 +60,28 @@ func (s *source) text(b block) string {
 	return s.fragments[b.Fragment-1].Text[b.Start:b.End]
 }
 
+// Blocks are ordered by fragment and byte range. Resolve the address in
+// logarithmic time, then require an exact quote inside that single block.
+// Zero is never a valid block ID.
+func (s *source) evidenceBlock(e evidence) int {
+	i := sort.Search(len(s.blocks), func(i int) bool {
+		b := s.blocks[i]
+		return b.Fragment > e.Fragment || b.Fragment == e.Fragment && b.End > e.Start
+	})
+	if i >= len(s.blocks) {
+		return 0
+	}
+	b := s.blocks[i]
+	if e.Fragment != b.Fragment || e.Start < b.Start || e.End > b.End || e.Start >= e.End ||
+		s.text(b)[e.Start-b.Start:e.End-b.Start] != e.Quote {
+		return 0
+	}
+	return b.ID
+}
+
 func (s *source) readStructure() (structure, *Validation, error) {
 	var st structure
-	data, err := s.dir.ReadFile(s.base + "/structure.json")
+	data, err := wire.Read(s.dir, s.base+"/structure.gfb")
 	if err != nil {
 		return st, nil, fmt.Errorf("run structure analysis for %s r%d first: %w", s.id, s.rev.Number, err)
 	}
@@ -124,7 +145,7 @@ func (st *structure) extend(data []byte, batch []block, requireSameType bool) er
 			Continues bool `json:"continues"`
 		} `json:"sections"`
 	}
-	if err := json.Unmarshal(data, &reply); err != nil {
+	if err := wire.Decode(data, &reply); err != nil {
 		return err
 	}
 	if strings.TrimSpace(reply.DocumentType) == "" {
@@ -176,7 +197,7 @@ func blank(values ...string) bool {
 
 func strictLayoutSchema(schema json.RawMessage) (json.RawMessage, error) {
 	var root map[string]any
-	if err := json.Unmarshal(schema, &root); err != nil {
+	if err := wire.Decode(schema, &root); err != nil {
 		return nil, err
 	}
 	props, _ := root["properties"].(map[string]any)

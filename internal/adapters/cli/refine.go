@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const refineUsage = `Usage: genesis refine <command> [id] [options]
@@ -58,7 +58,7 @@ func runRefine(args []string, out, stderr io.Writer) int {
 		maxPos = 1
 	case "registry":
 	case "propose":
-		f.StringVar(&file, "file", "", "Proposal JSON file.")
+		f.StringVar(&file, "file", "", "Proposal in GNS1 or JSON.")
 	case "accept", "reject", "reopen", "withdraw":
 		minPos, maxPos = 1, 1
 		f.StringVar(&in.Reason, "reason", "", "Required explanation for audit.")
@@ -132,7 +132,7 @@ func runRefine(args []string, out, stderr io.Writer) int {
 		if err != nil {
 			return fail(stderr, action, err)
 		}
-		if err = json.Unmarshal(data, &in.Proposal); err != nil {
+		if err = wire.Decode(data, &in.Proposal); err != nil {
 			return fail(stderr, action, err)
 		}
 	}

@@ -138,6 +138,10 @@ func TestProgressOutput(t *testing.T) {
 	if s := progressLine(p); strings.Contains(s, "%") {
 		t.Fatal(s)
 	}
+	p.PlanningBatches = true
+	if s := progressLine(p); !strings.Contains(s, "batch plan · 1/2 documents · 4 batches") || strings.Contains(s, "%") {
+		t.Fatal(s)
+	}
 }
 
 func TestProcessProgressStreams(t *testing.T) {

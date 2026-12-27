@@ -127,7 +127,7 @@ func TestFlowReviewSeries(t *testing.T) {
 	s.Progress = &analysis.Progress{Stage: "project.indexes", Phase: "complete"}
 	s.Next = &analysis.Step{Action: "knowledge.review", ID: "one", Change: "a"}
 	s.Queue = []string{"knowledge.review", "project.knowledge"}
-	s.Pending, s.ReviewCount, s.IndexBackend = 15, 14, "both"
+	s.Pending, s.ReviewCount, s.IndexBackend = 15, 14, "neo4j"
 	m := &model{ctx: t.Context(), width: 120, height: 24}
 	calls := 0
 	m.opts.Controls = Controls{Provider: "codex", Workers: 4,
@@ -144,7 +144,7 @@ func TestFlowReviewSeries(t *testing.T) {
 	key := func(k rune) tea.Cmd { _, cmd := m.Update(tea.KeyPressMsg{Code: k}); return cmd }
 	key(tea.KeyRight)
 	screen := ansi.Strip(m.screen())
-	if !strings.Contains(screen, "Review ×14") || !strings.Contains(screen, "Enter approve 14") || !strings.Contains(screen, "refresh indexes") {
+	if !strings.Contains(screen, "Review ×14") || !strings.Contains(screen, "Enter approve 14") || strings.Contains(screen, "refresh indexes") {
 		t.Fatal(screen)
 	}
 	m.height = 10
@@ -166,8 +166,8 @@ func TestFlowReviewSeries(t *testing.T) {
 	if calls != 1 {
 		t.Fatal("launch count", calls)
 	}
-	p := &analysis.Progress{Phase: "running", Stage: "project.indexes", ReviewNumber: 2, ReviewTotal: 13, Tasks: []analysis.TaskProgress{{Indexing: analysis.IndexProgress{Phase: "embedding"}}}}
-	if !strings.Contains(progressStage(p), "Review 2/13 · Indexes") {
+	p := &analysis.Progress{Phase: "running", Stage: "project.indexes", ReviewNumber: 2, ReviewTotal: 13, Tasks: []analysis.TaskProgress{{Indexing: analysis.IndexProgress{Phase: "graph"}}}}
+	if !strings.Contains(progressStage(p), "Review 2/13 · Graph") {
 		t.Fatal(progressStage(p))
 	}
 	s.Progress = p
@@ -256,5 +256,19 @@ func TestFlowControlsActiveRun(t *testing.T) {
 	m.Update(cmd())
 	if len(actions) != 2 || !actions[0] || actions[1] {
 		t.Fatal(actions)
+	}
+}
+
+func TestGraphIsFinalMilestone(t *testing.T) {
+	for _, state := range []string{"running", "complete"} {
+		s := fixture(1)
+		s.Next = nil
+		s.Queue = []string{"project.knowledge", "project.build"}
+		s.IndexPhase = "accepted"
+		s.Progress = &analysis.Progress{Stage: "project.indexes", Phase: state}
+		got := pipeline(s)
+		if len(got) < 3 || got[len(got)-1].action != "project.indexes" || got[len(got)-2].action != "project.build" {
+			t.Fatal(got)
+		}
 	}
 }

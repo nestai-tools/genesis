@@ -32,7 +32,7 @@ Obsługę instalacji znajdziesz w [CLI](../internal/adapters/cli/system.go) i [w
 | Pracować ze skanami i wzorami | [Obrazy w dokumentach](media.md), [PDF i TeX](tex.md) |
 | Sprawdzić wynik analizy | [Artefakty, audyt i decyzje](knowledge.md), [Discovery](GenesisSchemas/discovery/README.md), [hierarchię](GenesisSchemas/structural-discovery/README.md), [globalną recenzję i strony PDF](GenesisSchemas/structural-global-review/README.md), [Temporal](GenesisSchemas/temporal/README.md), [wątki i zależności czasowe](GenesisSchemas/temporal-discovery/README.md), [Reconcile](GenesisSchemas/reconcile/README.md), [delta wydań](GenesisSchemas/knowledge-delta/README.md) |
 | Wznowić zatrzymaną analizę | [Pauza i limit workerów](process.md#sterowanie-przebiegiem), [odzyskiwanie ekstrakcji](process.md#wznowienie-ekstrakcji-artefaktów), [blokady Temporal Discovery](GenesisSchemas/temporal-discovery/README.md#ponowienie-zablokowanych-partii) |
-| Znaleźć fragment lub uzyskać odpowiedź | [Nawigacja](navigation.md), [drzewo relacji i cytaty](graph.md), [opcjonalne indeksy](indexes.md), [odpowiedzi z cytatami](ask.md), [badanie wielu źródeł](research.md) |
+| Znaleźć fragment lub uzyskać odpowiedź | [SQLite i ripgrep](markdown.md), [nawigacja](navigation.md), [drzewo relacji i cytaty](graph.md), [opcjonalne indeksy](indexes.md), [odpowiedzi z cytatami](ask.md), [badanie wielu źródeł](research.md) |
 | Przygotować widok dla aplikacji | [Chronologia z akt](projections.md#chronologia-z-akt), [godziny z cytatów](projections.md#godziny-z-cytatów), [odczyt publikacji](projections.md#odczyt-w-aplikacji), [przenoszenie między projektami](projections.md#aktualizacja-i-przenoszenie) |
 | Zintegrować aplikację lub agenta | [Katalog CLI i akcji Go](features.md#katalog-akcji), [skille i przyciski](agents.md), [Genesis Knowledge Schema v1](GenesisSchemas/README.md), [dane przykładowe](GenesisSchemas/example/README.md), [mapa kodu](#co-działa) |
 | Sprawdzić jakość wyników | [Walidacja odbudowy](validation.md), [cytaty i źródła](ask.md), [weryfikacja odpowiedzi](research.md), [koszt Cross-check](crosscheck-cost.md) |
@@ -53,7 +53,7 @@ flowchart TD
     K -.-> T["Opcjonalne Temporal Discovery"]
     T -.-> F
     F --> G["Wyszukanie kandydatów"]
-    C -.-> H["Opcjonalne indeksy Neo4j i pgvector"]
+    C -.-> H["Opcjonalny graf Neo4j"]
     F -.-> H
     H -.-> G
     G --> I["Odczyt fragmentów i sprawdzenie cytatów"]
@@ -96,7 +96,7 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | Historia i gałęzie workspace | Bezpośrednio w Git, np. `git log`, `git tag`, `git switch`, `git merge` | [Wskazówki dla agenta](../skills/genesis-versions/SKILL.md) |
 | Wyszukiwanie dokumentów i katalogów | `genesis-list` · `list --documents` lub `list --workspaces` | [CLI dokumentów](../internal/adapters/cli/documents.go) |
 | [UUID, kopie i aliasy](workspaces.md) | `genesis-workspace` · `workspace register` lub `workspace unregister` | [Rejestr](../internal/workspace/registry.go), [tożsamość](../internal/workspace/identity.go) |
-| [Sprzątanie projekcji](workspaces.md#sprzątanie) | `genesis-workspace` · `gc` | [Retencja](../internal/workspace/gc.go), [Neo4j i pgvector](../projection/indexes/gc.go) |
+| [Sprzątanie projekcji](workspaces.md#sprzątanie) | `genesis-workspace` · `gc` | [Retencja](../internal/workspace/gc.go), [Neo4j](../projection/indexes/gc.go) |
 | Kontrola logowania i test dostawcy | `genesis-ai` · `ai status` lub `ai test` | [Adaptery](../ai/local.go) |
 | Struktura semantyczna | `genesis-structure` · `analyze <id> --stage structure` | [Sterowanie](../analysis/analyze.go), [sekcje](../analysis/structure.go) |
 | [Analiza równoległa i kontrola struktury](agents.md#podział-pracy-i-kontrola-struktury) | `genesis-structure` · `analyze <id> --parallel --prepare`, `analyze <id> --validate-only` | [Plan i scalanie](../analysis/parallel.go), [testy walidacji](../analysis/parallel_test.go) |
@@ -109,6 +109,8 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | [Drzewo relacji w Neo4j](graph.md) | `genesis-navigate` · `graph` | [Przejście po grafie](../projection/indexes/explore.go), [cytaty](../analysis/graph.go), [CLI](../internal/adapters/cli/graph.go), [testy](../projection/indexes/explore_test.go) |
 | [Projection SDK i Runtime](projection-sdk.md) | `genesis-project` · `project list`, `build`, `status`, `read` | [Kontrakt](../projection/sdk.go), [wykonanie](../projection/runtime.go), [publikacja](../projection/store.go), [workspace](../analysis/sdk.go), [bazy](../analysis/sdk_indexes.go), [próby awarii](../projection/runtime_test.go) |
 | [Biblioteki, wersje i praca z AI](projection-designer.md) | `genesis-projection-designer`, `genesis-projection-review`, `genesis-projection-enhance` | [Kompilator](../projection/recipe.go), [rejestr](../analysis/projection_registry.go), [przebudowa](../analysis/projection_build.go), [wymiana z AI](../analysis/projection_ai.go), [test](../analysis/projection_recipes_test.go) |
+| [Struktura i tekst Markdown](markdown.md) | `project sqlite`, `rg`, `outline`, `retrieve`, `context`, `ask` | [Baza](../analysis/sqlite.go), [wyszukiwanie](../analysis/sqlite_search.go), [pomiary](../benchmarks/markdown/README.md) |
+| [FlatBuffers](flatbuffers.md) | `--flatbuffers`, API `/v2`, archiwum | [Format](../internal/wire/message.fbs), [testy](../internal/wire/records_test.go) |
 | [Indeksy lokalne i wyszukiwanie](indexes.md) | `genesis-project` · `project indexes` oraz `genesis-navigate` · `retrieve` | [Adaptery](../projection/indexes/), [dane](../analysis/index_data.go), [cykl życia](../analysis/indexes.go), [odczyt Markdown i kontekst](../analysis/index_markdown.go), [selekcja sekcji](../analysis/selection.go), [integracja](../analysis/indexes_test.go) |
 | [Kontrola selektywna i weryfikacja](GenesisSchemas/crosscheck-review/README.md) | `genesis-process` · `process --crosscheck adaptive` | [Selekcja](../analysis/selection.go), [weryfikacja](../analysis/check_review.go) |
 | [Kontrola wszystkich dokumentów i korekty](knowledge.md) | `genesis-crosscheck` · `knowledge crosscheck`, `knowledge revise` | [Pełny przegląd](../analysis/crosscheck.go), [korekta](../analysis/revise.go) |

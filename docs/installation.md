@@ -19,7 +19,7 @@ genesis setup
 
 Porównaj skrót archiwum z `SHA256SUMS` od zaufanego wydawcy przed rozpakowaniem. Instalator sprawdza jeszcze sumę samego EXE. Domyślna lokalizacja to `%LOCALAPPDATA%\Programs\Genesis`. Skrypt aktualizuje PATH użytkownika i bieżącej sesji. Aby wybrać katalog i pominąć PATH, użyj `.\install.ps1 -InstallDir "$HOME\Tools\Genesis" -NoPath`. Gdy zasady PowerShell blokują skrypty, uruchom sprawdzony plik bezpośrednio przez `.\genesis.exe doctor` i `.\genesis.exe setup`. Zamknij uruchomione okna `watch` przed zastąpieniem EXE.
 
-Do obsługi baz uruchom Docker Desktop z kontenerami linuksowymi. WSL i natywny Windows mają osobne katalogi użytkownika, rejestry i konfiguracje. Wybierz jedno środowisko do zarządzania wspólnym silnikiem Docker. Jeśli przechodzisz z WSL na Windows, zachowaj dotychczasowe hasła i wskaż ich plik przez `$env:GENESIS_INDEX_ENV`. Nie uruchamiaj dwóch niezależnych instalacji na tych samych portach.
+Do obsługi Neo4j uruchom Docker Desktop z kontenerami linuksowymi. WSL i natywny Windows mają osobne katalogi użytkownika, rejestry i konfiguracje. Wybierz jedno środowisko do zarządzania wspólnym silnikiem Docker. Jeśli przechodzisz z WSL na Windows, zachowaj dotychczasowe hasła i wskaż ich plik przez `$env:GENESIS_INDEX_ENV`. Nie uruchamiaj dwóch niezależnych instalacji na tych samych portach.
 
 ## macOS
 
@@ -70,9 +70,9 @@ Instalator sprawdza sumę pliku wykonywalnego, umieszcza go w `~/.local/bin` i w
 | --- | --- | --- |
 | Core | Git, import, Markdown, wyszukiwanie i projekcje plikowe. Wywołanie AI wymaga jawnego `--provider` lub użycia zewnętrznego agenta. | `genesis setup --mode core` |
 | AI | Analiza przez zalogowany Codex CLI lub Claude Code. Domyślny tryb zgodny z wcześniejszymi wersjami. | `genesis setup --mode ai --provider codex --language pl` |
-| Full | AI i indeksowanie nowych workspace w obu bazach. | `genesis setup --mode full --provider claude --start --auto-start` |
+| Full | AI i opcjonalny graf Neo4j. | `genesis setup --mode full --provider claude --start --auto-start` |
 
-`--start` uruchamia usługi raz. `--auto-start` pozwala uruchomić je przy operacji korzystającej z indeksów. Domyślnie obie opcje są wyłączone. Wyłącz zapisany autostart poleceniem `genesis setup --mode full --auto-start=false`. Zmiana trybu na AI lub Core też wyłącza autostart. `genesis setup --show --json` pokazuje bieżące ustawienia. W razie niepowodzenia `--start` wybór pozostaje zapisany.
+`--start` uruchamia Neo4j raz. `--auto-start` pozwala uruchomić Neo4j przy operacji korzystającej z grafu. Domyślnie obie opcje są wyłączone. Wyłącz zapisany autostart poleceniem `genesis setup --mode full --auto-start=false`. Zmiana trybu na AI lub Core też wyłącza autostart. `genesis setup --show --json` pokazuje bieżące ustawienia. W razie niepowodzenia `--start` wybór pozostaje zapisany.
 
 ## Pierwszy projekt
 
@@ -95,17 +95,17 @@ Aby włączyć analizę, zaloguj wybrany program poleceniem `codex login` lub `c
 ```bash
 genesis services start
 genesis services status
-genesis services logs embeddings --tail 40
+genesis services logs neo4j --tail 40
 genesis services sync
 genesis services restart
 genesis services stop
 ```
 
-Jeden projekt Compose o nazwie `genesis-indexes` obsługuje wszystkie lokalne workspace. Składa się z trzech kontenerów. PostgreSQL z pgvector i [rozszerzeniem ParadeDB](indexes.md#aktualizacja-do-indeksu-v5) nasłuchuje na 15432, Neo4j na 17474 i 17687, a Qwen3 na 18091. Porty są przypięte do 127.0.0.1. Pierwsze uruchomienie wymaga pobrania obrazów, bibliotek i wag modelu. Pliki Compose i instrukcje budowy są częścią binarki. `stop` zachowuje dane. `restart` odtwarza kontenery z zachowaniem wolumenów. Genesis korzysta wyłącznie z lokalnego gniazda Docker lub potoku Windows.
+Jeden projekt Compose o nazwie `genesis-indexes` obsługuje wszystkie lokalne projekty w jednym kontenerze Neo4j. Porty 17474 i 17687 są przypięte do 127.0.0.1. Pierwsze uruchomienie pobiera obraz Neo4j. Konfiguracja Compose jest częścią binarki. `stop` zachowuje dane. `restart` odtwarza kontener z zachowaniem wolumenu. Genesis korzysta wyłącznie z lokalnego gniazda Docker lub potoku Windows.
 
-Full zapisuje chęć indeksowania przy tworzeniu nowego workspace. Dotychczasowe projekty zachowują własne ustawienia. Dla istniejącego projektu po przygotowaniu struktury uruchom `genesis project indexes --workspace biblioteka --backend both`. Możesz wskazać wyłącznie `neo4j` lub `pgvector`. Wyłączenie przez `genesis project indexes --workspace biblioteka --disable` usuwa także lokalne zlecenie synchronizacji.
+W każdym trybie sekcje dokumentów trafiają do [lokalnej bazy SQLite](markdown.md). Jeśli potrzebujesz [grafu](indexes.md), po przygotowaniu struktury uruchom `genesis project indexes --workspace biblioteka`. Wyłączenie przez `genesis project indexes --workspace biblioteka --disable` usuwa także lokalne zlecenie synchronizacji.
 
-Gdy usługi są niedostępne, `status` i `watch` sygnalizują `offline` albo `deferred`. Import, standardowy proces i odczyt Markdown mogą być kontynuowane. Zakres wyszukiwania semantycznego jest wtedy ograniczony. Genesis zachowuje opublikowaną generację i zapisuje zlecenie w `.genesis/index-pending.json`. `services start` i `restart` po uruchomieniu usług ponawiają zaległości z dostępnych, zarejestrowanych workspace. `services sync` ponawia je bez uruchamiania kontenerów. Zajęte projekty i projekty oczekujące na strukturę mogą pozostać w kolejce. Po zakończeniu analizy ponów `sync`. Jawne żądania grafu, audytu adaptive, budowy indeksów lub publikacji z wybranym backendem wymagają wskazanych usług.
+Bez Neo4j dostępne są import, standardowa analiza, wyszukiwanie Markdown i oba tryby audytu. `services start` i `restart` po uruchomieniu grafu ponawiają zaległe żądania aktualizacji. `services sync` ponawia je bez uruchamiania kontenera.
 
 ## Pliki użytkownika
 

@@ -45,6 +45,31 @@ func TestAnalyzeFromAnotherDirectory(t *testing.T) {
 	}
 }
 
+func TestKnowledgeProviderReuseSelection(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	config := `{"analyze.knowledge":{"codex":{"model":"gpt-6.3-astra","effort":"medium","reuse_from":{"model":"gpt-6.2-sol","effort":"medium"}}}}`
+	if err := os.WriteFile("genesis.models.json", []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	flags := analysis.Settings{Provider: "codex", Model: "gpt-6.3-astra", Effort: "medium", Language: "pl"}
+	opts, err := processProviders(root, flags, analysis.Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior, ok := opts["analyze.knowledge.reuse"]
+	if !ok || prior.Generate != nil || prior.Settings.Model != "gpt-6.2-sol" || prior.Settings.Language != flags.Language ||
+		opts["analyze.knowledge"].Settings != flags || opts["analyze.knowledge"].Generate == nil {
+		t.Fatal("wrong selection", prior.Settings)
+	}
+	flags.Effort = "high"
+	opts, err = processProviders(root, flags, analysis.Settings{})
+	if _, ok := opts["analyze.knowledge.reuse"]; err != nil || ok {
+		t.Fatal("override activated replay", err)
+	}
+}
+
 func TestDocumentHistoryAcrossWorkspaces(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Chdir(t.TempDir())

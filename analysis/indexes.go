@@ -2,13 +2,13 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
@@ -16,6 +16,10 @@ import (
 type IndexOptions struct {
 	Backend                  string
 	Rebuild, Status, Disable bool
+	AfterAnalysis            bool
+	ExpectedSources          string
+	finalHead                string
+	consume                  *request
 }
 type IndexResult struct {
 	Status string         `json:"status"`
@@ -28,28 +32,33 @@ type Retrieval struct {
 }
 
 func readIndex(dir *os.Root) (indexes.State, error) {
+	return readBoundIndex(dir, true)
+}
+
+// A read-only question must not register a copied workspace as a side effect.
+func readBoundIndex(dir *os.Root, register bool) (indexes.State, error) {
 	var s indexes.State
-	raw, err := dir.ReadFile(indexes.Receipt)
+	raw, err := wire.Read(dir, indexes.Receipt)
 	if os.IsNotExist(err) {
 		return s, nil
 	}
 	if err != nil {
 		return s, err
 	}
-	if err = json.Unmarshal(raw, &s); err != nil {
+	if err = wire.Decode(raw, &s); err != nil {
 		return s, err
 	}
 	binding, err := workspace.IndexBinding(dir.Name())
 	if err != nil {
 		return s, err
 	}
-	if binding.Space == "" && binding.WorkspaceID != "" {
+	if register && binding.Space == "" && binding.WorkspaceID != "" {
 		binding, err = workspace.EnsureBinding(dir.Name())
 		if err != nil {
 			return s, err
 		}
 	}
-	if s.Space == "" || s.Space != binding.Space {
+	if s.Backend != indexes.Backend || s.Space == "" || s.Space != binding.Space {
 		return indexes.State{}, nil
 	}
 	return s, nil
@@ -59,16 +68,16 @@ func indexState(dir *os.Root, inv *inventory, v *View) (indexes.State, error) {
 	if err != nil {
 		return indexes.State{}, err
 	}
-	s := indexes.State{Format: indexes.Format, Head: workspace.ProjectionHead(dir.Name()), Space: space, Accepted: v.Snapshot, Model: indexes.Model, Phase: "accepted"}
-	keys := []string{indexes.Format, s.Model, s.Accepted}
-	if raw, err := dir.ReadFile("schemas/state.json"); err == nil {
+	s := indexes.State{Format: indexes.Format, Head: workspace.ProjectionHead(dir.Name()), Space: space, Accepted: v.Snapshot, Phase: "accepted"}
+	keys := []string{indexes.Format, s.Accepted}
+	if raw, err := wire.Read(dir, "schemas/state.gfb"); err == nil {
 		keys = append(keys, digest(raw))
 	} else if !os.IsNotExist(err) {
 		return s, err
 	}
 	for _, d := range inv.Documents {
 		keys = append(keys, d.ID, d.SHA, d.StructureSHA, fmt.Sprint(d.Revision), strings.Join(d.Tags, "\x1f"))
-		if raw, err := dir.ReadFile("documents/" + d.ID + "/media/manifest.json"); err == nil {
+		if raw, err := wire.Read(dir, "documents/"+d.ID+"/media/manifest.gfb"); err == nil {
 			keys = append(keys, digest(raw))
 		} else if !os.IsNotExist(err) {
 			return s, err
@@ -84,16 +93,33 @@ func indexState(dir *os.Root, inv *inventory, v *View) (indexes.State, error) {
 	s.Snapshot = indexes.Hash(strings.Join(keys, "\x00"))
 	return s, nil
 }
-func indexSnapshot(ctx context.Context, root string, materialize bool) (indexes.State, indexes.State, *indexes.Dataset, error) {
-	var old, s indexes.State
-	var data *indexes.Dataset
-	err := inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, inv *inventory) error {
-		var err error
-		old, err = readIndex(dir)
+
+// Read the target and receipt under the same lock. Local-only workspaces
+// can report disabled without decoding every document and knowledge card.
+func indexSnapshot(ctx context.Context, root string, opt IndexOptions) (old, s indexes.State, data *indexes.Dataset, pending bool, err error) {
+	err = inspectLocked(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock) error {
+		target, err := pendingBackend(dir)
 		if err != nil {
 			return err
 		}
-		v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+		if err := opt.checkRequest(dir); err != nil {
+			return err
+		}
+		pending = target != ""
+		old, err = readIndex(dir)
+		if err != nil || opt.Status && (pending || old.Generation == "" || old.Format != indexes.Format) {
+			return err
+		}
+		if opt.finalHead != "" {
+			if err := checkFinalTarget(dir, opt.finalHead); err != nil {
+				return err
+			}
+		}
+		inv, err := readInventory(ctx, dir)
+		if err != nil {
+			return err
+		}
+		v, err := inv.view(ctx, dir)
 		if err != nil {
 			return err
 		}
@@ -101,65 +127,74 @@ func indexSnapshot(ctx context.Context, root string, materialize bool) (indexes.
 		if err != nil {
 			return err
 		}
-		if materialize {
+		s.Backend = indexes.Backend
+		if opt.finalHead != "" && (s.Phase != "accepted" || s.Head != opt.finalHead) {
+			return errIncompleteAnalysis
+		}
+		if !opt.Status {
 			data, err = indexData(ctx, dir, inv, v)
 		}
 		return err
 	})
-	return old, s, data, err
+	return
 }
 
 // ProjectIndexes publishes a single generation pointer under the repository
-// lock only after validating both databases and checking for concurrent edits.
+// lock only after validating the graph and checking for concurrent edits.
 func ProjectIndexes(ctx context.Context, root string, opt IndexOptions) (IndexResult, error) {
+	if opt.AfterAnalysis {
+		if opt.Rebuild || opt.Status || opt.Disable || opt.Backend != "" && opt.Backend != indexes.Backend {
+			return IndexResult{}, errors.New("after-analysis requires a normal Neo4j publication")
+		}
+		p, err := Plan(ctx, root, PlanOptions{finalGraph: true})
+		if err != nil {
+			return IndexResult{}, err
+		}
+		return publishFinalGraph(ctx, root, p, opt.ExpectedSources)
+	}
+	if opt.ExpectedSources != "" {
+		return IndexResult{}, errors.New("expected sources requires after-analysis")
+	}
 	return projectIndexes(ctx, root, opt, true)
 }
 
 func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bool) (IndexResult, error) {
 	var result IndexResult
+	if opt.Backend != "" && opt.Backend != indexes.Backend {
+		return result, errors.New("backend must be neo4j")
+	}
+	if opt.Status && (opt.Disable || opt.Rebuild) || opt.Disable && opt.Rebuild {
+		return result, errors.New("choose only one of status, disable or rebuild")
+	}
+	var binding workspace.Registration
 	if !opt.Status {
 		guard, err := workspace.ProjectionGuard(false)
 		if err != nil {
 			return result, err
 		}
 		defer guard.Close()
-		if _, err := workspace.EnsureBinding(root); err != nil {
+		if binding, err = workspace.EnsureBinding(root); err != nil {
 			return result, err
 		}
 	}
 	if opt.Disable {
-		err := inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, _ *inventory) error {
-			s, err := readIndex(dir)
-			if err != nil {
+		err := inspectLocked(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock) error {
+			if err := disableAutoGraph(dir, binding.Space); err != nil {
 				return err
 			}
-			if err := dir.Remove(indexes.Receipt); err != nil && !os.IsNotExist(err) {
+			if err := wire.RemoveRecord(dir, indexes.Receipt); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 			if err := clearPending(dir); err != nil {
 				return err
 			}
-			if s.Space != "" {
-				return workspace.RecordPublication(root, s.Space, "", nil)
-			}
-			return nil
+			return workspace.RecordPublication(root, binding.Space, "", nil)
 		})
 		return IndexResult{Status: "disabled"}, err
 	}
-	target, pending, err := IndexTarget(root)
+	old, s, data, pending, err := indexSnapshot(ctx, root, opt)
 	if err != nil {
 		return result, err
-	}
-	old, s, data, err := indexSnapshot(ctx, root, !opt.Status)
-	if err != nil {
-		return result, err
-	}
-	s.Backend = opt.Backend
-	if s.Backend == "" {
-		s.Backend = target
-	}
-	if s.Backend == "" {
-		s.Backend = "both"
 	}
 	if opt.Status && pending {
 		if old.Generation != "" {
@@ -170,9 +205,7 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 	if opt.Status && old.Generation == "" {
 		return IndexResult{Status: "disabled"}, nil
 	}
-	// A receipt from an older encoder is stale even when the databases are
-	// offline. Keep the published generation until its replacement validates.
-	if opt.Status && (old.Format != s.Format || old.Model != s.Model) {
+	if opt.Status && old.Format != indexes.Format {
 		return IndexResult{Status: "stale", Index: &old}, nil
 	}
 	if opt.Status && !indexes.Reachable(ctx, s.Backend) {
@@ -186,16 +219,14 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 		return result, err
 	}
 	defer runtime.Close()
-	if old.Format == s.Format && old.Model == s.Model && old.Generation != "" && old.Backend == s.Backend && !opt.Rebuild {
+	if old.Format == s.Format && old.Generation != "" && old.Backend == s.Backend && !opt.Rebuild {
 		if err := runtime.Validate(ctx, old); err == nil {
 			if old.Snapshot == s.Snapshot && old.Head == s.Head {
-				if !opt.Status {
-					if err := runtime.EnsureTextIndex(ctx); err != nil {
-						return result, err
-					}
-				}
 				if pending && !opt.Status {
 					err = inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, _ *inventory) error {
+						if err := opt.checkRequest(dir); err != nil {
+							return err
+						}
 						if workspace.ProjectionHead(root) != s.Head {
 							return errors.New("workspace changed during indexing")
 						}
@@ -210,12 +241,15 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 			if opt.Status {
 				return IndexResult{Status: "stale", Index: &old}, nil
 			}
+			if old.Phase == "accepted" && s.Phase == "accepted" {
+				data.Base = &old
+			}
 		} else if opt.Status {
 			return result, err
 		}
 	}
 	if opt.Status {
-		return result, errors.New("status does not change adapters")
+		return result, errors.New("unable to verify graph publication")
 	}
 	if len(data.Nodes) == 0 {
 		return result, errNoStructure
@@ -249,7 +283,7 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 		if err != nil {
 			return err
 		}
-		v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+		v, err := inv.view(ctx, dir)
 		if err != nil {
 			return err
 		}
@@ -260,14 +294,25 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 		if prev.Generation != old.Generation || live.Space != s.Space || live.Snapshot != s.Snapshot || live.Head != s.Head {
 			return errors.New("workspace changed during indexing, rerun project indexes")
 		}
-		raw, err := json.MarshalIndent(s, "", "  ")
+		if opt.finalHead != "" {
+			if err := checkFinalTarget(dir, opt.finalHead); err != nil {
+				return err
+			}
+		}
+		if err := opt.checkRequest(dir); err != nil {
+			return err
+		}
+		raw, err := wire.Marshal(s)
 		if err != nil {
 			return err
 		}
-		if err := workspace.Publish(dir, indexes.Receipt, append(raw, '\n'), false); err != nil {
+		if err := workspace.Publish(dir, indexes.Receipt, raw, false); err != nil {
 			return err
 		}
 		published = true
+		if err := enableAutoGraph(dir); err != nil {
+			return err
+		}
 		return clearPending(dir)
 	})
 	if err != nil {
@@ -276,7 +321,7 @@ func projectIndexes(ctx context.Context, root string, opt IndexOptions, track bo
 	err = workspace.RecordPublication(root, s.Space, old.Generation, func() error {
 		scope, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		if !opt.Rebuild && s.Phase == "draft" && old.Format == s.Format && old.Backend == s.Backend && old.Space == s.Space {
+		if !opt.Rebuild && old.Format == s.Format && old.Backend == s.Backend && old.Space == s.Space {
 			return runtime.Recycle(scope, old)
 		}
 		return runtime.Drop(scope, old)
@@ -302,7 +347,7 @@ func Retrieve(ctx context.Context, root, q string, limit int, draft bool) (Retri
 	// Always use the current files when the projection cannot prove its scope.
 	var out Retrieval
 	err := inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, inv *inventory) error {
-		v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+		v, err := inv.view(ctx, dir)
 		if err != nil {
 			return err
 		}

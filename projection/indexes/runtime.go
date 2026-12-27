@@ -1,6 +1,5 @@
-// Package indexes materializes disposable, workspace-scoped search generations.
-// A generation is not visible to Genesis until both projections validate and
-// the workspace publishes its receipt. No model or database owns the source.
+// Package indexes materializes disposable, workspace-scoped graph generations.
+// The workspace publishes its receipt only after Neo4j validates the graph.
 package indexes
 
 import (
@@ -18,9 +17,8 @@ import (
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
-const Model = "qwen3-embedding-0.6b-c25a394-u8-single-v2"
-const Dimensions = 1024
-const Receipt = ".genesis/indexes.json"
+const Backend = "neo4j"
+const Receipt = ".genesis/indexes.gfb"
 
 type Node struct {
 	ID, Kind, Doc, Label, Text, Path string
@@ -30,7 +28,7 @@ type Node struct {
 	Draft                            bool
 }
 
-// Entry is the only subset sent to the embedding model.
+// Entry selects cards, sections and evidence-backed text for local lookup.
 func (n Node) Entry() bool {
 	return n.Kind == "section" || n.Kind == "artifact" ||
 		(n.Kind == "assertion" || n.Kind == "block") && n.Text != ""
@@ -41,9 +39,10 @@ type Dataset struct {
 	// Validation builds require an existing installation and must not run DDL.
 	validation bool
 	Rebuild    bool
+	// A validated generation in the same workspace can seed the second
+	// physical slot before a retired slot exists. Its contents stay immutable.
+	Base       *State
 	Checkpoint func(context.Context) error
-	// Progress reports finished and total batches of uncached embeddings.
-	Progress func(done, total int)
 	// GraphProgress counts only nodes and edges committed by Neo4j.
 	GraphProgress func(nodes, edges int)
 	Validating    func()
@@ -60,30 +59,25 @@ func (d *Dataset) checkpoint(ctx context.Context) error {
 
 const Format = "genesis-navigation-v5"
 
-// Readable also permits existing card/section generations until republished.
-// Only v5 can satisfy a request to build or refresh an index.
+// Readable permits older graph receipts for lookup until the next publication.
 func (s State) Readable() bool {
-	return (s.Format == Format || s.Format == "genesis-navigation-v4") && s.Model == Model
+	return s.Backend == Backend && (s.Format == Format || s.Format == "genesis-navigation-v4")
 }
 
 type State struct {
 	Pool        string    `json:"slot_pool,omitempty"`
 	Format      string    `json:"format,omitempty"`
 	Head        string    `json:"git_trees_sha256,omitempty"`
-	Entries     int       `json:"search_entries"`
 	Space       string    `json:"workspace_id"`
 	Snapshot    string    `json:"snapshot_sha256"`
 	Generation  string    `json:"generation"`
 	Accepted    string    `json:"accepted_sha256"`
 	Backend     string    `json:"backend"`
-	Model       string    `json:"model"`
 	Phase       string    `json:"phase"`
 	Nodes       int       `json:"nodes"`
 	ReusedNodes int       `json:"reused_nodes,omitempty"`
 	ReusedEdges int       `json:"reused_edges,omitempty"`
 	Edges       int       `json:"edges"`
-	Embedded    int       `json:"embedded"`
-	Reused      int       `json:"reused"`
 	Built       time.Time `json:"built_at"`
 }
 
@@ -93,21 +87,11 @@ func Space(root string) (string, error) {
 	return binding.Space, err
 }
 
-type Adapter interface {
-	Build(context.Context, *State, *Dataset) error
-	Validate(context.Context, State) error
-	Drop(context.Context, State) error
-	Close()
-}
-type Runtime struct {
-	graph    *Graph
-	vectors  *Semantic
-	adapters []Adapter
-}
+type Runtime struct{ graph *Graph }
 
 func Open(ctx context.Context, backend string) (*Runtime, error) {
-	if backend != "both" && backend != "pgvector" && backend != "neo4j" {
-		return nil, errors.New("backend must be both, pgvector or neo4j")
+	if backend != Backend {
+		return nil, errors.New("backend must be neo4j")
 	}
 	f, err := platform.EnvFile()
 	if err != nil {
@@ -117,38 +101,21 @@ func Open(ctx context.Context, backend string) (*Runtime, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	cfg := map[string]string{}
+	var password string
 	for _, line := range strings.Split(string(raw), "\n") {
-		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
-		if ok {
-			cfg[k] = v
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok && k == "GENESIS_NEO_PASSWORD" {
+			password = v
 		}
 	}
-	r := &Runtime{}
-	if backend != "neo4j" {
-		v, err := openSemantic(ctx, cfg["GENESIS_PG_PASSWORD"], cfg["GENESIS_EMBED_TOKEN"])
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
-		}
-		r.vectors = v
-		r.adapters = append(r.adapters, v)
+	g, err := openGraph(ctx, password)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	if backend != "pgvector" {
-		g, err := openGraph(ctx, cfg["GENESIS_NEO_PASSWORD"])
-		if err != nil {
-			r.Close()
-			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
-		}
-		r.graph = g
-		r.adapters = append(r.adapters, g)
-	}
-	return r, nil
+	return &Runtime{graph: g}, nil
 }
-func (r *Runtime) Close() {
-	for _, a := range r.adapters {
-		a.Close()
-	}
-}
+
+func (r *Runtime) Close() { r.graph.Close() }
+
 func (r *Runtime) Build(ctx context.Context, s *State, data *Dataset) error {
 	s.Generation = uuid.NewString()
 	s.Nodes, s.Edges = len(data.Nodes), len(data.Edges)
@@ -158,19 +125,15 @@ func (r *Runtime) Build(ctx context.Context, s *State, data *Dataset) error {
 			return fmt.Errorf("duplicate index node %s", n.ID)
 		}
 		ids[n.ID] = true
-		if n.Entry() {
-			s.Entries++
-		}
+
 	}
 	for _, e := range data.Edges {
 		if !ids[e.From] || !ids[e.To] {
 			return fmt.Errorf("unresolved index edge %s -> %s", e.From, e.To)
 		}
 	}
-	for _, a := range r.adapters {
-		if err := a.Build(ctx, s, data); err != nil {
-			return err
-		}
+	if err := r.graph.Build(ctx, s, data); err != nil {
+		return err
 	}
 	if data.Validating != nil {
 		data.Validating()
@@ -182,20 +145,14 @@ func (r *Runtime) Build(ctx context.Context, s *State, data *Dataset) error {
 	return nil
 }
 func (r *Runtime) Validate(ctx context.Context, s State) error {
-	for _, a := range r.adapters {
-		if err := a.Validate(ctx, s); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.graph.Validate(ctx, s)
 }
 func (r *Runtime) Drop(ctx context.Context, s State) error {
 	if s.Generation == "" {
 		return nil
 	}
-	var err error
-	for _, a := range r.adapters {
-		err = errors.Join(err, a.Drop(ctx, s))
+	if s.Space == "" {
+		return errors.New("empty graph namespace")
 	}
-	return err
+	return r.graph.Drop(ctx, s)
 }

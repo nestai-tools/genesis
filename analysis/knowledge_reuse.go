@@ -1,9 +1,9 @@
 package analysis
 
 import (
-	"encoding/json"
 	"os"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -23,7 +23,7 @@ type batchReference struct {
 }
 
 func revisionKey(r run, t Task) *revisionBatch {
-	identity, _ := json.Marshal([]any{"knowledge-reuse-v1", r.DocumentID, r.Settings, r.SkillSHA, r.SchemaSHA, r.DomainSHA, digest([]byte(t.Prompt))})
+	identity, _ := wire.Marshal([]any{"knowledge-reuse-v1", r.DocumentID, r.Settings, r.SkillSHA, r.SchemaSHA, r.DomainSHA, digest([]byte(t.Prompt))})
 	return &revisionBatch{path: ".genesis/analysis/" + digest(identity) + ".reuse", revision: r.Revision}
 }
 
@@ -33,12 +33,12 @@ func (b *revisionBatch) previous(dir *os.Root) []byte {
 	if b.revision < 2 {
 		return nil
 	}
-	meta, err := dir.ReadFile(b.path)
+	meta, err := wire.Read(dir, b.path)
 	var ref batchReference
-	if err != nil || json.Unmarshal(meta, &ref) != nil || ref.Revision < 1 || ref.Revision >= b.revision || !changeID.MatchString(ref.Ticket) {
+	if err != nil || wire.Decode(meta, &ref) != nil || ref.Revision < 1 || ref.Revision >= b.revision || !changeID.MatchString(ref.Ticket) {
 		return nil
 	}
-	raw, err := dir.ReadFile(".genesis/analysis/" + ref.Ticket + ".json")
+	raw, err := wire.Read(dir, ".genesis/analysis/"+ref.Ticket+".gfb")
 	if err != nil || digest(raw) != ref.SHA {
 		return nil
 	}
@@ -49,7 +49,7 @@ func (b *revisionBatch) remember(dir *os.Root, ticket string, raw []byte) {
 	if b.visual {
 		return
 	}
-	ref, _ := json.Marshal(batchReference{b.revision, ticket, digest(raw)})
+	ref, _ := wire.Marshal(batchReference{b.revision, ticket, digest(raw)})
 	// An unavailable optional index must not invalidate an already saved answer.
 	_ = workspace.Publish(dir, b.path, ref, false)
 }

@@ -16,7 +16,7 @@ Te polecenia działają lokalnie. Sprawdzają źródła, mapy sekcji, sumy plik�
 
 ## A · Stan
 
-Przy aktywnych indeksach pole `index_phase` rozróżnia niedostępne usługi (`offline`) i zaległą aktualizację (`deferred`). W obu przypadkach standardowy przebieg może pracować na plikach. `watch` pokazuje komunikat przy postępie. Do wznowienia indeksowania użyj [`genesis services start` lub `genesis services sync`](installation.md#usługi-i-praca-bez-baz). Tryb `--crosscheck adaptive` nadal wymaga sprawnych indeksów.
+`genesis project sqlite --status` pokazuje liczbę dokumentów, sekcji, bloków, plików, nagłówków i odsyłaczy w [lokalnej bazie](markdown.md). Stan opcjonalnych usług zewnętrznych sprawdzisz przez `genesis project indexes --status`. Analiza i oba warianty audytu działają bez nich.
 
 `status` podaje rewizję źródła, liczbę sekcji, obecność Markdown i ostatnią rewizję z zaakceptowaną wiedzą. Przykładowo `SOURCE r3` i `KNOWLEDGE r1` oznaczają, że wiedza pochodzi z pierwszego wydania. Liczby w `counts` obejmują całą historię katalogu. `active_evidence` obejmuje wyłącznie dowody zgodne z aktualnym wydaniem zatwierdzonego źródła.
 
@@ -32,11 +32,12 @@ Przy aktywnych indeksach pole `index_phase` rozróżnia niedostępne usługi (`o
 genesis status --workspace library --watch
 genesis status --workspace library --watch --workers 16
 genesis status --workspace library --watch --ai --provider codex
+genesis status --workspace library --watch --flatbuffers
 genesis status --workspace library --watch --json
 genesis status --workspace library --watch --a2ui
 ```
 
-Uruchom podgląd w drugim terminalu. Interaktywny ekran korzysta z Bubble Tea i Lip Gloss. Podgląd sprawdza postęp co sekundę. Odświeża inwentarz dokumentów po zmianie etapu, zakończeniu zadania i co 30 sekund. Panel aktywności zbiera zmiany od otwarcia podglądu. Samo `status` daje pojedynczy odczyt.
+Uruchom podgląd w drugim terminalu. Interaktywny ekran korzysta z Bubble Tea i Lip Gloss. Podgląd sprawdza postęp co sekundę. Sprawdza plan po zmianie etapu, zakończeniu zadania i co 30 sekund. Gdy trwa `process`, Genesis udostępnia już wyliczony plan z początku etapu w `.genesis/watch-plan.gfb`. Pole `plan_at` wskazuje chwilę jego wyliczenia. Bieżące liczniki pochodzą z `.genesis/progress.gfb`. Podgląd korzysta z zapisanego planu tylko przy zgodności projektu, aktywnego uruchomienia, trybu i czasu rozpoczęcia etapu. Po zakończeniu pracy wykonuje pełną kontrolę. Wariant [`--flatbuffers`](flatbuffers.md) wysyła jedną ramkę na aktualizację. Panel aktywności zbiera zmiany od otwarcia podglądu. Samo `status` daje pojedynczy odczyt.
 
 Gdy workspace jest gotowy i kolejka jest pusta, pulpit pokazuje `READY`. Wiersz `Last run` podaje etap i wynik ostatniego zakończonego lub zatrzymanego przebiegu. Klawisz `b` otwiera jego mapę partii. Ponowne naciśnięcie `b` przywraca pulpit. Aktywny proces, blokada, błąd lub brak aktualizacji (`STALE`) pozostają widoczne w głównym panelu nawet przy pustej kolejce.
 
@@ -65,13 +66,11 @@ Samo otwarcie `--watch` nie uruchamia analizy. Po zakończeniu pojedynczego etap
 
 Jeden krok może obejmować wszystkie niezależne dokumenty na etapie struktury lub ekstrakcji. Genesis sprawdza aktualność wyboru i blokuje równoległy start drugiego przebiegu w tym samym workspace.
 
-**Seria recenzji w `FLOW`.** Wybierz strzałką `Review`. Ekran pokaże liczbę propozycji, np. `Enter approve 14`. Jedno naciśnięcie `Enter` uruchamia AI i automatyczne zatwierdzanie całej pokazanej serii. Dostawca otrzymuje dane do recenzji kolejnych dokumentów. Genesis po każdej akceptacji odświeża włączone indeksy, również po ostatnim dokumencie. Karty otrzymują aktualne powiązania, a pgvector wykorzystuje zapisane wektory niezmienionych opisów. Recenzje dokumentów przebiegają kolejno, bo decyzje o scaleniu wpływają na następny dokument. Limit `WORKERS` dotyczy pracy wewnątrz recenzji.
+**Seria recenzji w `FLOW`.** Wybierz strzałką `Review`. Ekran pokaże liczbę propozycji, np. `Enter approve 14`. Jedno naciśnięcie `Enter` uruchamia AI i automatyczne zatwierdzanie całej pokazanej serii. Po każdej akceptacji Genesis publikuje karty i uaktualnia lokalny indeks zmienionych stron.
 
-Przykładowy przebieg dla dwóch dokumentów z aktywnymi indeksami wygląda tak.
+Dla dwóch dokumentów seria ma przebieg `Review 1/2 → Review 2/2 → stop`.
 
-`Review 1/2 → Indexes → Review 2/2 → Indexes → stop`
-
-Seria kończy się przed następnym etapem, np. Relation Discovery lub Temporal. Po zmianie kolejki Genesis nie rozszerza serii o nowe propozycje. Zmiana źródeł może przerwać pracę. Jeśli wystąpi błąd lub przerwanie, sprawdź plan. Po usunięciu przyczyny wybierz ponownie dostępny krok. Jeśli pierwsze jest `Indexes`, dokończ lokalne odświeżenie. Wybór `Review` wznowi recenzje pozostałych dokumentów. Zatwierdzone decyzje pozostają w Git.
+Seria kończy się przed następnym etapem, np. Relation Discovery lub Temporal. Po zmianie kolejki Genesis nie rozszerza serii o nowe propozycje. Zmiana źródeł może przerwać pracę. Jeśli wystąpi błąd lub przerwanie, sprawdź plan. Po usunięciu przyczyny wybierz ponownie dostępny krok. Wybór `Review` wznowi recenzje pozostałych dokumentów. Zatwierdzone decyzje pozostają w Git.
 
 Poniższe polecenie odpowiada wyborowi `Review` w terminalu z limitem czterech wywołań. Wymaga `knowledge.review` na początku planu. Do pojedynczej recenzji w CLI wystarczy `genesis process --next`.
 
@@ -128,6 +127,10 @@ W JSON odpowiadają temu pola `extracted`, `documents[].extracted`, `counts` i `
 
 #### Mapa partii
 
+Przy wielu dokumentach `genesis process` najpierw planuje wszystkie partie bieżącego etapu. Przykładowo `Batch plan · 8/39 documents · 52 batches` oznacza, że Genesis podzielił już 8 dokumentów na 52 partie. Pozostałe dokumenty tego etapu mają status `awaiting plan`. W JSON podczas planowania pojawia się `progress.planning_batches`.
+
+Po zaplanowaniu ostatniego dokumentu Genesis pokazuje pełną mapę i dopiero wtedy rozpoczyna wywołania modelu. Struktura i ekstrakcja wiedzy mają osobne plany, bo podział na partie wiedzy zależy od ustalonych wcześniej sekcji. Czas planowania wlicza się do czasu etapu i jest pomijany przy wyliczaniu tempa analizy.
+
 Prostokąty odpowiadają partiom w kolejności tekstu. Kilka wywołań może skończyć się w innej kolejności. Skala `1:3` oznacza, że jeden prostokąt obejmuje do trzech partii. Klawisz `b` otwiera mapę z osobnym prostokątem dla każdej partii i numerem pierwszej partii przy każdym wierszu. `W03` oznacza trzecie miejsce w puli, `#17` to numer partii w danym dokumencie. Obok widać czas bieżącego wywołania. Ponowne `b` przywraca pulpit.
 
 Kafelki są rozdzielone odstępami na tle terminala. Aktywne zadania pulsują co pół sekundy, zachowując położenie i rozmiar. Legenda pozostaje nieruchoma. Gdy dwa dokumenty mają dużo partii, na ekranie o szerokości co najmniej 80 kolumn w zwykłym układzie pojawiają się dwie siatki w tej samej skali. Nad każdą widać licznik i procent wykonanej pracy. W szczegółach `Home` przewija do początku mapy, a `End` do listy aktywnych wywołań.
@@ -161,7 +164,7 @@ Ekran obsługuje podzbiór [A2UI 1.0](https://a2ui.org/specification/v1.0-a2ui/)
 - `--watch` w potoku lub przy `TERM=dumb` wypisuje tekst. `--watch --json` wypisuje zwykłe migawki stanu workspace w JSON Lines. Pierwszy odczyt pojawia się od razu, kolejne po zmianach.
 - `--watch --a2ui` wypisuje komunikaty protokołu w JSON Lines. Po `Ctrl+C` zamyka widok przez `deleteSurface`. Z `--ai` generuje także układ dla rozmiaru referencyjnego 80 × 24. Ten tryb pozwala sprawdzić komunikaty bez otwierania TUI. Oba strumienie zawierają metadane workspace, w tym identyfikatory i tagi. Traktuj je jak lokalny wynik `status --json`.
 
-`process` z dostawcą AI raportuje etapy i partie na `stderr`. W trybie `process --json` zwraca wyłącznie końcowy wynik na `stdout`. Oba warianty aktualizują lokalny plik `.genesis/progress.json` poza historią Git. Zapis zawiera liczniki, identyfikatory i czasy. Po 12 minutach bez aktualizacji podgląd oznacza trwający proces jako `stale`. Długa odpowiedź modelu może też spowodować ten stan. Starsze procesy z zewnętrznym monitorem mogą podawać tylko sumy w `.genesis/runs/*/progress.json`.
+`process` z dostawcą AI raportuje etapy i partie na `stderr`. W trybie `process --json` zwraca wyłącznie końcowy wynik na `stdout`. Oba warianty aktualizują lokalny plik `.genesis/progress.gfb` poza historią Git. Zapis zawiera liczniki, identyfikatory i czasy. Po 12 minutach bez aktualizacji podgląd oznacza trwający proces jako `stale`. Długa odpowiedź modelu może też spowodować ten stan. Starsze procesy z zewnętrznym monitorem mogą podawać tylko sumy w `.genesis/runs/*/progress.json`.
 
 Procent dotyczy bieżącego etapu. `validated_batches` obejmuje poprawne partie, w tym `reused_batches` odtworzone z pamięci podręcznej. `draft_sections` to robocze sekcje dokumentu. Kolumna `SECTIONS` pokazuje sekcje po opublikowaniu całej struktury. Plan może mieć stan `pending`, gdy `progress.phase` ma już wartość `running`.
 
@@ -171,7 +174,7 @@ Host Go może przekazać kontekst z `analysis.WithProgress(ctx, callback)` do ak
 
 `plan` i `process --dry-run` zwracają ten sam wynik. `steps` podaje kolejność, identyfikatory dokumentów, numery wydań i znane identyfikatory propozycji. `candidate_artifacts` zawiera UUID wytypowane według nazw, aliasów, wcześniejszych wzmianek i propozycji. Kandydaci pomagają ocenić zakres wpływu. Decyzję o tożsamości podejmuje recenzent.
 
-Domyślnie `plan` i `process` pomijają kontrolę krzyżową także przy aktywnych indeksach. Przy zleconym audycie `check_documents` i `artifact_document_pairs` określają zakres kontroli. Liczba par może wzrosnąć po otrzymaniu propozycji. `--group-size` ustawia liczbę artefaktów w grupie od 1 do 100, domyślnie 12 dla `strict` i 80 dla `adaptive`. Przy selekcji plan ogólny szacuje koszt pełnego skanu. Użyj `genesis knowledge crosscheck --mode adaptive --plan` dla porównania na aktualnych indeksach. `projections.changed` i `projections.removed` wskazują znane zmiany widoków. Zatwierdzenie odświeża widoki w tej samej transakcji, więc ostatni krok planu może być już wykonany.
+Domyślnie `plan` i `process` pomijają kontrolę krzyżową także przy aktywnych indeksach. Przy zleconym audycie `check_documents` i `artifact_document_pairs` określają zakres kontroli. Liczba par może wzrosnąć po otrzymaniu propozycji. `--group-size` ustawia liczbę artefaktów w grupie od 1 do 100, domyślnie 12 dla `strict` i 80 dla `adaptive`. Przy selekcji plan ogólny szacuje koszt pełnego skanu. Użyj `genesis knowledge crosscheck --mode adaptive --plan` dla oceny zakresu na bieżących plikach. `projections.changed` i `projections.removed` wskazują znane zmiany widoków. Zatwierdzenie odświeża widoki w tej samej transakcji, więc ostatni krok planu może być już wykonany.
 
 `estimated_input_tokens` szacuje objętość danych wejściowych, przyjmując około czterech znaków na token. Obejmuje tekst w każdym przebiegu i grupie kontroli, znane propozycje oraz gotowe partie porównań. Tylko przy zleconym audycie wielu dokumentów zakłada przed pierwszą propozycją co najmniej jedną grupę kontroli. Pomija część instrukcji i metadanych, odpowiedzi, przyszłe artefakty i oszczędności z pamięci podręcznej. Nie służy do rozliczeń ani jako limit.
 
@@ -186,7 +189,7 @@ Obie formy porównują zatwierdzone twierdzenia i relacje **dwóch wydań tego s
 
 Genesis pomija identyczne fakty. Model dostaje tylko potencjalne pary usuniętych i dodanych faktów dla tego samego podmiotu i rodzaju informacji. Kompletne porównanie dokumentów udostępnia [opcjonalny Reconcile](#opcjonalny-reconcile). Ocenę pojedynczych par na podstawie odkryć agenta przewiduje [planowane enhance](TODO.md#porównanie-pojedynczych-twierdzeń).
 
-[Raport zmian](GenesisSchemas/knowledge-delta/README.md) znajduje się w `knowledge/deltas/<sha>/index.md` i `report.json`. `knowledge/index.md` prowadzi do raportów. Powtórzenie przy identycznych danych zwraca zapisany wynik. Brak twierdzenia w analizie może wynikać z pominięcia przez model. Sprawdź dowody przed wyciągnięciem wniosku o zmianie treści.
+[Raport zmian](GenesisSchemas/knowledge-delta/README.md) znajduje się w `knowledge/deltas/<sha>/index.md` i `report.gfb`. `knowledge/index.md` prowadzi do raportów. Powtórzenie przy identycznych danych zwraca zapisany wynik. Brak twierdzenia w analizie może wynikać z pominięcia przez model. Sprawdź dowody przed wyciągnięciem wniosku o zmianie treści.
 
 ## D · Automatyczny przebieg
 
@@ -200,9 +203,11 @@ genesis status --workspace library --watch
 
 Pierwsze polecenie sprawdza lokalny plan. Taki sam zakres pokazuje `genesis plan --workspace library --until structure`. Drugie przekazuje partie dokumentów skonfigurowanemu dostawcy. Trzecie służy do obserwacji w osobnym terminalu.
 
-`--until structure` obejmuje brakujące struktury i odtworzenie brakujących widoków Markdown. Uwzględnia bieżące wydania wszystkich dokumentów z tekstem. Do ośmiu dokumentów może być analizowanych równocześnie. Partie jednego dokumentu zachowują kolejność. Genesis zapisuje strukturę w `projection-inputs/enhanced-document/<id>/r<n>/structure.json`. Widoki Markdown znajdziesz w `documents/<id>/index.md` oraz `documents/<id>/sections/`. Sprawdź zapis poleceniem `genesis analyze <id> --workspace library --validate-only`.
+`--until structure` obejmuje brakujące struktury i odtworzenie brakujących widoków Markdown. Uwzględnia bieżące wydania wszystkich dokumentów z tekstem. Do ośmiu dokumentów może być analizowanych równocześnie. Partie jednego dokumentu zachowują kolejność. Genesis zapisuje strukturę w `projection-inputs/enhanced-document/<id>/r<n>/structure.gfb`. Widoki Markdown znajdziesz w `documents/<id>/index.md` oraz `documents/<id>/sections/`. Sprawdź zapis poleceniem `genesis analyze <id> --workspace library --validate-only`.
 
-Proces kończy się przed indeksowaniem, wykrywaniem schematu, ekstrakcją wiedzy i akceptacją propozycji. Wznowienie z tą samą flagą pomija opublikowane struktury i używa pasujących zapisanych partii. W trybie agenta zachowaj `--until structure` w `--prepare` oraz `--submit`. Wynik ograniczonego przebiegu może mieć status `complete`, gdy zwykłe `genesis status` wciąż pokazuje kolejne etapy projektu. Pełny przebieg można uruchomić osobno bez `--until`.
+Po publikacji każdego dokumentu [SQLite](markdown.md) udostępnia jego sekcje. Użyj `genesis retrieve "filtr" --markdown --workspace library` lub `genesis ask "Kiedy wymienić filtr?" --markdown --workspace library --prepare`. Oba polecenia mogą obejmować materiały robocze i działają lokalnie.
+
+Proces kończy się przed wykrywaniem schematu, ekstrakcją wiedzy i akceptacją propozycji. Wznowienie z tą samą flagą pomija opublikowane struktury i używa pasujących zapisanych partii. W trybie agenta zachowaj `--until structure` w `--prepare` oraz `--submit`. Wynik ograniczonego przebiegu może mieć status `complete`, gdy zwykłe `genesis status` wciąż pokazuje kolejne etapy projektu. Pełny przebieg można uruchomić osobno bez `--until`.
 
 ### Do propozycji artefaktów
 
@@ -211,7 +216,7 @@ genesis process --workspace library --until knowledge --dry-run
 genesis process --workspace library --until knowledge --workers 8
 ```
 
-`--until knowledge` obejmuje brakujące struktury, Markdown, potrzebne przygotowanie schematu oraz ekstrakcję do `knowledge/changes/`. Kończy pracę przed recenzją tożsamości, zatwierdzeniem, indeksowaniem i dalszą syntezą. Zapisane propozycje są pomijane przy wznowieniu. Zachowaj granicę również w poleceniach `--prepare` i `--submit`. Zwykłe `genesis status` pokazuje kolejkę całego projektu.
+`--until knowledge` obejmuje brakujące struktury, Markdown, potrzebne przygotowanie schematu oraz ekstrakcję do `knowledge/changes/`. Kończy pracę przed recenzją tożsamości, zatwierdzeniem i dalszą syntezą. Karty propozycji można przeszukać przez `genesis rg`. Zapisane propozycje są pomijane przy wznowieniu. Zachowaj granicę również w poleceniach `--prepare` i `--submit`. Zwykłe `genesis status` pokazuje kolejkę całego projektu.
 
 ### Pełny przebieg
 
@@ -222,15 +227,18 @@ genesis process --workspace library --provider claude --workers 2 --json
 
 Wybierz jeden wariant. Domyślnie Genesis korzysta z konfiguracji `ai` w `genesis.init.json`. W trybie dostawcy treść dokumentów, cytaty i dane o artefaktach trafiają do wybranego modelu przez jego CLI. `process` **automatycznie zatwierdza** bieżące propozycje, również przygotowane wcześniej. Jeżeli chcesz najpierw dokonać ręcznych korekt, skorzystaj z [osobnych etapów](knowledge.md).
 
-Po włączeniu [projekcji lokalnych](indexes.md) `add` rejestruje w grafie import i odświeża jego metadane. Kolejne etapy dodają sekcje i karty do indeksu semantycznego. Identyczne wejście modelu korzysta z zapisanego wektora. Ostrzeżenie `index_warning` po imporcie oznacza, że trzeba odświeżyć indeksy przez `genesis project indexes`. Pliki są już zapisane.
+Analiza pracuje na wydaniach dokumentów, ich blokach i zweryfikowanych rekordach. Utworzenie struktury aktualizuje [lokalną bazę SQLite](markdown.md). Przy kolejnych publikacjach Genesis aktualizuje zmienione pliki Markdown. Wyszukiwanie służy do jawnych zapytań użytkownika. Przy skonfigurowanym Neo4j pełny przebieg kończy się [publikacją grafu](indexes.md).
 
 1. Genesis odtwarza brakujący Markdown, dzieli nowe źródła na sekcje i sprawdza zakresy bloków. Przy włączonym [profilu](profiles.md) AI może podczas tej samej lektury zaproponować typy, pola i relacje. Krok `schema.discover` zbiera poprawne wyniki lokalnie i zleca AI sprawdzenie brakujących bloków. Po `schema.review` ekstrakcja korzysta z zatwierdzonego słownika. Nowe pojęcia w szkicach mogą wywołać dodatkową ocenę. `schema.enrich` uzupełnia wybrane fragmenty starszych dokumentów.
-2. Przy aktywnych [indeksach lokalnych](indexes.md) Genesis odświeża je przed etapami korzystającymi z indeksów. Jeśli po relacjach czeka uzupełnienie hierarchii, jedno odświeżenie obejmuje wyniki obu etapów. Domyślnie przechodzi od ekstrakcji do przeglądu tożsamości. [Opcjonalny audyt](#opcjonalny-cross-check) można zlecić przed tym przeglądem.
+2. Genesis planuje partie dla wszystkich dokumentów, aby pokazać zakres pracy przed ekstrakcją. Ekstrakcja uwzględnia wszystkie wymagane bloki. Następnie Genesis przechodzi do przeglądu tożsamości albo do [opcjonalnego audytu](#opcjonalny-cross-check) wybranego przez `--crosscheck`.
 3. Auto review zatwierdza propozycje kolejnych dokumentów po kolei, aby następna propozycja widziała poprzednie decyzje. W obrębie dokumentu niezależne [kontrole scaleń](knowledge.md#równoległa-kontrola-scaleń) mogą działać równolegle. Polecenie `genesis knowledge review <sha>` pokazuje uzasadnienia i pozwala zastosować `--override`.
 4. [Relation Discovery](GenesisSchemas/discovery/README.md) wykrywa wspólne artefakty w relacjach z różnych dokumentów. Do czterech porównań z tym samym wspólnym artefaktem może trafić do jednego zadania w ramach budżetu danych. Każde wymaga osobnego wyniku, także pustego. Osobny przebieg AI sprawdza każdą propozycję. Tylko zatwierdzone wnioski pojawiają się na kartach jako `inferred`. Bez grup Genesis pomija ten etap.
 5. [Structural Discovery](GenesisSchemas/structural-discovery/README.md) uzupełnia brakujące przypisania do rodziców według reguł profilu. Może działać także w projekcie z jednym dokumentem. Genesis łączy fragmenty z tego samego wydania i wykorzystuje kontekst grup z ekstrakcji. AI proponuje brakujące poziomy hierarchii i osobno recenzuje ścieżki. Następnie [globalna recenzja](GenesisSchemas/structural-global-review/README.md) porównuje całość i weryfikuje korekty. W `watch` etap nosi nazwę `Hierarchy`. W ocenie struktury, ekstrakcji i recenzji hierarchii dostawca może poprosić o [wybrane strony PDF](GenesisSchemas/structure/README.md#oryginalne-strony-i-układ).
 6. [Temporal](GenesisSchemas/temporal/README.md) korzysta z przypisania artefaktów do bloków i dat z zatwierdzonych twierdzeń. Z dostawcą AI łączy małe fragmenty i zleca osobną recenzję gotowych wyników już podczas ekstrakcji. Obie fazy współdzielą limit `--workers`. Polecenie `genesis timeline --workspace library` pokazuje wynik.
 7. Genesis porównuje wydania tylko dla dokumentów z wcześniejszą zatwierdzoną rewizją i weryfikuje aktualność projekcji. Pierwsze zatwierdzenie tworzy punkt odniesienia.
+8. Po zatwierdzeniu bieżących rewizji, odświeżeniu widoków i opróżnieniu kolejki Genesis publikuje lokalny graf. Dodanie źródła, plan, analiza częściowa i seria przeglądów pozostawiają aktywną generację bez zmian. Użyj `--no-graph` do pominięcia tego kroku w jednym przebiegu.
+
+Gdy dodasz dokument, przygotuj jego strukturę, a następnie uruchom pełny przebieg. Genesis zachowa gotowe rezultaty pozostałych dokumentów, uwzględni zależności w analizie wspólnej i opublikuje kolejną generację. Przerwa w działaniu Neo4j daje `graph.status=deferred`. W takiej sytuacji [ponów synchronizację](indexes.md#przerwa-w-działaniu-usług).
 
 `--workers` ogranicza równoległość do 1–32 wywołań, domyślnie jednego. Równolegle mogą pracować analizy różnych dokumentów oraz niezależne partie kontroli i porównania. Po przerwaniu ponów komendę z tymi samymi ustawieniami. Genesis odtwarza plan z zapisanych wyników. Poprawne partie analizy, kontroli i porównania pozostają w lokalnym `.genesis/analysis/`. W razie blokady sprawdź przyczynę w `status --watch` pod klawiszem `b`. Przy kilku otwartych propozycjach tego samego wydania sprawdź je osobno przez `knowledge review`. Lokalne zmiany w generowanych plikach wymagają zachowania lub przywrócenia przed przebudową.
 
@@ -266,10 +274,10 @@ Zwykły `process` ma ustawienie `--crosscheck off`. Włączenie indeksów, dodan
 | --- | --- |
 | Podejrzeć plan z pełną kontrolą | `genesis plan --workspace library --crosscheck strict` |
 | Włączyć pełną kontrolę w tym przebiegu | `genesis process --workspace library --crosscheck strict` |
-| Dobrać fragmenty przez indeksy i przeprowadzić kontrolę | `genesis process --workspace library --crosscheck adaptive` |
+| Dobrać fragmenty według tekstu i powiązań i przeprowadzić kontrolę | `genesis process --workspace library --crosscheck adaptive` |
 | Utworzyć tylko raport bez zatwierdzania propozycji | `genesis knowledge crosscheck --workspace library --mode strict --auto` |
 
-W `process` z audytem Genesis szuka zgodnego raportu dla co najmniej dwóch dokumentów z tekstem. Sprawdza wydania, mapy bloków, objęte UUID i otwarte propozycje. Jeżeli brakuje odpowiedniego raportu, wykonuje kontrolę. Przy aktywnych indeksach `knowledge.verify` może następnie sprawdzić uzupełnienia otwartych propozycji przed przeglądem tożsamości. Przy wznowieniu z audytem powtórz opcję `--crosscheck`.
+W `process` z audytem Genesis szuka zgodnego raportu dla co najmniej dwóch dokumentów z tekstem. Sprawdza wydania, mapy bloków, objęte UUID i otwarte propozycje. Jeżeli brakuje odpowiedniego raportu, wykonuje kontrolę. Krok `knowledge.verify` może następnie sprawdzić uzupełnienia otwartych propozycji przed przeglądem tożsamości. Przy wznowieniu z audytem powtórz opcję `--crosscheck`.
 
 Pasujący [raport](GenesisSchemas/crosscheck/README.md) może nadal dostarczać wskazówek do odkrywania relacji. Dowodami pozostają cytaty z dokumentów. Przed włączeniem audytu [porównaj zakres i koszt obu trybów](crosscheck-cost.md).
 
@@ -291,7 +299,17 @@ Po dodaniu nowej wersji pod tym samym identyfikatorem Genesis porównuje każdą
 
 Zmiana jednego bloku wymaga ponownego przetworzenia całej jego partii. Przy częstych poprawkach `--batch-sections 1` ogranicza ten zakres, ale zwiększa liczbę zapytań i powtórzeń instrukcji w pierwszym przebiegu. [Test dwóch wersji PDF-u](../analysis/schema_focus_pdf_test.go) wymienia ostatnią stronę. Przy jednej sekcji na stronę domyślny przebieg powtarza partię ze stronami 9–10. Przy `--batch-sections 1` powtarza tylko stronę 10.
 
+### Wznowienie rozpoznawania schematu
+
+W etapie `schema.discover` Genesis sprawdza każdą definicję i jej dosłowny cytat. Jeśli odpowiedź wymaga poprawienia, model dostaje wskazówkę dotyczącą naruszonej reguły. Po kolejnej nieudanej próbie Genesis może podzielić obszerną partię na granicy bloków. Dopuszcza dwa poziomy podziału, czyli maksymalnie cztery fragmenty jednej partii. Każdy z nich ma osobne źródła cytatów i osobny zapis wyniku.
+
+Po usunięciu przyczyny blokady wznów ten sam przebieg. Genesis odtworzy podziały i sprawdzi poprawne odpowiedzi z dysku. W polu `blocked[].part` zobaczysz, która część wymaga dalszej pracy, np. `L` oznacza pierwszą połowę. Genesis połączy wyniki w kolejności tekstu i opublikuje propozycje po zweryfikowaniu wszystkich części.
+
+Podczas oddzielnego przeglądu propozycji w `schema.review` Codex i Claude otrzymują krótkie identyfikatory, np. `P1`, ważne tylko dla konkretnej partii. Genesis przypisuje decyzje do pełnych identyfikatorów i sprawdza, czy każda propozycja ma dokładnie jedną decyzję. Wznowienie wykorzystuje też poprawne odpowiedzi zapisane we wcześniejszym formacie.
+
 ### Wznowienie ekstrakcji artefaktów
+
+Przy wznowieniu pełnego przebiegu Genesis sprawdza, czy poprzednia ekstrakcja zostawiła częściowe wyniki dla tej samej rewizji i struktury. W takim przypadku kończy ekstrakcję przed oceną nowych pól wykrytych w gotowych propozycjach. Nadal najpierw sprawdza nowe źródła i oczekujące decyzje dotyczące schematu. Zmiana schematu, wejścia lub instrukcji może spowodować ponowne przetworzenie niezgodnych partii. Aby przejść na inny model i dopuścić zgodne wyniki poprzedniego, skonfiguruj [wznowienie po zmianie profilu](models.md#zmiana-modelu-podczas-ekstrakcji-wiedzy).
 
 Po usunięciu przyczyny przerwania uruchom ponownie `genesis process --workspace library --until knowledge --workers 8` z ustawieniami partii użytymi podczas ekstrakcji. Genesis odtwarza zapisane podziały i ponownie waliduje zapisane odpowiedzi. Jeśli struktury dokumentów mają już zatwierdzony schemat, `--until knowledge` odkłada ocenę nowych pól wykrytych w propozycjach do pełnego przebiegu. Zachowuje przy tym wymóg skanowania nowych struktur i recenzji oczekujących zmian schematu.
 
@@ -330,7 +348,7 @@ Relacja wymaga dwóch zaakceptowanych zdarzeń. Gdy AI próbuje ją zatwierdzić
 
 Po dwóch błędach walidacji lub przekroczeniach czasu [Temporal](GenesisSchemas/temporal/README.md#automatyczna-naprawa-partii) dzieli partię automatycznie. Ekstrakcja dzieli tekst na granicach bloków. Recenzja zachowuje razem powiązane zdarzenia i ich dowody. Po naprawie `process` kontynuuje pracę w tym samym uruchomieniu. Mechanizm działa także bez `--adaptive-batching`.
 
-Jeśli poprzedni proces zakończył się statusem `blocked`, powtórz tę samą komendę z tym samym modelem i ustawieniami indeksów. Zachowaj sposób uruchomienia, ponieważ `process` może dodawać kontekst z indeksów. Podgląd uruchom w drugim terminalu.
+Jeśli poprzedni proces zakończył się statusem `blocked`, powtórz tę samą komendę z tym samym modelem. Zachowaj sposób uruchomienia, ponieważ `process` może dodawać kontekst z indeksów. Podgląd uruchom w drugim terminalu.
 
 ```bash
 genesis process --provider codex --workers 8 --adaptive-batching
@@ -347,7 +365,7 @@ Po przekroczeniu czasu dostawcy Genesis dzieli partię między sekcjami, blokami
 
 Pojedyncze żądanie, którego nie można już podzielić, dostaje jedną dodatkową próbę na końcu kolejki danego zadania. Pozostałe partie i dokumenty pracują dalej. Kolejka obsługuje grupową ekstrakcję i przegląd tożsamości, odkrywanie i przegląd relacji, a w trybie adaptacyjnym również kontrolę krzyżową i porównania wydań. Anulowanie całego procesu, błędy logowania, zapisu i uszkodzone wyniki lokalne nadal przerywają pracę.
 
-Po wyczerpaniu dostępnych prób Genesis zapisuje blokadę w `progress.tasks[].blocked` w lokalnym `.genesis/progress.json`. Przyczyna to `provider timeout` albo `invalid response`. Poprawne dokumenty mogą uzyskać własne kompletne propozycje. Po zakończeniu niezależnych zadań `progress.phase` przyjmuje wartość `blocked`, polecenie kończy się błędem, a Go zwraca `analysis.ErrBlocked` rozpoznawalny przez `errors.Is`. Genesis nie publikuje niekompletnej propozycji i nie przechodzi do następnego etapu. Po sprawdzeniu przyczyny ponów tę samą komendę. Nowe uruchomienie wczyta zapisane odpowiedzi i odnowi limit prób dla brakujących części.
+Po wyczerpaniu dostępnych prób Genesis zapisuje blokadę w `progress.tasks[].blocked` w lokalnym `.genesis/progress.gfb`. Przyczyna to `provider timeout` albo `invalid response`. Poprawne dokumenty mogą uzyskać własne kompletne propozycje. Po zakończeniu niezależnych zadań `progress.phase` przyjmuje wartość `blocked`, polecenie kończy się błędem, a Go zwraca `analysis.ErrBlocked` rozpoznawalny przez `errors.Is`. Genesis nie publikuje niekompletnej propozycji i nie przechodzi do następnego etapu. Po sprawdzeniu przyczyny ponów tę samą komendę. Nowe uruchomienie wczyta zapisane odpowiedzi i odnowi limit prób dla brakujących części.
 
 Samo `--adaptive-batching` nie uruchamia audytu. W połączeniu z `--crosscheck strict` pozwala czytać do 64 000 bajtów tekstu naraz i dzielić okna przy zachowaniu pełnego zakresu. `--group-size` steruje liczbą artefaktów w grupie. Przegląd tożsamości domyślnie ocenia niezależne grupy w jednej propozycji równolegle do limitu `--workers`. Model ponownie ocenia tylko te kolizje między decyzjami, dla których pozostaje przynajmniej jeden dopuszczalny cel scalenia. Zatwierdzanie kolejnych propozycji nadal odbywa się po kolei.
 

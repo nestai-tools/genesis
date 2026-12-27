@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -47,33 +48,39 @@ type Field struct {
 	Private   bool         `json:"private,omitempty"`
 }
 
+// Scalar holds a native form value. The zero value deletes a field.
+type Scalar = wire.Scalar
+
+// NewScalar accepts a string, bool, json.Number (for exact amounts) or nil.
+func NewScalar(value any) (Scalar, error) { return wire.NewScalar(value) }
+
 type Rule struct {
-	Kind   string          `json:"kind"`
-	Target string          `json:"target"`
-	Inputs []string        `json:"inputs"`
-	Equals json.RawMessage `json:"equals,omitempty"`
+	Kind   string   `json:"kind"`
+	Target string   `json:"target"`
+	Inputs []string `json:"inputs"`
+	Equals Scalar   `json:"equals,omitzero"`
 }
 
 type Value struct {
-	Data     json.RawMessage `json:"value"`
-	Revision int             `json:"revision"`
-	SHA      string          `json:"sha256"`
+	Data     Scalar `json:"value"`
+	Revision int    `json:"revision"`
+	SHA      string `json:"sha256"`
 }
 
 type Event struct {
-	Additions        []GraphChange              `json:"additions,omitempty"`
-	GenerationReview []Finding                  `json:"generation_review,omitempty"`
-	Graph            *GraphChange               `json:"graph,omitempty"`
-	Revision         int                        `json:"revision"`
-	At               time.Time                  `json:"at"`
-	Kind             string                     `json:"kind"`
-	Actor            string                     `json:"actor"`
-	Note             string                     `json:"note,omitempty"`
-	Changes          map[string]json.RawMessage `json:"changes,omitempty"`
-	Impact           []string                   `json:"impact,omitempty"`
-	Generation       string                     `json:"generation,omitempty"`
-	DefinitionSHA    string                     `json:"definition_sha256,omitempty"`
-	Superseded       map[string]Extraction      `json:"superseded,omitempty"`
+	Additions        []GraphChange         `json:"additions,omitempty"`
+	GenerationReview []Finding             `json:"generation_review,omitempty"`
+	Graph            *GraphChange          `json:"graph,omitempty"`
+	Revision         int                   `json:"revision"`
+	At               time.Time             `json:"at"`
+	Kind             string                `json:"kind"`
+	Actor            string                `json:"actor"`
+	Note             string                `json:"note,omitempty"`
+	Changes          map[string]Scalar     `json:"changes,omitempty"`
+	Impact           []string              `json:"impact,omitempty"`
+	Generation       string                `json:"generation,omitempty"`
+	DefinitionSHA    string                `json:"definition_sha256,omitempty"`
+	Superseded       map[string]Extraction `json:"superseded,omitempty"`
 }
 
 type Fact struct {
@@ -133,28 +140,28 @@ type State struct {
 }
 
 type Options struct {
-	Targets        []string                   `json:"targets,omitempty"`
-	GenerationPlan *GenerationPlan            `json:"generation_plan,omitempty"`
-	View           string                     `json:"view,omitempty"`
-	Format         string                     `json:"format,omitempty"`
-	Node           *Node                      `json:"node,omitempty"`
-	Edge           *Edge                      `json:"edge,omitempty"`
-	Annotation     *Annotation                `json:"annotation,omitempty"`
-	ElementID      string                     `json:"element_id,omitempty"`
-	Neo4j          bool                       `json:"neo4j,omitempty"`
-	Definition     *Definition                `json:"definition,omitempty"`
-	Values         map[string]json.RawMessage `json:"values,omitempty"`
-	Actor          string                     `json:"actor,omitempty"`
-	Event          string                     `json:"event,omitempty"`
-	Note           string                     `json:"note,omitempty"`
-	Complete       bool                       `json:"complete,omitempty"`
-	Mode           string                     `json:"mode,omitempty"`
-	Intent         string                     `json:"intent,omitempty"`
-	Exclude        []string                   `json:"exclude,omitempty"`
-	IncludeHistory bool                       `json:"include_history,omitempty"`
-	Semantic       bool                       `json:"semantic,omitempty"`
-	PendingOnly    bool                       `json:"pending_only,omitempty"`
-	Migration      string                     `json:"migration,omitempty"`
+	Targets        []string          `json:"targets,omitempty"`
+	GenerationPlan *GenerationPlan   `json:"generation_plan,omitempty"`
+	View           string            `json:"view,omitempty"`
+	Format         string            `json:"format,omitempty"`
+	Node           *Node             `json:"node,omitempty"`
+	Edge           *Edge             `json:"edge,omitempty"`
+	Annotation     *Annotation       `json:"annotation,omitempty"`
+	ElementID      string            `json:"element_id,omitempty"`
+	Neo4j          bool              `json:"neo4j,omitempty"`
+	Definition     *Definition       `json:"definition,omitempty"`
+	Values         map[string]Scalar `json:"values,omitempty"`
+	Actor          string            `json:"actor,omitempty"`
+	Event          string            `json:"event,omitempty"`
+	Note           string            `json:"note,omitempty"`
+	Complete       bool              `json:"complete,omitempty"`
+	Mode           string            `json:"mode,omitempty"`
+	Intent         string            `json:"intent,omitempty"`
+	Exclude        []string          `json:"exclude,omitempty"`
+	IncludeHistory bool              `json:"include_history,omitempty"`
+	Semantic       bool              `json:"semantic,omitempty"`
+	PendingOnly    bool              `json:"pending_only,omitempty"`
+	Migration      string            `json:"migration,omitempty"`
 }
 
 type Request struct {

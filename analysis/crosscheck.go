@@ -9,10 +9,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/skills"
 )
@@ -64,6 +64,7 @@ type CheckAnswer struct {
 }
 type CheckPlan struct {
 	strictBatches  int
+	anchors        map[string][]checkAnchor
 	FullDocuments  []string      `json:"full_documents,omitempty"`
 	Mode           string        `json:"mode,omitempty"`
 	Windows        []CheckWindow `json:"selected_windows,omitempty"`
@@ -142,7 +143,7 @@ func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
 		blocks := s.inputBlocks(s.blocks)
 		for i, sec := range st.Sections {
 			page := fmt.Sprintf("documents/%s/sections/%04d.md", s.id, i+1)
-			raw, err := dir.ReadFile(page)
+			raw, err := wire.Read(dir, page)
 			if err != nil {
 				return plan, err
 			}
@@ -160,19 +161,20 @@ func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
 	if len(plan.Documents) == 0 {
 		return plan, errors.New("no documents with current structure")
 	}
-	paths, err := fs.Glob(dir.FS(), "knowledge/changes/*.json")
+	paths, err := wire.Glob(dir, "knowledge/changes/*.gfb")
 	if err != nil {
 		return plan, err
 	}
 	plan.knownRelations = make(map[relationKey]bool)
 	plan.rememberRelations(g.Relations)
+	plan.rememberAnchors(g)
 	known := slices.Clone(g.Artifacts)
 	seen := map[string]bool{}
 	for _, a := range known {
 		seen[a.ID] = true
 	}
 	for _, path := range paths {
-		id := strings.TrimSuffix(filepath.Base(path), ".json")
+		id := strings.TrimSuffix(filepath.Base(path), ".gfb")
 		if closed, err := closedChange(dir, id, nil); err != nil {
 			return plan, err
 		} else if closed != "" {
@@ -196,6 +198,7 @@ func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
 			return plan, err
 		}
 		plan.rememberRelations(d.Relations)
+		plan.rememberAnchors(d)
 		plan.Changes = append(plan.Changes, id)
 		for _, a := range d.Artifacts {
 			if !seen[a.ID] {
@@ -210,7 +213,7 @@ func checkPlan(ctx context.Context, dir *os.Root, size int) (CheckPlan, error) {
 	slices.SortFunc(g.Artifacts, func(a, b artifact) int {
 		return cmp.Or(cmp.Compare(a.Type, b.Type), cmp.Compare(a.Label, b.Label), cmp.Compare(a.ID, b.ID))
 	})
-	encoded, err := json.Marshal(g)
+	encoded, err := wire.Marshal(g)
 	if err != nil {
 		return plan, err
 	}
@@ -253,13 +256,13 @@ func Crosscheck(ctx context.Context, root string, opt CheckOptions) (CheckResult
 		return result, err
 	}
 	if opt.Mode == "adaptive" {
-		if err := p.selectWindows(ctx, dir, opt.Workers); err != nil {
+		if err := p.choose(ctx, opt.Workers); err != nil {
 			return result, err
 		}
 	} else if opt.Mode != "" && opt.Mode != "strict" {
 		return result, errors.New("expected strict or adaptive cross-check")
 	}
-	key, err := json.Marshal(p)
+	key, err := wire.Marshal(p)
 	if err != nil {
 		return result, err
 	}
@@ -340,13 +343,13 @@ func Crosscheck(ctx context.Context, root string, opt CheckOptions) (CheckResult
 		Answers   []CheckAnswer `json:"answers"`
 		Addresses []address     `json:"addresses"`
 	}{"genesis.crosscheck/v1", result, p, answers, locators}
-	data, err := json.MarshalIndent(report, "", "  ")
+	data, err := wire.Marshal(report)
 	if err != nil {
 		return CheckResult{}, err
 	}
-	data = append(data, '\n')
+
 	base := "knowledge/crosschecks/" + digest(data) + "/"
-	result.Path = base + "report.json"
+	result.Path = base + "report.gfb"
 	result.Index = base + "index.md"
 	if err = ctx.Err(); err != nil {
 		return CheckResult{}, err
@@ -357,18 +360,13 @@ func Crosscheck(ctx context.Context, root string, opt CheckOptions) (CheckResult
 	if err := navigation(dir, files); err != nil {
 		return CheckResult{}, err
 	}
-	err = lock.SaveKnowledge("knowledge: crosscheck workspace", files)
+	err = publishLocal(ctx, dir, lock, "knowledge: crosscheck workspace", files, nil, workspace.ProjectionFiles{})
 	return result, err
 }
 
 func (p CheckPlan) validate(data []byte) ([]CheckAnswer, error) {
 	var replies []CheckAnswer
-	dec := json.NewDecoder(strings.NewReader(string(data)))
-	dec.DisallowUnknownFields()
-	if !json.Valid(data) {
-		return nil, errors.New("invalid crosscheck JSON")
-	}
-	if err := dec.Decode(&replies); err != nil {
+	if err := strictJSON(data, &replies); err != nil {
 		return nil, err
 	}
 	if len(replies) != len(p.Jobs) {
@@ -448,7 +446,7 @@ func validateFindings(answer CheckAnswer, doc CheckDocument, targets map[string]
 
 func (p CheckPlan) markdown(c CheckResult, replies []CheckAnswer) []byte {
 	var out strings.Builder
-	fmt.Fprintf(&out, "# Kontrola wiedzy w dokumentach\n\n[Indeks wiedzy](../../index.md) · [Raport JSON](report.json) · Do przeglądu\n\n| Artefakty | Dokumenty | Grupy | Pary artefakt–sekcja | Uwagi |\n|---|---|---|---|---|\n| %d | %d | %d | %d | %d |\n\n", c.Artifacts, c.Documents, c.Groups, c.Sections, c.Findings)
+	fmt.Fprintf(&out, "# Kontrola wiedzy w dokumentach\n\n[Indeks wiedzy](../../index.md) · [Raport FlatBuffers](report.gfb) · Do przeglądu\n\n| Artefakty | Dokumenty | Grupy | Pary artefakt–sekcja | Uwagi |\n|---|---|---|---|---|\n| %d | %d | %d | %d | %d |\n\n", c.Artifacts, c.Documents, c.Groups, c.Sections, c.Findings)
 	if p.Mode == "adaptive" {
 		fmt.Fprintf(&out, "**Kontrola selektywna** · %d z %d par artefakt–blok · %d partii. Zakres określa `selected_windows` w raporcie JSON. Zero w kolumnie sekcji oznacza brak deklaracji pełnego przeglądu sekcji.\n\n", c.Selected, c.Possible, c.Batches)
 	}

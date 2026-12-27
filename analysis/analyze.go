@@ -13,18 +13,15 @@ import (
 	"strings"
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
-	"github.com/nestai-tools/genesis/projection/indexes"
 	"github.com/nestai-tools/genesis/skills"
 )
 
 func digest(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
 func validate(schema string, data []byte, out any) error {
-	if err := schemas.Validate(schema, data); err != nil {
-		return err
-	}
-	return json.Unmarshal(data, out)
+	return schemas.Decode(schema, data, out)
 }
 
 func Defaults(root string) (Settings, error) {
@@ -35,7 +32,7 @@ func Defaults(root string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	if err := json.Unmarshal(data, &config); err != nil {
+	if err := wire.Decode(data, &config); err != nil {
 		return Settings{}, err
 	}
 	return config.AI, nil
@@ -43,7 +40,6 @@ func Defaults(root string) (Settings, error) {
 
 type source struct {
 	domain                  SchemaBundle
-	index                   *indexes.Signals
 	dir                     *os.Root
 	id, base, extractionSHA string
 	rev                     workspace.DocumentRevision
@@ -71,14 +67,14 @@ func openInput(root, id string, allowEmpty bool) (*source, error) {
 		return nil, err
 	}
 	base := fmt.Sprintf("projection-inputs/enhanced-document/%s/r%d", id, rev.Number)
-	s := &source{SchemaBundle{}, nil, dir, id, base, hash, rev, fragments, blocksFor(fragments)}
+	s := &source{dir: dir, id: id, base: base, extractionSHA: hash, rev: rev, fragments: fragments, blocks: blocksFor(fragments)}
 	// Published revisions keep the original paragraph boundaries and IDs.
 	if slices.ContainsFunc(fragments, func(f workspace.SourceFragment) bool { return strings.Contains(f.Text, "\n    \n") }) {
-		raw, err := dir.ReadFile(base + "/structure.json")
+		raw, err := wire.Read(dir, base+"/structure.gfb")
 		var saved struct {
 			Blocks []block `json:"blocks"`
 		}
-		if err == nil && json.Unmarshal(raw, &saved) == nil && !slices.Equal(saved.Blocks, s.blocks) {
+		if err == nil && wire.Decode(raw, &saved) == nil && !slices.Equal(saved.Blocks, s.blocks) {
 			if legacy := splitBlocks(fragments, false); slices.Equal(saved.Blocks, legacy) {
 				s.blocks = legacy
 			}
@@ -132,7 +128,7 @@ func (s *source) next(start int, st *structure, d *delta, known []artifact) (inp
 		for _, b := range in.Blocks {
 			text.WriteString(b.Text)
 		}
-		in.Known = s.rankedCandidates(append(known, d.Artifacts...), text.String(), in.Blocks)
+		in.Known = candidates(append(known, d.Artifacts...), text.String())
 	}
 	return in, batch
 }
@@ -184,7 +180,7 @@ func makeTask(in any, r run, schema json.RawMessage, instructions, inputSHA stri
 	if n := len(r.Batches); n > 0 {
 		r.Batches = r.Batches[n-1:]
 	}
-	provenance, err := json.Marshal(r)
+	provenance, err := wire.Marshal(r)
 	if err != nil {
 		return Task{}, err
 	}
@@ -198,11 +194,7 @@ func Analyze(ctx context.Context, root string, opt Options, generate Generate) (
 		opt.Stage = "structure"
 	}
 	return standalone(ctx, root, Step{Action: "analyze." + opt.Stage, ID: opt.ID}, opt.Settings, 1, generate, func(ctx context.Context, generate Generate) (Result, error) {
-		result, err := analyze(ctx, root, opt, generate, ProcessOptions{})
-		if err == nil && (result.Status == "complete" || result.Status == "proposed") && opt.Stage != "media" {
-			err = RefreshIndexes(ctx, root)
-		}
-		return result, err
+		return analyze(ctx, root, opt, generate, ProcessOptions{})
 	})
 }
 
@@ -240,101 +232,46 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 	if blank(opt.Provider) {
 		return Result{}, errors.New("provider name is required")
 	}
-	schema, err := schemas.Response(opt.Stage)
-	if err != nil {
-		return Result{}, err
-	}
-	skill, err := skills.Instructions("genesis-" + opt.Stage)
-	if err != nil {
-		return Result{}, err
-	}
-	_, instructions, ok := strings.Cut(skill, "## Analysis instructions")
-	if !ok {
-		return Result{}, errors.New("missing analysis instructions")
-	}
-	if opt.Stage == "media" && opt.Parallel {
-		return Result{}, errors.New("media uses sequential batches")
-	}
 	s, err := openInput(root, opt.ID, opt.Stage == "media")
 	if err != nil {
 		return Result{}, err
 	}
 	defer s.dir.Close()
-	s.index = signals(ctx)
 	result := Result{Stage: opt.Stage, ID: s.id, Revision: s.rev.Number}
-	r := run{Schema: "genesis.run/v1", DocumentID: s.id, Revision: s.rev.Number, SourceSHA: s.rev.SHA256, ExtractionSHA: s.extractionSHA, Stage: opt.Stage, Settings: opt.Settings, SkillSHA: digest([]byte(skill)), SchemaSHA: digest(schema)}
-	if opt.Stage == "structure" {
-		if process.collectSchema {
-			state, err := readSchema(s.dir)
-			if err != nil {
-				return Result{}, err
-			}
-			if state.Version > 0 && !state.needsReview() && len(schemaJSON(state.Active)) <= 24000 {
-				extra, err := schemaScanInstructions(state.Active)
-				if err != nil {
-					return Result{}, err
-				}
-				schema, err = schemas.Response("structure-scan")
-				if err != nil {
-					return Result{}, err
-				}
-				r.DomainSHA = state.Hash
-				r.SkillSHA = digest([]byte(skill + extra))
-				instructions += extra
-			}
-		}
-		if generate != nil && (opt.Provider == "codex" || opt.Provider == "claude") {
-			schema, err = strictLayoutSchema(schema)
-			if err != nil {
-				return Result{}, err
-			}
-		}
-		r.SchemaSHA = digest(schema)
+	job, err := s.newSession(opt, process, generate != nil)
+	if err != nil {
+		return Result{}, err
 	}
 	if opt.Stage == "media" {
-		job := session{source: s, run: &r, schema: schema, instructions: instructions}
 		return job.media(ctx, opt, generate, result)
 	}
-	st := structure{Schema: "genesis.structure/v1", Blocks: s.blocks}
-	var d *delta
-	var vocabulary string
-	var blockHints map[int][]string
-	if opt.Stage == "knowledge" {
-		state, err := readSchema(s.dir)
-		if err != nil {
-			return Result{}, err
-		}
-		if state.Version > 0 {
-			if state.needsReview() {
-				return Result{}, errors.New("review pending schema changes before knowledge extraction")
-			}
-			s.domain = state.Active
-			r.DomainSHA = state.Hash
-			vocabulary = s.domain.instructions()
-			instructions += vocabulary
-			r.SkillSHA = digest([]byte(skill + vocabulary))
-		}
-		var report *Validation
-		st, report, err = s.readStructure()
-		if err != nil {
-			return Result{}, err
-		}
-		reportTask(ctx, func(p *TaskProgress) { p.Revision = s.rev.Number; p.StructureSHA = report.StructureSHA })
-		d = &delta{"genesis.delta/v1", run{}, report.StructureSHA, "proposed", []artifact{}, []mention{}, []assertion{}, []relation{}, []evidence{}}
-		blockHints = state.blockTypes(r, report.StructureSHA)
+	if plan := process.batchPlan; plan != nil && !plan.matches(job) {
+		return Result{}, errors.New("document changed after batch planning, run process again")
 	}
-	job := session{source: s, run: &r, schema: schema, instructions: instructions, structure: &st, delta: d,
-		vocabulary: vocabulary, blockHints: blockHints}
-	if d != nil && process.batching() {
-		err = job.grouped(ctx, opt, process, generate, skill)
+	if job.delta != nil && !process.batching() {
+		reportTask(ctx, func(p *TaskProgress) { p.Revision = s.rev.Number; p.StructureSHA = job.delta.StructureSHA })
+	}
+	if job.delta != nil && process.batching() {
+		err = job.grouped(ctx, opt, process, generate)
 	} else if opt.Parallel {
 		result.Task, err = job.parallel(ctx, opt)
 	} else {
-		result.Task, err = job.sequential(ctx, opt, generate)
+		var known []artifact
+		if job.delta != nil {
+			known, err = loadArtifacts(s.dir)
+			if err != nil {
+				return Result{}, err
+			}
+		}
+		if process.batchPlan == nil {
+			reportTotal(ctx, s.sequentialBatches(job.structure.Sections))
+		}
+		result.Task, err = job.sequential(ctx, opt, generate, known)
 	}
 	if err != nil {
 		return Result{}, err
 	}
+	r, st, d := *job.run, *job.structure, job.delta
 	result.Batches = len(r.Batches)
 	if result.Task != nil {
 		result.Status = "pending"
@@ -380,14 +317,91 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 		return result, nil
 	}
 	result.Status = "complete"
-	result.Path = s.base + "/structure.json"
-	result.Index, err = s.project(lock, st, result.Validation, data)
+	result.Path = s.base + "/structure.gfb"
+	result.Index, err = s.project(ctx, lock, st, result.Validation, data, nativeViews)
 	return result, err
+}
+
+func (s *source) newSession(opt Options, process ProcessOptions, provider bool) (*session, error) {
+	schema, err := schemas.Response(opt.Stage)
+	if err != nil {
+		return nil, err
+	}
+	skill, err := skills.Instructions("genesis-" + opt.Stage)
+	if err != nil {
+		return nil, err
+	}
+	_, instructions, ok := strings.Cut(skill, "## Analysis instructions")
+	if !ok {
+		return nil, errors.New("missing analysis instructions")
+	}
+	if opt.Stage == "media" && opt.Parallel {
+		return nil, errors.New("media uses sequential batches")
+	}
+	r := run{Schema: "genesis.run/v1", DocumentID: s.id, Revision: s.rev.Number, SourceSHA: s.rev.SHA256, ExtractionSHA: s.extractionSHA, Stage: opt.Stage, Settings: opt.Settings, SkillSHA: digest([]byte(skill)), SchemaSHA: digest(schema)}
+	if opt.Stage == "structure" {
+		if process.collectSchema {
+			state, err := readSchema(s.dir)
+			if err != nil {
+				return nil, err
+			}
+			if state.Version > 0 && !state.needsReview() && len(schemaJSON(state.Active)) <= 24000 {
+				extra, err := schemaScanInstructions(state.Active)
+				if err != nil {
+					return nil, err
+				}
+				schema, err = schemas.Response("structure-scan")
+				if err != nil {
+					return nil, err
+				}
+				r.DomainSHA = state.Hash
+				r.SkillSHA = digest([]byte(skill + extra))
+				instructions += extra
+			}
+		}
+		if provider && (opt.Provider == "codex" || opt.Provider == "claude") {
+			schema, err = strictLayoutSchema(schema)
+			if err != nil {
+				return nil, err
+			}
+		}
+		r.SchemaSHA = digest(schema)
+	}
+	st := structure{Schema: "genesis.structure/v1", Blocks: s.blocks}
+	var d *delta
+	var vocabulary string
+	var blockHints map[int][]string
+	if opt.Stage == "knowledge" {
+		state, err := readSchema(s.dir)
+		if err != nil {
+			return nil, err
+		}
+		if state.Version > 0 {
+			if state.needsReview() {
+				return nil, errors.New("review pending schema changes before knowledge extraction")
+			}
+			s.domain = state.Active
+			r.DomainSHA = state.Hash
+			vocabulary = s.domain.instructions()
+			instructions += vocabulary
+			r.SkillSHA = digest([]byte(skill + vocabulary))
+		}
+		var report *Validation
+		st, report, err = s.readStructure()
+		if err != nil {
+			return nil, err
+		}
+		d = &delta{"genesis.delta/v1", run{}, report.StructureSHA, "proposed", []artifact{}, []mention{}, []assertion{}, []relation{}, []evidence{}}
+		blockHints = state.blockTypes(r, report.StructureSHA)
+	}
+	return &session{source: s, run: &r, skill: skill, schema: schema, instructions: instructions, structure: &st, delta: d,
+		vocabulary: vocabulary, blockHints: blockHints}, nil
 }
 
 type session struct {
 	*source
 	run          *run
+	skill        string
 	schema       json.RawMessage
 	instructions string
 	vocabulary   string
@@ -396,19 +410,10 @@ type session struct {
 	delta        *delta
 }
 
-func (s *session) sequential(ctx context.Context, opt Options, generate Generate) (*Task, error) {
-	var known []artifact
+func (s *session) sequential(ctx context.Context, opt Options, generate Generate, known []artifact) (*Task, error) {
 	var structureSHA string
 	if s.delta != nil {
-		var err error
-		known, err = loadArtifacts(s.dir)
-		if err != nil {
-			return nil, err
-		}
 		structureSHA = s.delta.StructureSHA
-	}
-	if ctx.Value(taskKey{}) != nil {
-		reportTotal(ctx, s.sequentialBatches(s.structure.Sections))
 	}
 	for start := 0; start < len(s.blocks); {
 		if err := checkpoint(ctx); err != nil {
@@ -503,8 +508,8 @@ func exchangeBatch(ctx context.Context, dir *os.Root, number int, opt *Options, 
 	if err := dir.MkdirAll(".genesis/analysis", 0700); err != nil {
 		return nil, err
 	}
-	path := ".genesis/analysis/" + task.Ticket + ".json"
-	answer, err := dir.ReadFile(path)
+	path := ".genesis/analysis/" + task.Ticket + ".gfb"
+	answer, err := wire.Read(dir, path)
 	fresh := errors.Is(err, fs.ErrNotExist)
 	if fresh {
 		switch {
@@ -528,6 +533,14 @@ func exchangeBatch(ctx context.Context, dir *os.Root, number int, opt *Options, 
 	if answer, err = checkedResponse(opt.Stage, answer); err != nil {
 		return nil, fmt.Errorf("batch %d: %w", number, err)
 	}
+	// Compute citations, namespace and batch digest from exactly the bytes
+	// that will be replayed. Keep the historical bytes on legacy cache hits.
+	if fresh {
+		answer, err = wire.Frame(answer)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := apply(answer); err != nil {
 		return nil, fmt.Errorf("batch %d: %w", number, err)
 	}
@@ -545,10 +558,10 @@ func exchangeBatch(ctx context.Context, dir *os.Root, number int, opt *Options, 
 }
 
 func encode(name string, value any) ([]byte, error) {
-	data, err := json.MarshalIndent(value, "", "  ")
+	data, err := wire.Marshal(value)
 	if err != nil {
 		return nil, err
 	}
-	data = append(data, '\n')
+
 	return data, schemas.Validate(name, data)
 }

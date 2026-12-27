@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
-// Filter is a projection of a JSON collection. Empty lists accept all.
+// Filter is a projection of a row collection. Empty lists accept all.
 type Filter struct {
 	Types  []string
 	Fields []string
@@ -116,7 +119,11 @@ func (d Definition) prepareInput(ctx context.Context, in *Input, step *Step, met
 				if err != nil {
 					return ctx, err
 				}
-				data, err := json.Marshal(rows)
+				encode := wire.Marshal
+				if !wire.IsFrame([]byte(raw)) {
+					encode = json.Marshal
+				}
+				data, err := encode(rows)
 				if err != nil {
 					return ctx, err
 				}
@@ -158,7 +165,7 @@ func (d Definition) prepareInput(ctx context.Context, in *Input, step *Step, met
 // each other's paths, release metadata, backend receipts or AI permissions.
 func canonicalOutput(i int, o RecipeOutput) RecipeOutput {
 	base := fmt.Sprintf("output-%d", i)
-	o.Path = base + ".json"
+	o.Path = base + path.Ext(o.Path)
 	if o.Markdown != "" {
 		o.Markdown = base + ".md"
 	}

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/nestai-tools/genesis/internal/platform"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -73,12 +74,16 @@ func (f Files) List(ctx context.Context) ([]string, error) {
 	}
 	var ids []string
 	for _, e := range entries {
-		id, ok := strings.CutSuffix(e.Name(), ".json")
+		id, ok := strings.CutSuffix(e.Name(), wire.Extension)
+		if !ok {
+			id, ok = strings.CutSuffix(e.Name(), ".json")
+		}
 		if ok && validInstanceID(id) && e.Type().IsRegular() {
 			ids = append(ids, id)
 		}
 	}
-	return ids, ctx.Err()
+	slices.Sort(ids)
+	return slices.Compact(ids), ctx.Err()
 }
 
 func (f Files) Load(ctx context.Context, id string) (*State, error) {
@@ -93,11 +98,16 @@ func (f Files) Load(ctx context.Context, id string) (*State, error) {
 		return nil, err
 	}
 	defer dir.Close()
-	return readState(dir, id, id+".json")
+	return readState(dir, id, id+".gfb")
+}
+
+type snapshot struct {
+	State []byte `json:"state"`
+	SHA   string `json:"sha256"`
 }
 
 func readState(dir *os.Root, id, name string) (*State, error) {
-	st, err := dir.Lstat(name)
+	st, err := wire.Stat(dir, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotFound
 	}
@@ -107,16 +117,31 @@ func readState(dir *os.Root, id, name string) (*State, error) {
 	if !st.Mode().IsRegular() {
 		return nil, errors.New("unsafe instance file")
 	}
-	raw, err := dir.ReadFile(name)
+	raw, err := wire.Read(dir, name)
 	if err != nil {
 		return nil, err
 	}
-	var v struct {
-		State json.RawMessage `json:"state"`
-		SHA   string          `json:"sha256"`
+	// Preserve the exact checksummed payload for both archive formats.
+	var state []byte
+	var sha string
+	if wire.IsFrame(raw) {
+		var saved snapshot
+		if err := wire.Unmarshal(raw, &saved); err != nil || !wire.IsFrame(saved.State) {
+			return nil, errors.New("corrupt instance envelope")
+		}
+		state, sha = saved.State, saved.SHA
+	} else {
+		var v struct {
+			State json.RawMessage `json:"state"`
+			SHA   string          `json:"sha256"`
+		}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, errors.New("corrupt instance envelope")
+		}
+		state, sha = v.State, v.SHA
 	}
 	var s State
-	if json.Unmarshal(raw, &v) != nil || projection.Hash(v.State) != v.SHA || json.Unmarshal(v.State, &s) != nil || !validInstanceID(s.ID) || (id != "" && s.ID != id) || s.Revision < 1 || s.Revision != len(s.History) {
+	if projection.Hash(state) != sha || wire.Decode(state, &s) != nil || !validInstanceID(s.ID) || (id != "" && s.ID != id) || s.Revision < 1 || s.Revision != len(s.History) {
 		return nil, errors.New("corrupt instance file")
 	}
 	return &s, nil
@@ -135,9 +160,9 @@ func (f Files) CompareAndSwap(ctx context.Context, rev int, s *State) error {
 }
 
 func writeState(ctx context.Context, dir *os.Root, rev int, s *State, standalone bool) error {
-	name := s.ID + ".json"
+	name := s.ID + ".gfb"
 	if standalone {
-		name = "instance.json"
+		name = "instance.gfb"
 	}
 	lockName := ".write.lock"
 	if st, err := dir.Lstat(lockName); err == nil && !st.Mode().IsRegular() {
@@ -174,14 +199,11 @@ func writeState(ctx context.Context, dir *os.Root, rev int, s *State, standalone
 	if old == nil && rev != 0 || old != nil && (old.Revision != rev || s.Workspace != old.Workspace) {
 		return fmt.Errorf("%w: reload before writing", ErrConflict)
 	}
-	raw, err := json.Marshal(s)
+	raw, err := wire.Marshal(s)
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(struct {
-		State json.RawMessage `json:"state"`
-		SHA   string          `json:"sha256"`
-	}{raw, projection.Hash(raw)})
+	data, err := wire.Marshal(snapshot{raw, projection.Hash(raw)})
 	if err != nil {
 		return err
 	}

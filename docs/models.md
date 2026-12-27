@@ -29,7 +29,7 @@ genesis ai models --provider claude --json
 | Badanie źródeł (`research`) | gpt-6.3-astra · medium | opus · medium |
 | Układ terminala na żądanie (`status.watch`) | gpt-6-luna · low | haiku · default |
 
-Są to ustawienia startowe. Warianty Claude używają [aliasów Claude Code](https://code.claude.com/docs/en/model-config). Dokładna wersja zależy od dostawcy i instalacji. `default` w kolumnie poziomu rozumowania oznacza, że Genesis pomija flagę `--effort`. Konfiguracja nie przełącza dostawcy bez polecenia. [Qwen3-Embedding](indexes.md) nadal działa lokalnie przy indeksowaniu i wyszukiwaniu. Polecenia `--prepare` i `--submit` pozostawiają generowanie agentowi.
+Są to ustawienia startowe. Warianty Claude używają [aliasów Claude Code](https://code.claude.com/docs/en/model-config). Dokładna wersja zależy od dostawcy i instalacji. `default` w kolumnie poziomu rozumowania oznacza, że Genesis pomija flagę `--effort`. Konfiguracja nie przełącza dostawcy bez polecenia. Indeksowanie Markdown i publikacja grafu działają bez modelu. Polecenia `--prepare` i `--submit` pozostawiają generowanie agentowi.
 
 ## Jak zmienić ustawienia
 
@@ -65,6 +65,26 @@ Flaga `--model` przypina jeden model dla całego przebiegu. Jeśli w `genesis.mo
 ## Model zapasowy dla ekstrakcji
 
 Przy [grupowej ekstrakcji](process.md#wznowienie-ekstrakcji-artefaktów) `process` może raz użyć modelu `analyze.knowledge.fallback` dla części, której nie udało się podzielić ani poprawić. Oba modele korzystają z tego samego dostawcy, języka i wspólnego limitu `--workers`. Każda próba zużywa limit konta. Model zapasowy można zmienić w `genesis.models.json`. Podanie `--model` dla całego przebiegu lub ustawienie tej samej nazwy modelu dla obu etapów wyłącza trzecią próbę.
+
+## Zmiana modelu podczas ekstrakcji wiedzy
+
+Zatrzymaj przyjmowanie nowych zadań w `status --watch` i zaczekaj, aż aktywne wywołania zapiszą wyniki. Zakończ poprzedni proces przed uruchomieniem nowego. Gotowe propozycje pozostają w workspace. Dla dokumentów w trakcie ekstrakcji można jawnie dopuścić sprawdzone odpowiedzi z jednego wcześniejszego profilu. W tym celu ustaw w `genesis.models.json` profil docelowy oraz `reuse_from`.
+
+```json
+{
+  "analyze.knowledge": {
+    "codex": {
+      "model": "gpt-6.3-astra",
+      "effort": "medium",
+      "reuse_from": {"model": "gpt-6.2-sol", "effort": "medium"}
+    }
+  }
+}
+```
+
+Wznów `genesis process --provider codex` z dotychczasowym językiem i podziałem partii. Ustawienie dotyczy grupowej ekstrakcji. Działa tylko przy zgodności docelowego modelu i poziomu rozumowania. Dostawca i język muszą być wspólne. Podanie innego modelu lub poziomu rozumowania w CLI wyłącza to ustawienie.
+
+Genesis najpierw sprawdza zapis bieżącego profilu. Następnie odtwarza identyfikator zadania dla poprzedniego profilu z tego samego dokumentu, wydania, instrukcji, schematu, kontekstu i odwołań do stron. Ponownie sprawdza poprawność odpowiedzi i cytatów. Brak zapisu oznacza zlecenie pracy bieżącemu profilowi. Uszkodzony zapis zatrzymuje wznowienie. W [metadanych przebiegu](GenesisSchemas/run/README.md) pole `reused_from` wskazuje oryginalny model i numery odzyskanych partii. Po zakończeniu ekstrakcji można usunąć ustawienie `reuse_from`.
 
 ## Wznowienie Cross-check po zmianie modelu
 

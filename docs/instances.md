@@ -2,7 +2,7 @@
 
 [CLI](cli.md#instancje-projekcji) · [Schemat v1](GenesisSchemas/instance/README.md) · [Kod Go](../instance/types.go) · [Skill](../skills/genesis-instance/SKILL.md) · [Test CLI](../internal/adapters/cli/instance_test.go)
 
-Projekcja opisuje wspólny wzór. Instancja przechowuje konkretny sposób jego użycia. Z jednej publikacji można utworzyć tysiące osobnych wniosków, sesji czytania lub rozwiązań zadań. Odpowiedzi pozostają w instancji. Zapis pola nie przebudowuje Markdown, Neo4j ani pgvector.
+Projekcja opisuje wspólny wzór. Instancja przechowuje konkretny sposób jego użycia. Z jednej publikacji można utworzyć tysiące osobnych wniosków, sesji czytania lub rozwiązań zadań. Odpowiedzi pozostają w instancji. Zapis pola nie przebudowuje Markdown ani grafu projektu w Neo4j.
 
 ## Graf rozszerzeń instancji
 
@@ -22,13 +22,13 @@ genesis instance list
 genesis instance graph read szkic --view base
 genesis instance graph add-node szkic --id uwaga --type Note --label "Do sprawdzenia" --revision 1
 genesis instance graph export szkic --view merged --format html --out instances/szkic/widok.html
-git -C instances/szkic add .gitattributes .gitignore instance.json
+git -C instances/szkic add .gitattributes .gitignore instance.gfb
 git -C instances/szkic commit -m "Zapisz prywatny szkic"
 ```
 
-Poza workspace podaj `--workspace NAZWA`. Genesis znajduje lokalne projekcje i instancje po identyfikatorach. Dla niezależnych katalogów dostępne są `--instance-dir` oraz `--project-dir`. Starsze pliki `.genesis/instances/<id>.json` są nadal widoczne i edytowane w dotychczasowym miejscu.
+Poza workspace podaj `--workspace NAZWA`. Genesis znajduje lokalne projekcje i instancje po identyfikatorach. Dla niezależnych katalogów dostępne są `--instance-dir` oraz `--project-dir`. Starsze pliki `.genesis/instances/<id>.gfb` są nadal widoczne i edytowane w dotychczasowym miejscu.
 
-`instance.json` zawiera przypięty manifest publikacji, historię, formularz i dodatki. Repozytorium instancji wymaga osobnej kopii zapasowej. Genesis inicjuje Git, a wybór treści commitów i ewentualnego udostępnienia pozostawia użytkownikowi.
+`instance.gfb` zawiera przypięty manifest publikacji, historię, formularz i dodatki. Repozytorium instancji wymaga osobnej kopii zapasowej. Genesis inicjuje Git, a wybór treści commitów i ewentualnego udostępnienia pozostawia użytkownikowi.
 
 `genesis instance migrate szkic` pokazuje plan przejścia na nowszą generację. Przejrzyj go, a następnie użyj `--apply --revision NUMER --migration TOKEN`. Publikacja nowej wersji sama nie zmienia instancji.
 
@@ -96,6 +96,24 @@ genesis instance history ID
 
 Zapis sprawdza poprawność pojedynczych wartości. Walidacja całej instancji wykrywa także rozbieżności między nimi. Na przykład dwie pozycje o wartościach 1250,10 i 249,90 spełniają regułę sumy 1500. Jeśli wpiszesz 2000 jako sumę, wynik `issues` wskaże pole sumy i obie pozycje. Zapisane dane pozostaną dostępne do poprawy w kolejnej rewizji.
 
+### Zmiana w Go i aplikacjach
+
+Wydanie z [FlatBuffers](flatbuffers.md) zmienia typy `instance.Options.Values`, `Rule.Equals`, `Value.Data` i `Event.Changes`. Każda wartość ma typ `instance.Scalar`. Metoda `Value()` zwraca wartość z jej typem, a `String()` daje tekst do wyświetlenia. Bezpośrednie przypisanie dawnych bajtów JSON wymaga zmiany po stronie aplikacji. Pole `Draft` w `GenerationPlan` i metadane węzła korzystają z typu `protocol.Record`. Przy ręcznej synchronizacji grafu pole `indexes.InstanceItem.Data` ma teraz typ `[]byte` z ramką GNS1. Pierwsze wywołanie `graph sync` po zmianie formatu może ponownie zapisać istniejące elementy prywatnego grafu.
+
+```go
+amount, err := instance.NewScalar(json.Number("1250.10"))
+if err != nil { return err }
+values := map[string]instance.Scalar{
+    "kwota": amount,
+    "stary_opis": {}, // usuń wartość
+}
+body, err := protocol.Marshal(values)
+if err != nil { return err }
+return os.WriteFile("odpowiedzi.gfb", body, 0600)
+```
+
+Przekaż ten plik przez `genesis instance update ID --revision N --values odpowiedzi.gfb --flatbuffers`. Brak klucza oznacza brak zmiany. Zerowy `Scalar` (wartość `null`) usuwa odpowiedź. Wartości liczbowe równe zero i logiczne `false` pozostają zapisane.
+
 ## Co robią poszczególne elementy
 
 | Etap | Zachowanie |
@@ -112,7 +130,7 @@ Zatwierdzona wiedza bazowa pozostaje wspólna dla instancji. Sugestie i deklarac
 
 ## Definicja i wersje
 
-1. Jeżeli zestaw opublikowany przez SDK zawiera `instance.json`, Genesis używa tej definicji i odrzuca zewnętrzne nadpisanie.
+1. Jeżeli zestaw opublikowany przez SDK zawiera `instance.gfb` lub `instance.json`, Genesis używa tej definicji i odrzuca zewnętrzne nadpisanie.
 2. Przy braku tego pliku można wskazać `--schema` lub przesłać `input.definition` w API. Definicję można przygotować ręcznie lub z agentem zgodnie ze [schematem](GenesisSchemas/instance/schema.json). Genesis zapisuje jej kopię przy tworzeniu instancji.
 3. Dla [projekcji grants.fields](GenesisSchemas/projection-definition/projection.json) bez jawnej definicji Genesis odczyta tablicę `fields.json` z kolumnami `id` i `label`. Każdy wiersz staje się polem tekstowym z odsyłaczem do wiersza. Limity, warunki, grupy i wyliczenia wymagają pełnej definicji. Osobnym zadaniem jest [pełny eksport formularza Grantozy](grantoza.md).
 4. Gdy nie ma definicji ani tabeli pól, publikacja z obiektami grafu pozwala utworzyć instancję bez formularza. Opcja `graph_only` opisuje ten wariant.
@@ -271,7 +289,7 @@ Użyj `instance.list`, `instance.read`, `instance.history`, `instance.impact`, `
 
 W Go użyj `genesis.Invoke` albo [instance.Engine](../instance/engine.go) z własnym `Store`. Magazyn dostarcza odizolowaną kopię stanu, listę identyfikatorów oraz atomowy zapis stanu z historią po sprawdzeniu rewizji. Rewizja 0 oznacza utworzenie. Host może przekazać model przez `Generate`.
 
-[Magazyn lokalny](../instance/local.go) przechowuje stan, kolejkę i historię razem w `instances/<id>/instance.json`. Zapis używa blokady, sumy kontrolnej i atomowej podmiany pliku. Usunięcie wartości przez `null` zachowuje poprzednie odpowiedzi w historii. Pliki nie są szyfrowane. Kopiowanie całego workspace przez system plików przenosi również prywatne instancje. Klon Git workspace obejmuje tylko wspólne pliki.
+[Magazyn lokalny](../instance/local.go) przechowuje stan, kolejkę i historię razem w `instances/<id>/instance.gfb`. Zapis używa blokady, sumy kontrolnej i atomowej podmiany pliku. Usunięcie wartości przez `null` zachowuje poprzednie odpowiedzi w historii. Pliki nie są szyfrowane. Kopiowanie całego workspace przez system plików przenosi również prywatne instancje. Klon Git workspace obejmuje tylko wspólne pliki.
 
 HTTP korzysta z [magazynu serwera](../instance/store.go) w `.genesis/instances/`. Token daje dostęp do instancji w tym magazynie, w tym ich historii i pól prywatnych. Osobne katalogi `instances/<id>/` są poza zakresem API. `actor` to opis podany przez klienta. Autoryzację użytkowników, filtrowanie odpowiedzi, politykę retencji i separację klientów zapewnia aplikacja. Przy wielu klientach stosuj odrębne granice dostępu lub własny magazyn transakcyjny.
 

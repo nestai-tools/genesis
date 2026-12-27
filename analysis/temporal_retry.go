@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"slices"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Temporal Discovery is optional. Its blocked batches belong to a specific
@@ -31,7 +33,7 @@ func (c *timeRetryCheck) missing(dir *os.Root, ticket, stage string, number int,
 	}
 	var failures []batchFailure
 	raw, err := dir.ReadFile(".genesis/analysis/" + ticket + ".failures")
-	if err != nil || json.Unmarshal(raw, &failures) != nil || !slices.ContainsFunc(failures, func(f batchFailure) bool {
+	if err != nil || wire.Decode(raw, &failures) != nil || !slices.ContainsFunc(failures, func(f batchFailure) bool {
 		return f.Stage == stage && f.Batch == number && f.Part == b.partID && f.Attempt == c.pending[i].Attempts
 	}) {
 		return fmt.Errorf("batch %d no longer matches the blocked ticket, retry cancelled", number)

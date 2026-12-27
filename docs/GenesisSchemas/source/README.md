@@ -1,6 +1,6 @@
 # Document, DocumentRevision i SourceFragment
 
-`sources/<id>/metadata.json` zawiera `id`, wspólne dla dokumentu `tags` oraz obiekt bieżącego wydania `revision`. Dla tej samej książki kolejne wydania mogą zachować ID. Niezależne dokumenty powinny mieć różne ID. Ponowny import identycznego SHA-256 pod tym samym aktywnym ID zwraca numer znanego wydania i zachowuje aktualną rewizję.
+`sources/<id>/metadata.gfb` zawiera `id`, wspólne dla dokumentu `tags` oraz obiekt bieżącego wydania `revision`. Dla tej samej książki kolejne wydania mogą zachować ID. Niezależne dokumenty powinny mieć różne ID. Ponowny import identycznego SHA-256 pod tym samym aktywnym ID zwraca numer znanego wydania i zachowuje aktualną rewizję.
 
 Rewizja wskazuje `original.<format>`, `extraction.json` i, dla nowych importów, `content.md` w katalogu `sources/<id>/`. Pole `number` identyfikuje wydanie w obrębie ID. Format i wersję konwertera można odczytać z `extraction.json`. Wcześniejsze wersje przechowuje [lokalne repozytorium Git](../../git.md).
 

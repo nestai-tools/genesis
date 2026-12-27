@@ -42,7 +42,7 @@ genesis schema show --workspace proba-grants --json
 
 ## Mapa wystąpień typów
 
-W kroku 2 model podaje numery bloków, w których rozpoznał dany typ. Na przykład wpis `{"type":"Deadline","blocks":[12,37]}` wskazuje dwa miejsca z terminami. Genesis zapisuje je w `occurrences` w pliku `schemas/state.json`, także gdy typ jest już znany i nie wymaga zmiany profilu. Odrzuca numery spoza analizowanej partii i usuwa powtórzenia. Po zmianie struktury dokumentu stare numery tracą ważność.
+W kroku 2 model podaje numery bloków, w których rozpoznał dany typ. Na przykład wpis `{"type":"Deadline","blocks":[12,37]}` wskazuje dwa miejsca z terminami. Genesis zapisuje je w `occurrences` w pliku `schemas/state.gfb`, także gdy typ jest już znany i nie wymaga zmiany profilu. Odrzuca numery spoza analizowanej partii i usuwa powtórzenia. Po zmianie struktury dokumentu stare numery tracą ważność.
 
 W kroku 3 Genesis dobiera opisy typów osobno do każdej partii tekstu. Uwzględnia mapę, słowa z profilu, układ formularza, znane obiekty i typy nadrzędne. Dla pozostałych typów przesyła skrócony wykaz nazw, pól, dozwolonych wartości i relacji (`other_types`). Gdy dobór nie daje żadnego trafienia albo nie skraca zapytania, Genesis przesyła cały katalog.
 
@@ -55,7 +55,7 @@ Model nadal dostaje wszystkie bloki i może znaleźć pominięte typy. Wskazówk
 1. W `process` przy zgodnych ustawieniach modelu dla struktury i wykrywania schematu AI od razu dzieli tekst na sekcje i proponuje rozszerzenia profilu. Obowiązuje limit 24 000 bajtów zapisanego katalogu i 24 propozycji na partię. Wymagany jest jednoznaczny cytat z przydzielonego bloku. `schema.discover` zbiera kompletne wyniki z [analizy struktury](GenesisSchemas/structure/README.md#wspólny-odczyt-struktury-i-schematu). Ponownie sprawdza tylko niepokryte zakresy i nowe wskazówki ze szkiców. Zmiana profilu unieważnia użycie wyników poprzedniej wersji.
 2. Genesis łączy identyczne definicje zaproponowane na tej samej wersji i zachowuje ich źródła. `schema.review` najpierw sprawdza dowody w partiach do 20 propozycji, a następnie wykonuje [globalny przegląd](#globalny-przegląd-w-schema-review). Może przyjąć propozycję, scalić nazwy przez alias, odrzucić propozycję lub oznaczyć ją jako niejednoznaczną. Genesis sprawdza poprawność typów, dziedziczenia, pól i zgodność z bieżącymi szkicami. Konflikt zachowuje decyzję AI oraz przyczynę wstrzymania zmiany.
 3. Po zmianie aktywnych definicji rośnie numer wersji. `analyze.knowledge` otrzymuje aktualne typy i zapisuje skrót wersji w wyniku. Nieznane typy i predykaty mogą uruchomić dodatkową rundę wykrywania. Obejmuje ona bloki z dowodami nowego szkicu, najwyżej raz na dany szkic.
-4. `schema.enrich` wybiera z wcześniej zatwierdzonych dokumentów sekcje powiązane z rozszerzeniem. Korzysta z nazw, fraz, treści sekcji i wyników lokalnego wyszukiwania. Trafienia są wskazówkami. Uzupełnienia wymagają cytatów i przechodzą zwykły [przegląd wiedzy](knowledge.md). Selekcja może pominąć istotną sekcję, szczególnie gdy źródła używają różnych określeń.
+4. `schema.enrich` wybiera z wcześniej zatwierdzonych dokumentów sekcje powiązane z rozszerzeniem. Sprawdza nazwy, frazy i treść sekcji oraz wcześniejsze cytaty dla zmienionych typów w tym samym wydaniu dokumentu. Dobór sekcji działa bez serwera wyszukiwania i bez udziału modelu. Uzupełnienia wymagają cytatów i przechodzą zwykły [przegląd wiedzy](knowledge.md). Selekcja może pominąć istotną sekcję, szczególnie gdy źródła używają różnych określeń.
 5. `genesis plan` aktualizuje kolejkę po każdym etapie. Przewidywana liczba kroków i koszt wejścia mogą się zmieniać. `genesis status --watch` pokazuje etap, partie i pracowników.
 
 Osobne `analyze --stage structure`, `process --until structure`, różne ustawienia modeli, duży profil lub oczekująca recenzja zachowują osobne wykrywanie. Starsze struktury nadal działają. Przy pełnym pokryciu i braku szkiców `plan --json` oznacza zbieranie propozycji przez `local: true`, a `process --next` wykonuje je razem ze strukturą.
@@ -77,7 +77,7 @@ Model porównuje klasy, dziedziczenie, znaczenia pól oraz relacji w całym kata
 
 Obie części mają wspólny zapis. Po przerwaniu powtórz komendę z tymi samymi ustawieniami. Poprawne odpowiedzi z pamięci podręcznej zostaną wykorzystane ponownie. W trybie agenta kontynuuj `--prepare` i `--submit`, aż polecenie zwróci `complete`. Po ukończeniu rundy kolejne wywołanie bez nowych propozycji pomija model. Późniejsze rozszerzenia uruchomią kolejną rundę.
 
-Wynik znajdziesz w `schemas/index.md` i `schemas/global-reviews/0001.json`. `last_global` w odpowiedzi JSON podaje liczbę typów przed oraz po ocenie, liczbę zastosowanych operacji i niejednoznaczności. Oceny cząstkowe pozostają w historii, nawet jeśli globalna operacja przywróciła jedno z pól zablokowanej propozycji.
+Wynik znajdziesz w `schemas/index.md` i `schemas/global-reviews/0001.gfb`. `last_global` w odpowiedzi JSON podaje liczbę typów przed oraz po ocenie, liczbę zastosowanych operacji i niejednoznaczności. Oceny cząstkowe pozostają w historii, nawet jeśli globalna operacja przywróciła jedno z pól zablokowanej propozycji.
 
 ## Kontrola i poprawki
 

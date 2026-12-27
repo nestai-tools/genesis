@@ -167,7 +167,7 @@ func TestGenerateFormPreservesPrivacyAndValidates(t *testing.T) {
 	planned := run(t, e, "generate", q)
 	e.Generate = nil
 	r := run(t, e, "generate", Request{Revision: 2, Apply: true, Options: Options{GenerationPlan: planned.GenerationPlan}})
-	if r.Revision != 3 || !slices.Contains(r.Impact, "z") || string(run(t, e, "read", Request{}).Values["x"].Data) != `"New"` {
+	if r.Revision != 3 || !slices.Contains(r.Impact, "z") || run(t, e, "read", Request{}).Values["x"].Data.Value() != "New" {
 		t.Fatal(r)
 	}
 }

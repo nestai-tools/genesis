@@ -2,10 +2,10 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
@@ -148,24 +148,12 @@ func scopedData(ctx context.Context, v *View, scope projection.GraphScope) (*ind
 	return d, nil
 }
 
-// Backend identities describe stored data, independently of recipe layout,
-// the current Git commit and unrelated changes to approved knowledge.
-func datasetKey(id string, d *indexes.Dataset) string {
+// The graph stores addresses and metadata, not copies of source text.
+func datasetKey(d *indexes.Dataset) (string, error) {
 	nodes := make([]indexes.Node, 0, len(d.Nodes))
-	edges := d.Edges
-	if id == "pgvector" {
-		edges = nil
-	}
 	for _, n := range d.Nodes {
-		if id == "pgvector" {
-			if !n.Entry() {
-				continue
-			}
-		} else {
-			n.Text = ""
-		}
+		n.Text = ""
 		nodes = append(nodes, n)
 	}
-	raw, _ := json.Marshal([]any{indexes.Format, indexes.Model, id, nodes, edges})
-	return projection.Hash(raw)
+	return wire.Digest([]any{indexes.Format, indexes.Backend, nodes, d.Edges})
 }

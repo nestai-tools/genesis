@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Descriptor is the serializable part of a trusted Go definition. Version
@@ -25,7 +27,7 @@ type Descriptor struct {
 	Model   string   `json:"model,omitempty"`
 }
 
-// Files contains UTF-8 Markdown or JSON. Strings are immutable. Each consumer
+// Files contains immutable Markdown, GNS1 tables or requested text exports. Strings are immutable. Each consumer
 // receives its own maps and sees only its declared inputs and dependencies.
 type Files map[string]string
 type Generate func(ctx context.Context, model, prompt string, schema json.RawMessage) (json.RawMessage, error)
@@ -38,7 +40,7 @@ type Input struct {
 
 type Definition struct {
 	Descriptor
-	// Filters narrow JSON arrays before hashing and passing them to Go code.
+	// Filters narrow selected rows before hashing and passing them to Go code.
 	Filters map[string]Filter
 	// ShareKey opts pure definitions into workspace-local content reuse.
 	// Change it when implementation details outside Descriptor change.
@@ -65,17 +67,17 @@ type Previous struct {
 type Materializer struct {
 	// Refresh updates publication metadata for identical content. The
 	// refreshed receipt is validated before it can become current.
-	Refresh func(json.RawMessage) (json.RawMessage, error)
+	Refresh func([]byte) ([]byte, error)
 	ID      string
 	Version string
 	Key     string
 	// Inputs lists the only files consumed by Prepare. An explicit empty list
 	// means Key describes all external data. Nil retains legacy invalidation.
 	Inputs   []string
-	Stats    func(json.RawMessage, *Metrics)
-	Prepare  func(context.Context, Files) (json.RawMessage, error)
-	Validate func(context.Context, json.RawMessage) error
-	Discard  func(context.Context, json.RawMessage) error
+	Stats    func([]byte, *Metrics)
+	Prepare  func(context.Context, Files) ([]byte, error)
+	Validate func(context.Context, []byte) error
+	Discard  func(context.Context, []byte) error
 }
 
 type Runtime struct {
@@ -123,8 +125,8 @@ type Step struct {
 	Outputs    map[string]string      `json:"output_sha256"`
 }
 type Receipt struct {
-	Key  string          `json:"key"`
-	Data json.RawMessage `json:"data"`
+	Key  string       `json:"key"`
+	Data wire.Payload `json:"data"`
 }
 type Release struct {
 	WorkspaceID   string             `json:"workspace_id,omitempty"`
@@ -171,10 +173,10 @@ type Report struct {
 }
 
 var validID = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$`)
-var validOutput = regexp.MustCompile(`^([a-z0-9][a-z0-9_-]*/)*[a-z0-9][a-z0-9_-]*\.(md|json)$`)
+var validOutput = regexp.MustCompile(`^([a-z0-9][a-z0-9_-]*/)*[a-z0-9][a-z0-9_-]*\.(md|json|gfb)$`)
 
 func fingerprint(v any) string {
-	raw, err := json.Marshal(v)
+	raw, err := wire.Marshal(v)
 	if err != nil {
 		panic(err)
 	}
@@ -327,7 +329,14 @@ func (s Step) check(files Files) error {
 	}
 	for _, name := range s.Definition.Outputs {
 		body := files[name]
-		if body == "" || !utf8.ValidString(body) || strings.HasSuffix(name, ".json") && !json.Valid([]byte(body)) || Hash([]byte(body)) != s.Outputs[name] {
+		valid := utf8.ValidString(body)
+		switch {
+		case strings.HasSuffix(name, wire.Extension):
+			valid = wire.IsFrame([]byte(body)) && wire.Valid([]byte(body))
+		case strings.HasSuffix(name, ".json"):
+			valid = valid && json.Valid([]byte(body))
+		}
+		if body == "" || !valid || Hash([]byte(body)) != s.Outputs[name] {
 			return fmt.Errorf("invalid or modified output %q", name)
 		}
 	}

@@ -2,19 +2,14 @@ package analysis
 
 import (
 	"context"
-	"strings"
 
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
-// IndexProgress separates cached vectors and committed graph records from
-// TaskProgress's batch counts, which measure only fresh embedding calls.
+// IndexProgress records the visible steps of Neo4j publication.
 type IndexProgress struct {
 	Backend     string `json:"backend"`
 	Phase       string `json:"phase"`
-	Entries     int    `json:"entries"`
-	Embedded    int    `json:"embedded"`
-	Reused      int    `json:"reused"`
 	Nodes       int    `json:"nodes"`
 	TotalNodes  int    `json:"total_nodes"`
 	Edges       int    `json:"edges"`
@@ -45,31 +40,10 @@ func trackIndexBuild(ctx context.Context, root string, s *indexes.State, data *i
 	}
 	reportTask(ctx, func(p *TaskProgress) {
 		p.Indexing = IndexProgress{Backend: s.Backend, Phase: "preparing"}
-		if s.Backend != "pgvector" {
-			p.Indexing.TotalNodes = len(data.Nodes)
-			p.Indexing.TotalEdges = len(data.Edges)
-		}
+		p.Indexing.TotalNodes = len(data.Nodes)
+		p.Indexing.TotalEdges = len(data.Edges)
 	})
 	data.Checkpoint = checkpoint
-	data.Progress = func(done, total int) {
-		reportTask(ctx, func(p *TaskProgress) {
-			x := &p.Indexing
-			x.Phase = "embedding"
-			x.Entries, x.Embedded, x.Reused = s.Entries, s.Embedded, s.Reused
-			p.Total, p.Done = total, done
-			if done == 0 {
-				p.Cells = strings.Repeat("q", total)
-			}
-			if done > 0 {
-				p.mark(done-1, 'd')
-			}
-			if done < total {
-				p.mark(done, 'r')
-			} else {
-				x.Phase = "writing_entries"
-			}
-		})
-	}
 	data.GraphProgress = func(nodes, edges int) {
 		reportTask(ctx, func(p *TaskProgress) {
 			p.Indexing.Phase = "graph"

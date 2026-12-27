@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const knowledgeFallbackStage = "analyze.knowledge.fallback"
@@ -90,10 +91,10 @@ func TestKnowledgeRepairFallbackAndResume(t *testing.T) {
 		Block, Attempt int
 		Document       string `json:"document_id"`
 	}
-	if err = json.Unmarshal(raw, &failed); err != nil || len(failed) != 3 || failed[2].Model != "backup" || failed[2].Block != 3 || failed[2].Document != "book" || failed[2].Attempt != 3 || failed[2].Detail != task.Blocked[0].Detail {
+	if err = wire.Unmarshal(raw, &failed); err != nil || len(failed) != 3 || failed[2].Model != "backup" || failed[2].Block != 3 || failed[2].Document != "book" || failed[2].Attempt != 3 || failed[2].Detail != task.Blocked[0].Detail {
 		t.Fatal(string(raw), err)
 	}
-	for _, data := range [][]byte{raw, read(t, filepath.Join(root, ".genesis", "progress.json"))} {
+	for _, data := range [][]byte{raw, read(t, filepath.Join(root, ".genesis", "progress.gfb"))} {
 		if strings.Contains(string(data), "UNTRUSTED") || strings.Contains(string(data), "Alicja") {
 			t.Fatal("diagnostics leak provider output")
 		}
@@ -108,7 +109,7 @@ func TestKnowledgeRepairFallbackAndResume(t *testing.T) {
 	if err != nil || progress == nil || progress.Tasks[0].Extraction != (analysis.ExtractionProgress{FallbackModel: "backup", FallbackCalls: 1, FallbackValidated: 1, FallbackReused: 1}) {
 		t.Fatal(progress, err)
 	}
-	changes, err := filepath.Glob(filepath.Join(root, "knowledge", "changes", "*.json"))
+	changes, err := filepath.Glob(filepath.Join(root, "knowledge", "changes", "*.gfb"))
 	if err != nil || len(changes) != 1 {
 		t.Fatal(changes, err)
 	}
@@ -122,7 +123,7 @@ func TestKnowledgeRepairFallbackAndResume(t *testing.T) {
 			}
 		}
 	}
-	if err = json.Unmarshal(read(t, changes[0]), &proposal); err != nil {
+	if err = wire.Unmarshal(read(t, changes[0]), &proposal); err != nil {
 		t.Fatal(err)
 	}
 	r := proposal.Run

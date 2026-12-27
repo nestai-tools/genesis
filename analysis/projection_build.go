@@ -91,12 +91,30 @@ func automaticSteps(root string, dir *os.Root, lock *workspace.RevisionLock) ([]
 		if err != nil && !errors.Is(err, projection.ErrUnpublished) {
 			return nil, err
 		}
+		// A release bound to a service stays untouched until an explicit
+		// project build. Processing must neither contact the service nor
+		// silently detach the previously published generation from it.
+		if len(pub.Adapters) != 0 {
+			continue
+		}
 		defs, _ := b.Compile("")
 		if pub.Commit != head || pub.Steps[id].Definition.Config != defs[len(defs)-1].Config {
 			steps = append(steps, Step{Action: "project.build", ID: id, Change: b.SHA})
 		}
 	}
 	return steps, nil
+}
+
+func buildLocalRecipe(ctx context.Context, root string, b projection.Bundle, opt projection.Options, settings Settings, generate Generate) (projection.Report, error) {
+	backend, generation, err := PublishedAdapters(root, opt.Target)
+	if err != nil {
+		return projection.Report{}, err
+	}
+	if backend != "" {
+		return projection.Report{}, errors.New("projection adapters changed, replan")
+	}
+	opt.ExpectedGeneration = &generation
+	return buildRecipe(ctx, root, b, opt, "none", settings, generate)
 }
 
 func runAutomatic(ctx context.Context, root string, s Step, opt WorkflowOptions, generate Generate) (projection.Report, error) {
@@ -112,7 +130,7 @@ func runAutomatic(ctx context.Context, root string, s Step, opt WorkflowOptions,
 	if usesAI(defs) && (!hasAIGrant(root, b) || generate == nil) {
 		return projection.Report{}, errors.New("automatic AI projection needs a provider and local permission with project use --allow-ai")
 	}
-	return buildRecipe(ctx, root, b, projection.Options{Target: s.ID, Workers: opt.Workers}, "", opt.Settings, generate)
+	return buildLocalRecipe(ctx, root, b, projection.Options{Target: s.ID, Workers: opt.Workers}, opt.Settings, generate)
 }
 
 // Standalone knowledge commands refresh local, deterministic recipes. AI
@@ -148,7 +166,7 @@ func RefreshRecipes(ctx context.Context, root string) error {
 		if usesAI(defs) {
 			continue
 		}
-		if _, err := buildRecipe(ctx, root, b, projection.Options{Target: s.ID}, "", Settings{}, nil); err != nil {
+		if _, err := buildLocalRecipe(ctx, root, b, projection.Options{Target: s.ID}, Settings{}, nil); err != nil {
 			return fmt.Errorf("change saved, refresh projection %s: %w", s.ID, err)
 		}
 	}

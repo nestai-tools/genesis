@@ -1,11 +1,12 @@
 package analysis
 
 import (
-	"encoding/json"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func TestLocalKnowledgeValues(t *testing.T) {
@@ -25,7 +26,7 @@ func TestLocalKnowledgeValues(t *testing.T) {
 	const reply = `{"artifacts":[],"mentions":[],"relations":[],"evidence":[{"block":1,"quote":"@full"}],"assertions":[{"s":"a","p":"minimum","i":0,"e":0},{"s":"a","p":"maximum","i":1,"e":0}]}`
 	raw, err := b.expandEvidence([]byte(reply))
 	var p proposal
-	if err != nil || json.Unmarshal(raw, &p) != nil || len(p.Assertions) != 2 || p.Assertions[0].Value != "500" || p.Assertions[1].Value != "1000" || p.Assertions[0].Quote != blocks[0].Text {
+	if err != nil || wire.Unmarshal(raw, &p) != nil || len(p.Assertions) != 2 || p.Assertions[0].Value != "500" || p.Assertions[1].Value != "1000" || p.Assertions[0].Quote != blocks[0].Text {
 		t.Fatal(string(raw), err)
 	}
 	for _, bad := range []string{
@@ -59,8 +60,11 @@ func TestRevisionCacheBoundaries(t *testing.T) {
 	}
 	r := run{Revision: 1, DocumentID: "book", Settings: Settings{Model: "strong"}, DomainSHA: "one"}
 	task := Task{Ticket: digest([]byte("original")), Prompt: "context"}
-	raw := []byte("answer")
-	path := ".genesis/analysis/" + task.Ticket + ".json"
+	raw, err := wire.Marshal("answer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := ".genesis/analysis/" + task.Ticket + ".gfb"
 	if err := dir.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +78,7 @@ func TestRevisionCacheBoundaries(t *testing.T) {
 	}
 	cache.visual = false
 	cache.remember(dir, task.Ticket, raw)
-	if cache.previous(dir) != nil || string(revisionKey(next, task).previous(dir)) != "answer" {
+	if cache.previous(dir) != nil || !slices.Equal(revisionKey(next, task).previous(dir), raw) {
 		t.Fatal("wrong revision")
 	}
 	for _, change := range []func(*run){

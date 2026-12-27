@@ -8,6 +8,46 @@ import (
 	"github.com/nestai-tools/genesis/analysis"
 )
 
+func TestPriorKnowledgeProfile(t *testing.T) {
+	root := t.TempDir()
+	current := analysis.Settings{Provider: "codex", Model: "next", Effort: "medium", Language: "pl"}
+	write := func(s string) (Models, error) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "genesis.models.json"), []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return LoadModels(root, analysis.Settings{})
+	}
+	m, err := write(`{"analyze.knowledge":{"codex":{"model":"next","effort":"medium","reuse_from":{"model":"old","effort":"default"}}}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := analysis.Settings{Provider: "codex", Model: "old", Language: "pl"}
+	if got, ok := m.PriorKnowledge(current); !ok || got != want || m["analyze.knowledge.simple"]["codex"].ReuseFrom != nil {
+		t.Fatal(got, ok)
+	}
+	for _, other := range []analysis.Settings{
+		{Provider: "claude", Model: "next", Effort: "medium"},
+		{Provider: "codex", Model: "next", Effort: "low"},
+		{Provider: "codex", Model: "another", Effort: "medium"},
+	} {
+		if _, ok := m.PriorKnowledge(other); ok {
+			t.Fatal("inherited opt-in", other)
+		}
+	}
+	for _, bad := range []string{
+		`{"schema.discover":{"codex":{"model":"next","effort":"medium","reuse_from":{"model":"old","effort":"medium"}}}}`,
+		`{"analyze.knowledge":{"codex":{"model":"next","effort":"medium","reuse_from":{"model":"next","effort":"medium"}}}}`,
+		`{"analyze.knowledge":{"codex":{"model":"next","effort":"medium","reuse_from":{"model":"old"}}}}`,
+		`{"analyze.knowledge":{"codex":{"model":"next","effort":"medium","reuse_from":{"model":"-bad","effort":"medium"}}}}`,
+		`{"analyze.knowledge":{"codex":{"model":"next","effort":"medium","reuse_from":{"model":"old","effort":"low","provider":"claude"}}}}`,
+	} {
+		if _, err := write(bad); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+}
+
 func TestModelSelection(t *testing.T) {
 	defaults := analysis.Settings{Provider: "codex", Model: "default", Effort: "high", Language: "pl"}
 	root := t.TempDir()

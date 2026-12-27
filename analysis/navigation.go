@@ -2,11 +2,12 @@ package analysis
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Keep a stable entry point even before the first approval. The review links
@@ -18,7 +19,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 	body := "Brak zatwierdzonych artefaktów.\n"
 	if data, ok := files[root]; ok {
 		body = strings.TrimPrefix(string(data), header)
-	} else if data, err := dir.ReadFile(root); err == nil {
+	} else if data, err := wire.Read(dir, root); err == nil {
 		_, tail, ok := strings.Cut(string(data), marker)
 		if !ok {
 			return fmt.Errorf("unrecognized %s, preserving existing contents", root)
@@ -39,7 +40,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 		if folder == "accepted" {
 			pattern = "knowledge/accepted/*.md"
 		}
-		paths, err := fs.Glob(dir.FS(), pattern)
+		paths, err := wire.Glob(dir, pattern)
 		if err != nil {
 			return err
 		}
@@ -62,7 +63,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 			if folder == "accepted" || folder == "deltas" || folder == "discoveries" || folder == structuralStage || folder == "temporal" || folder == "temporal-discovery" || folder == "reconcile" {
 				body, ok := files[name]
 				if !ok {
-					body, err = dir.ReadFile(name)
+					body, err = wire.Read(dir, name)
 					if err != nil {
 						return err
 					}
@@ -76,7 +77,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 				} else if closed != "" {
 					continue
 				}
-				filename := "knowledge/changes/" + id + ".json"
+				filename := "knowledge/changes/" + id + ".gfb"
 				var d delta
 				if data, ok := files[filename]; ok {
 					if err := validate("delta", data, &d); err != nil {

@@ -2,13 +2,13 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
@@ -30,8 +30,8 @@ func ExploreGraph(ctx context.Context, root string, opt indexes.GraphOptions, qu
 	if err != nil {
 		return empty, err
 	}
-	if s.Generation == "" || (s.Backend != "neo4j" && s.Backend != "both") {
-		return empty, errors.New("no published Neo4j index; run genesis project indexes --backend both or use genesis relations <uuid> offline")
+	if s.Generation == "" || s.Backend != indexes.Backend {
+		return empty, errors.New("no published Neo4j index; run genesis project indexes --backend neo4j or use genesis relations <uuid> offline")
 	}
 	if !s.Readable() || s.Head == "" || s.Head != workspace.ProjectionHead(root) {
 		return empty, errors.New("stale graph or uncommitted inputs; check workspace changes and run genesis project indexes")
@@ -112,15 +112,15 @@ func graphMarkdown(dir *os.Root, out *indexes.GraphResult, quotes bool) error {
 		if err := uuid.Validate(c.ID); err != nil {
 			return errors.New("invalid graph evidence ID")
 		}
-		raw, err := dir.ReadFile("knowledge/evidence/" + c.ID + ".json")
+		raw, err := wire.Read(dir, "knowledge/evidence/"+c.ID+".gfb")
 		if os.IsNotExist(err) {
-			raw, err = dir.ReadFile("knowledge/structural-discovery/evidence/" + c.ID + ".json")
+			raw, err = wire.Read(dir, "knowledge/structural-discovery/evidence/"+c.ID+".gfb")
 		}
 		if err != nil {
 			return err
 		}
 		var e evidence
-		if err := json.Unmarshal(raw, &e); err != nil {
+		if err := wire.Decode(raw, &e); err != nil {
 			return err
 		}
 		// A repeated phrase in a different block is not the same citation.

@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func registered(t *testing.T, root string) Registration {
@@ -28,7 +28,7 @@ func registered(t *testing.T, root string) Registration {
 
 func storeReceipt(t *testing.T, root, space, generation string) {
 	t.Helper()
-	if err := writeJSON(filepath.Join(root, ".genesis", "indexes.json"), receiptInfo{Space: space, Generation: generation, Head: ProjectionHead(root), Nodes: 42, Entries: 12, Backend: "both"}); err != nil {
+	if err := writeRecord(filepath.Join(root, ".genesis", "indexes.json"), receiptInfo{Space: space, Generation: generation, Head: ProjectionHead(root), Nodes: 42, Backend: "neo4j"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -115,7 +115,7 @@ func TestInstanceCopyRenameAndClone(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	for _, it := range list {
-		if it.Status != "READY" || it.Nodes != 42 || it.Entries != 12 {
+		if it.Status != "READY" || it.Nodes != 42 {
 			t.Fatal(it)
 		}
 	}
@@ -163,7 +163,7 @@ func TestLegacyIdentityMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Close()
-	if err := writeJSON(path, map[string]any{"version": 1, "workspaces": map[string]string{"custom": r.root, "offline": r.root + "-missing"}}); err != nil {
+	if err := writeRecord(path, map[string]any{"version": 1, "workspaces": map[string]string{"custom": r.root, "offline": r.root + "-missing"}}); err != nil {
 		t.Fatal(err)
 	}
 	e, err := Register(r.root, "")
@@ -204,7 +204,7 @@ func TestConflictAndMissingDiagnostics(t *testing.T) {
 	if err := os.Rename(a.Path, a.Path+"-missing"); err != nil {
 		t.Fatal(err)
 	}
-	bad, _ := json.Marshal(marker{a.WorkspaceID, a.InstanceID})
+	bad, _ := wire.Marshal(marker{a.WorkspaceID, a.InstanceID})
 	write(t, filepath.Join(b.Path, markerFile), string(bad))
 	for range 2 {
 		all, err := ListRegistered(true)

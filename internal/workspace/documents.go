@@ -3,7 +3,6 @@ package workspace
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,9 +13,11 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
-const documentMetadata = "metadata.json"
+const documentMetadata = "metadata.gfb"
 
 var documentID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
@@ -53,6 +54,7 @@ type AddResult struct {
 }
 
 type DocumentSummary struct {
+	SourceSHA      string   `json:"-"`
 	ID             string   `json:"id"`
 	LatestRevision int      `json:"latest_revision"`
 	Tags           []string `json:"tags"`
@@ -63,10 +65,34 @@ func Add(root, path, id string, tags []string) (AddResult, error) {
 }
 
 func AddWithProjections(root, path, id string, tags []string, archive func(root, id string) (ProjectionFiles, error)) (AddResult, error) {
-	return Import(root, path, id, tags, "", archive)
+	return Import(root, path, id, tags, "", archive, nil)
 }
 
-func Import(root, path, id string, tags []string, tex string, archive func(root, id string) (ProjectionFiles, error)) (AddResult, error) {
+// SourceObserver receives only Markdown paths changed by a completed source
+// or media publication. The repository lock stays held during this callback.
+// retired is set only when a new edition supersedes an existing one.
+type SourceObserver func(root, retired string, paths []string) error
+
+func (after SourceObserver) notify(root, retired string, changes []replacement) error {
+	if after == nil {
+		return nil
+	}
+	var paths []string
+	for _, c := range changes {
+		if !strings.HasPrefix(c.path, "sources/") && strings.EqualFold(filepath.Ext(c.path), ".md") {
+			paths = append(paths, c.path)
+		}
+	}
+	if retired == "" && len(paths) == 0 {
+		return nil
+	}
+	if err := after(root, retired, paths); err != nil {
+		return fmt.Errorf("source saved, run genesis project sqlite to update Markdown: %w", err)
+	}
+	return nil
+}
+
+func Import(root, path, id string, tags []string, tex string, archive func(root, id string) (ProjectionFiles, error), after SourceObserver) (AddResult, error) {
 	if !documentID.MatchString(id) {
 		return AddResult{}, errors.New("document ID must be 1–128 letters, digits, dots, underscores or hyphens and start with a letter or digit")
 	}
@@ -202,10 +228,20 @@ func Import(root, path, id string, tags []string, tex string, archive func(root,
 		}
 		message = fmt.Sprintf("project: extract images %s r%d", id, number)
 	} else {
-		if err := writeJSON(filepath.Join(staging, documentMetadata), doc); err != nil {
+		if err := writeRecord(filepath.Join(staging, documentMetadata), doc); err != nil {
 			return AddResult{}, err
 		}
 		changes = append(changes, replacement{meta, filepath.Join(staging, documentMetadata)})
+		// When the previous metadata came from a tracked v1 revision,
+		// retire that live filename in the same commit as the new revision.
+		// Old blobs and extraction checksums remain available through Git.
+		if r.auto && previous.Number > 0 {
+			if _, e := os.Lstat(filepath.Join(r.root, meta)); errors.Is(e, fs.ErrNotExist) {
+				changes = append(changes, replacement{"sources/" + id + "/metadata.json", ""})
+			} else if e != nil {
+				return AddResult{}, e
+			}
+		}
 	}
 	var paths []string
 	for _, f := range changes {
@@ -235,13 +271,24 @@ func Import(root, path, id string, tags []string, tex string, archive func(root,
 		return AddResult{}, err
 	}
 	result.Commit = hash
+	retired := ""
+	if !exists && previous.Number > 0 {
+		retired = id
+	}
+	if err := after.notify(r.root, retired, changes); err != nil {
+		result.IndexWarning = err.Error()
+	}
 	return result, nil
 }
 
 func flatRevision(id string, rev DocumentRevision, markdown bool) DocumentRevision {
 	base := "sources/" + id + "/"
 	rev.Original = base + "original." + rev.Format
-	rev.Extraction = base + "extraction.json"
+	if strings.HasSuffix(rev.Extraction, "/extraction.json") {
+		rev.Extraction = base + "extraction.json"
+	} else {
+		rev.Extraction = base + "extraction.gfb"
+	}
 	rev.TeX = ""
 	if rev.TeXSHA != "" {
 		rev.TeX = base + "source.tex"
@@ -262,6 +309,9 @@ func revisionFiles(prev, rev DocumentRevision, dir string) []replacement {
 	}
 	if prev.Original != "" && prev.Original != rev.Original {
 		files = append(files, replacement{prev.Original, ""})
+	}
+	if prev.Extraction != "" && prev.Extraction != rev.Extraction {
+		files = append(files, replacement{prev.Extraction, ""})
 	}
 	if prev.Markdown != "" && rev.Markdown == "" {
 		files = append(files, replacement{prev.Markdown, ""})
@@ -295,7 +345,7 @@ func List(root string, tags []string) ([]DocumentSummary, error) {
 		}
 		if matchesTags(document.Tags, tags) {
 			latest := document.Revision
-			result = append(result, DocumentSummary{ID: document.ID, LatestRevision: latest.Number, Tags: document.Tags})
+			result = append(result, DocumentSummary{ID: document.ID, LatestRevision: latest.Number, Tags: document.Tags, SourceSHA: latest.SHA256})
 		}
 	}
 	return result, nil
@@ -324,7 +374,7 @@ func matchesTags(documentTags, required []string) bool {
 }
 
 func readDocument(path, id string) (Document, error) {
-	data, err := os.ReadFile(path)
+	data, err := wire.ReadFile(path)
 	if err != nil {
 		return Document{}, err
 	}
@@ -333,7 +383,7 @@ func readDocument(path, id string) (Document, error) {
 
 func decodeDocument(data []byte, id string) (Document, error) {
 	var doc Document
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := wire.Decode(data, &doc); err != nil {
 		return doc, fmt.Errorf("read metadata for %s: %w", id, err)
 	}
 	if doc.ID != id || !documentID.MatchString(id) {

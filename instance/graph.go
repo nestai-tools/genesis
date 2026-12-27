@@ -224,10 +224,16 @@ func (s *State) validate(target string) []Finding {
 				ok = equal(x.Data, y.Data)
 			case "sum":
 				total := new(big.Rat)
+				want := decimal(textOf(x))
 				for _, k := range paths[1:] {
-					total.Add(total, decimal(string(s.Values[k].Data)))
+					value := decimal(textOf(s.Values[k]))
+					if value == nil {
+						want = nil
+						break
+					}
+					total.Add(total, value)
 				}
-				ok = total.Cmp(decimal(string(x.Data))) == 0
+				ok = want != nil && total.Cmp(want) == 0
 			}
 			if !ok {
 				add("conflict", fmt.Sprintf("%s rule failed for %s", r.Kind, p), paths...)

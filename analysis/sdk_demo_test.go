@@ -13,6 +13,7 @@ import (
 
 	"github.com/nestai-tools/genesis/analysis"
 	"github.com/nestai-tools/genesis/instance"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
@@ -35,7 +36,7 @@ func TestAliceProjectionSDK(t *testing.T) {
 	if err != nil || b.Space == "" || b.Space != b.InstanceID {
 		t.Fatal("expected a fresh local space", err)
 	}
-	db, err := indexes.Open(ctx, "both")
+	db, err := indexes.Open(ctx, "neo4j")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func TestAliceProjectionSDK(t *testing.T) {
 			t.Fatal(err)
 		}
 		var s indexes.State
-		if err := json.Unmarshal(r.Published.Adapters["neo4j"].Data, &s); err != nil || s.Space != b.Space {
+		if err := wire.Unmarshal(r.Published.Adapters["neo4j"].Data, &s); err != nil || s.Space != b.Space {
 			t.Fatal(err, s)
 		}
 		t.Logf("%s %.3fs %v, %d/%d nodes and %d/%d edges reused, Markdown rendered %d reused %d, shared files %d", target, time.Since(start).Seconds(), r.Actions, r.Metrics["adapter:neo4j"].ReusedNodes, s.Nodes, r.Metrics["adapter:neo4j"].ReusedEdges, s.Edges, r.Metrics[target].MarkdownRendered, r.Metrics[target].MarkdownReused, r.SharedFiles)

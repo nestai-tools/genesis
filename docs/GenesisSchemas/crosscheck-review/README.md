@@ -1,6 +1,6 @@
 # Weryfikacja uzupełnień
 
-Etap `knowledge.verify` w [process](../../process.md) działa wyłącznie po jawnie zleconej [kontroli między dokumentami](../crosscheck/README.md), gdy workspace ma włączone indeksy oraz wciąż otwartą propozycję objętą raportem. Weryfikacja omija identyczne wpisy w bloku, nierozpoznane końce relacji, konflikty i niejednoznaczności. Oryginalny raport zachowuje wszystkie uwagi.
+Etap `knowledge.verify` w [process](../../process.md) działa wyłącznie po jawnie zleconej [kontroli między dokumentami](../crosscheck/README.md), gdy przynajmniej jedna propozycja objęta raportem pozostaje otwarta. Weryfikacja omija identyczne wpisy w bloku, nierozpoznane końce relacji, konflikty i niejednoznaczności. Oryginalny raport zachowuje wszystkie uwagi.
 
 Model otrzymuje `stage=crosscheck-review` oraz `items` z numerem uwagi w raporcie (od 1), jej treścią, etykietami, oryginalnym tekstem bloku i przykładami istniejących wpisów. [Odpowiedź](response.schema.json) zawiera dokładnie jeden werdykt dla każdego przekazanego numeru.
 

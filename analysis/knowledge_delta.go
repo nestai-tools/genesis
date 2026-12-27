@@ -3,11 +3,11 @@ package analysis
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -38,13 +38,13 @@ type DeltaResult struct {
 }
 
 func readReports(dir *os.Root) (map[string]DeltaResult, error) {
-	paths, err := fs.Glob(dir.FS(), "knowledge/deltas/*/report.json")
+	paths, err := wire.Glob(dir, "knowledge/deltas/*/report.gfb")
 	if err != nil {
 		return nil, err
 	}
 	reports := map[string]DeltaResult{}
 	for _, name := range paths {
-		data, err := dir.ReadFile(name)
+		data, err := wire.Read(dir, name)
 		if err != nil {
 			return nil, err
 		}
@@ -55,13 +55,13 @@ func readReports(dir *os.Root) (map[string]DeltaResult, error) {
 		if err := validate("knowledge-delta", data, &r); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		reports[r.Snapshot] = DeltaResult{Status: "complete", DeltaReport: r, Path: name, Index: path.Dir(name) + "/index.md"}
+		reports[r.Snapshot] = DeltaResult{Status: "complete", DeltaReport: r, Path: wire.PriorName(name, data), Index: path.Dir(name) + "/index.md"}
 	}
 	return reports, nil
 }
-func (r DeltaReport) markdown() []byte {
+func (r DeltaReport) markdown(dir *os.Root) []byte {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s · r%d → r%d\n\n[Indeks wiedzy](../../index.md) · [Raport JSON](report.json)\n\nPorównanie zatwierdzonych twierdzeń i relacji dwóch wydań dokumentu. Brak potwierdzenia w wydaniu nie dowodzi fałszu.\n\n", plain(r.ID), r.From, r.To)
+	fmt.Fprintf(&b, "# %s · r%d → r%d\n\n[Indeks wiedzy](../../index.md) · [Raport FlatBuffers](report.gfb)\n\nPorównanie zatwierdzonych twierdzeń i relacji dwóch wydań dokumentu. Brak potwierdzenia w wydaniu nie dowodzi fałszu.\n\n", plain(r.ID), r.From, r.To)
 	if len(r.Operations) == 0 {
 		b.WriteString("Brak zmian.\n")
 	}
@@ -71,7 +71,7 @@ func (r DeltaReport) markdown() []byte {
 			if claim == nil {
 				continue
 			}
-			fmt.Fprintf(&b, "- Wydanie r%d · %s\n", claim.Evidence[0].Revision, claim.markdown())
+			fmt.Fprintf(&b, "- Wydanie r%d · %s\n", claim.Evidence[0].Revision, claim.markdown(dir))
 		}
 		if op.Reason != "" {
 			fmt.Fprintf(&b, "\n%s\n", plain(op.Reason))
@@ -163,14 +163,14 @@ func knowledgeDelta(ctx context.Context, root string, opt DeltaOptions, generate
 		if result.Status == "complete" {
 			return nil
 		}
-		files := map[string][]byte{base + "report.json": raw, base + "index.md": r.markdown()}
+		files := map[string][]byte{base + "report.gfb": raw, base + "index.md": r.markdown(dir)}
 		if err := navigation(dir, files); err != nil {
 			return err
 		}
-		if err := lock.SaveKnowledge(fmt.Sprintf("knowledge: delta %s r%d to r%d", c.ID, c.From, c.To), files); err != nil {
+		if err := publishLocal(ctx, dir, lock, fmt.Sprintf("knowledge: delta %s r%d to r%d", c.ID, c.From, c.To), files, nil, workspace.ProjectionFiles{}); err != nil {
 			return err
 		}
-		result = DeltaResult{Status: "complete", DeltaReport: r, Path: base + "report.json", Index: base + "index.md"}
+		result = DeltaResult{Status: "complete", DeltaReport: r, Path: base + "report.gfb", Index: base + "index.md"}
 		return nil
 	})
 	return result, err

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const researchUsage = `Usage: genesis research "<question>" [--workspace <name>] [--rounds 1..6]
@@ -83,7 +83,7 @@ func runResearch(args []string, stdout, stderr io.Writer) int {
 			return fail(stderr, "research", err)
 		}
 		var prev analysis.ResearchResult
-		if json.Unmarshal(data, &prev) != nil || prev.Status != "pending" || prev.Task == nil || prev.Task.Ticket == "" || opt.Ticket != "" && opt.Ticket != prev.Task.Ticket {
+		if wire.Decode(data, &prev) != nil || prev.Status != "pending" || prev.Task == nil || prev.Task.Ticket == "" || opt.Ticket != "" && opt.Ticket != prev.Task.Ticket {
 			return fail(stderr, "research", fmt.Errorf("expected a pending research result and matching ticket"))
 		}
 		opt.Ticket = prev.Task.Ticket

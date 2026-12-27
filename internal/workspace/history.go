@@ -36,14 +36,15 @@ func (r repository) recorded(id string) ([]record, error) {
 		return nil, err
 	}
 	meta := "sources/" + id + "/" + documentMetadata
-	hashes, err := r.text("log", "--full-history", "--format=%H", head, "--", meta)
+	legacy := "sources/" + id + "/metadata.json"
+	hashes, err := r.text("log", "--full-history", "--format=%H", head, "--", meta, legacy)
 	if err != nil || hashes == "" {
 		return nil, err
 	}
 	commits := strings.Fields(hashes)
 	var request strings.Builder
 	for _, hash := range commits {
-		fmt.Fprintf(&request, "%s:%s\n", hash, meta)
+		fmt.Fprintf(&request, "%s:%s\n%s:%s\n", hash, meta, hash, legacy)
 	}
 	cmd := r.command("cat-file", "--batch")
 	cmd.Stdin = strings.NewReader(request.String())
@@ -54,31 +55,38 @@ func (r repository) recorded(id string) ([]record, error) {
 	reader := bufio.NewReader(bytes.NewReader(output))
 	var records []record
 	for _, hash := range commits {
-		header, err := reader.ReadString('\n')
-		if err != nil {
-			return nil, err
-		}
-		if strings.HasSuffix(header, " missing\n") {
-			continue
-		} // deletion
-		fields := strings.Fields(header)
-		if len(fields) != 3 || fields[1] != "blob" {
-			return nil, fmt.Errorf("unexpected Git object for %s", meta)
-		}
-		size, err := strconv.Atoi(fields[2])
-		if err != nil || size < 0 || size >= len(output) {
-			return nil, errors.New("invalid metadata size from Git")
-		}
-		blob := make([]byte, size+1)
-		if _, err := io.ReadFull(reader, blob); err != nil {
-			return nil, err
-		}
-		doc, err := decodeDocument(blob[:size], id)
-		if err != nil {
-			return nil, fmt.Errorf("commit %s: %w", hash, err)
-		}
-		if len(doc.Revisions) == 0 {
-			records = append(records, record{doc.Revision, hash})
+		found := false
+		for range 2 {
+			header, err := reader.ReadString('\n')
+			if err != nil {
+				return nil, err
+			}
+			if strings.HasSuffix(header, " missing\n") {
+				continue
+			} // deletion
+			fields := strings.Fields(header)
+			if len(fields) != 3 || fields[1] != "blob" {
+				return nil, fmt.Errorf("unexpected Git object for %s", meta)
+			}
+			size, err := strconv.Atoi(fields[2])
+			if err != nil || size < 0 || size >= len(output) {
+				return nil, errors.New("invalid metadata size from Git")
+			}
+			blob := make([]byte, size+1)
+			if _, err := io.ReadFull(reader, blob); err != nil {
+				return nil, err
+			}
+			if found {
+				continue
+			}
+			found = true
+			doc, err := decodeDocument(blob[:size], id)
+			if err != nil {
+				return nil, fmt.Errorf("commit %s: %w", hash, err)
+			}
+			if len(doc.Revisions) == 0 {
+				records = append(records, record{doc.Revision, hash})
+			}
 		}
 	}
 	return records, nil
@@ -184,6 +192,9 @@ func Show(root, id string, number int, sha, part string) ([]byte, error) {
 		return nil, fmt.Errorf("r%d has no Markdown, use --part extraction", number)
 	}
 	data, err := r.git("cat-file", "blob", rec.commit+":"+path)
+	if err != nil && part == "metadata" {
+		data, err = r.git("cat-file", "blob", rec.commit+":sources/"+id+"/metadata.json")
+	}
 	if err != nil {
 		return nil, err
 	}

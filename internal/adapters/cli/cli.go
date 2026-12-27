@@ -11,12 +11,14 @@ import (
 
 const usage = `Usage: genesis <command>
 
+Machine output: --flatbuffers (size-prefixed GNS1) or --json (text export).
+
 Commands:
   version            Show the release version.
   serve              Start the local HTTP API with progress events.
   doctor             Check local tools, AI logins and index capabilities.
   setup              Configure Core, AI or Full for this user.
-  services           Start, stop, restart, inspect, log or sync local indexes.
+  services           Manage the optional local Neo4j service.
   init [directory]   Initialize and register a workspace.
   add <file>         Import a document into the current or selected workspace.
   list               Show list options for documents and registered workspaces.
@@ -39,8 +41,11 @@ Commands:
   source page <id>   Render one original PDF page locally with --page N.
   project markdown   Rebuild a document's Markdown without AI.
   project media      Extract embedded images from the current revision.
-  project indexes    Build local Neo4j and pgvector indexes, check --status or --disable.
-  retrieve <query>   Find indexed passages using hybrid search and graph neighbors.
+  project indexes    Publish the optional Neo4j graph, check --status or --disable.
+  project sqlite     Check or rebuild the local source index without an AI provider.
+  rg <literal>       Search Markdown with ripgrep, or use --engine sqlite.
+  outline <path>     List Markdown headings and incoming and outgoing links.
+  retrieve <query>   Find evidence in the current graph or files, or use --markdown.
   graph <name|uuid>  Trace accepted Neo4j links as a tree with optional source quotes.
   project knowledge  Plan or build the workspace projections.
   project init       Create a workspace projection or a standalone directory.
@@ -72,10 +77,16 @@ Commands:
   help               Show this help.
 `
 
-const initUsage = "Usage: genesis init [directory] [--name <name>] [--profile <names>]"
+const initUsage = "Usage: genesis init [directory] [--name <name>] [--profile <names>] [--flatbuffers | --json]"
 
 // Run executes a Genesis command and returns its process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
+	var formatErr error
+	args, stdout, formatErr = outputFormat(args, stdout)
+	if formatErr != nil {
+		fmt.Fprintln(stderr, formatErr)
+		return 2
+	}
 	if len(args) == 0 {
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -89,6 +100,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "serve":
 		return runServe(args[1:], stdout, stderr)
 	case "version", "--version":
+		if len(args) == 2 && args[1] == "--json" {
+			return writeResultJSON(stdout, stderr, "version", map[string]string{"version": Version})
+		}
 		fmt.Fprintln(stdout, "genesis", Version)
 		return 0
 	case "doctor", "setup", "services":
@@ -117,8 +131,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runAsk(args[1:], stdout, stderr)
 	case "search", "artifact", "relations", "timeline", "context":
 		return runNavigation(args[0], args[1:], stdout, stderr)
-	case "retrieve":
-		return runIndexes("retrieve", args[1:], stdout, stderr)
+	case "retrieve", "rg", "outline":
+		return runIndexes(args[0], args[1:], stdout, stderr)
 	case "graph":
 		return runIndexes("graph", args[1:], stdout, stderr)
 	case "instance":
@@ -137,8 +151,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if args[0] == "project" && len(args) > 1 && args[1] == "validate" {
 			return runValidation(args[2:], stdout, stderr)
 		}
-		if args[0] == "project" && len(args) > 1 && args[1] == "indexes" {
-			return runIndexes("project.indexes", args[2:], stdout, stderr)
+		if args[0] == "project" && len(args) > 1 && (args[1] == "indexes" || args[1] == "sqlite") {
+			return runIndexes("project."+args[1], args[2:], stdout, stderr)
 		}
 		if args[0] == "project" && len(args) > 1 && args[1] == "knowledge" {
 			return runNavigation("project.knowledge", args[2:], stdout, stderr)
@@ -169,6 +183,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, initUsage) }
 	name := flags.String("name", "", "Name in the workspace registry.")
+	asJSON := flags.Bool("json", false, "Print the registration.")
 	var profiles []string
 	flags.Func("profile", "Comma-separated schema profiles.", func(s string) error { profiles = append(profiles, profileNames(s)...); return nil })
 	directory, err := parseDirectory(flags, args)
@@ -181,6 +196,9 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	registration := result.(genesis.Registration)
+	if *asJSON {
+		return writeResultJSON(stdout, stderr, "init", registration)
+	}
 	fmt.Fprintf(stdout, "Genesis workspace ready at %s (registered as %s)\n", registration.Path, registration.Name)
 	return 0
 }

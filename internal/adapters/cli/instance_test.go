@@ -63,7 +63,7 @@ func TestInstanceCLI(t *testing.T) {
 	if r := do("history", "--offset", "4"); len(r.Events) != 1 || r.Events[0].Actor != "reader" {
 		t.Fatal(r)
 	}
-	if r := do("read", "--path", "total"); string(r.Values["total"].Data) != "2000" {
+	if r := do("read", "--path", "total"); r.Values["total"].Data.String() != "2000" {
 		t.Fatal(r)
 	}
 	if r := do("migrate", "--schema", filepath.Join(samples, "instance.json")); r.Status != "unchanged" {

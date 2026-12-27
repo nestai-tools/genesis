@@ -2,13 +2,13 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -40,7 +40,7 @@ type correctionGroup struct {
 
 func (g *correctionGroup) verify(raw []byte) error {
 	var reply struct{ Verdicts []checkDecision }
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	if err := wire.Decode(raw, &reply); err != nil {
 		return err
 	}
 	valid := map[int]bool{}
@@ -60,7 +60,7 @@ func (g *correctionGroup) verify(raw []byte) error {
 	return nil
 }
 func checkAuditPath(report, change string) string {
-	return "knowledge/crosschecks/" + report + "/verified/" + change + ".json"
+	return "knowledge/crosschecks/" + report + "/verified/" + change + ".gfb"
 }
 
 // Only additional facts with resolvable local/accepted endpoints qualify.
@@ -79,7 +79,7 @@ func verifyChecks(ctx context.Context, root string, step Step, opt WorkflowOptio
 		if !ok {
 			return errors.New("proposal changed during verification")
 		}
-		raw, err := dir.ReadFile("knowledge/crosschecks/" + report + "/report.json")
+		raw, err := wire.Read(dir, "knowledge/crosschecks/"+report+"/report.gfb")
 		if err != nil {
 			return err
 		}
@@ -87,7 +87,7 @@ func verifyChecks(ctx context.Context, root string, step Step, opt WorkflowOptio
 			Plan    CheckPlan
 			Answers []CheckAnswer
 		}
-		if digest(raw) != report || json.Unmarshal(raw, &check) != nil || !slices.Contains(check.Plan.Changes, step.Change) {
+		if digest(raw) != report || wire.Decode(raw, &check) != nil || !slices.Contains(check.Plan.Changes, step.Change) {
 			return errors.New("unverified report")
 		}
 		src, err := openSource(root, d.Run.DocumentID)
@@ -213,23 +213,23 @@ func verifyChecks(ctx context.Context, root string, step Step, opt WorkflowOptio
 		if _, ok := inv.pending[step.Change]; !ok {
 			return errors.New("proposal changed during verification")
 		}
-		raw, err := json.MarshalIndent(audit, "", "  ")
+		raw, err := wire.Marshal(audit)
 		if err != nil {
 			return err
 		}
-		return lock.SaveKnowledge("knowledge: verify cross-check "+step.ID, map[string][]byte{item.Index: append(raw, '\n')})
+		return lock.SaveKnowledge("knowledge: verify cross-check "+step.ID, map[string][]byte{item.Index: raw})
 	})
 	return item, nil, err
 }
 
 func (inv *inventory) verifications(dir *os.Root) ([]Step, error) {
 	id := inv.crosscheckID()
-	raw, err := dir.ReadFile("knowledge/crosschecks/" + id + "/report.json")
+	raw, err := wire.Read(dir, "knowledge/crosschecks/"+id+"/report.gfb")
 	if err != nil {
 		return nil, err
 	}
 	var report struct{ Plan CheckPlan }
-	if json.Unmarshal(raw, &report) != nil || digest(raw) != id {
+	if wire.Decode(raw, &report) != nil || digest(raw) != id {
 		return nil, errors.New("invalid verification report")
 	}
 	var steps []Step
@@ -238,7 +238,7 @@ func (inv *inventory) verifications(dir *os.Root) ([]Step, error) {
 			if !slices.Contains(report.Plan.Changes, change) {
 				continue
 			}
-			if _, err := dir.Stat(checkAuditPath(id, change)); os.IsNotExist(err) {
+			if _, err := wire.Stat(dir, checkAuditPath(id, change)); os.IsNotExist(err) {
 				steps = append(steps, Step{Action: "knowledge.verify", ID: doc.ID, Change: change, Report: id})
 			} else if err != nil {
 				return nil, err

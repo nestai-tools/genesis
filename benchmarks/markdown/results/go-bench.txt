@@ -1,0 +1,52 @@
+goos: linux
+goarch: amd64
+pkg: github.com/nestai-tools/genesis/internal/wire
+cpu: AMD Ryzen 7 1700 Eight-Core Processor
+BenchmarkPacket/json/encode-6  	   40244	     30021 ns/op	   13599 B/op	       2 allocs/op
+BenchmarkPacket/json/encode-6  	   40545	     30311 ns/op	   13600 B/op	       2 allocs/op
+BenchmarkPacket/json/encode-6  	   39529	     30456 ns/op	   13599 B/op	       2 allocs/op
+BenchmarkPacket/json/encode-6  	   39486	     30554 ns/op	   13600 B/op	       2 allocs/op
+BenchmarkPacket/json/encode-6  	   37846	     31170 ns/op	   13603 B/op	       2 allocs/op
+BenchmarkPacket/json/stream-6  	   44008	     27025 ns/op	      25 B/op	       1 allocs/op
+BenchmarkPacket/json/stream-6  	   42175	     26540 ns/op	      25 B/op	       1 allocs/op
+BenchmarkPacket/json/stream-6  	   46245	     28294 ns/op	      25 B/op	       1 allocs/op
+BenchmarkPacket/json/stream-6  	   43045	     26145 ns/op	      25 B/op	       1 allocs/op
+BenchmarkPacket/json/stream-6  	   45445	     26192 ns/op	      25 B/op	       1 allocs/op
+BenchmarkPacket/json/decode-6  	   10000	    102678 ns/op	   16624 B/op	      52 allocs/op
+BenchmarkPacket/json/decode-6  	   10000	    103433 ns/op	   16624 B/op	      52 allocs/op
+BenchmarkPacket/json/decode-6  	   10000	    107641 ns/op	   16624 B/op	      52 allocs/op
+BenchmarkPacket/json/decode-6  	   10000	    102994 ns/op	   16624 B/op	      52 allocs/op
+BenchmarkPacket/json/decode-6  	   10000	    107983 ns/op	   16624 B/op	      52 allocs/op
+BenchmarkPacket/flatbuffers/encode-6         	   26452	     44012 ns/op	   16502 B/op	       3 allocs/op
+BenchmarkPacket/flatbuffers/encode-6         	   27378	     42906 ns/op	   16508 B/op	       3 allocs/op
+BenchmarkPacket/flatbuffers/encode-6         	   28172	     42344 ns/op	   16496 B/op	       3 allocs/op
+BenchmarkPacket/flatbuffers/encode-6         	   28336	     43832 ns/op	   16500 B/op	       3 allocs/op
+BenchmarkPacket/flatbuffers/encode-6         	   28398	     42830 ns/op	   16498 B/op	       3 allocs/op
+BenchmarkPacket/flatbuffers/stream-6         	   31170	     37624 ns/op	     105 B/op	       2 allocs/op
+BenchmarkPacket/flatbuffers/stream-6         	   31915	     37098 ns/op	     105 B/op	       2 allocs/op
+BenchmarkPacket/flatbuffers/stream-6         	   32690	     38614 ns/op	     104 B/op	       2 allocs/op
+BenchmarkPacket/flatbuffers/stream-6         	   30384	     38770 ns/op	     105 B/op	       2 allocs/op
+BenchmarkPacket/flatbuffers/stream-6         	   32628	     37346 ns/op	     104 B/op	       2 allocs/op
+BenchmarkPacket/flatbuffers/decode-6         	   28528	     41843 ns/op	   14056 B/op	      44 allocs/op
+BenchmarkPacket/flatbuffers/decode-6         	   28100	     42635 ns/op	   14056 B/op	      44 allocs/op
+BenchmarkPacket/flatbuffers/decode-6         	   26176	     43551 ns/op	   14056 B/op	      44 allocs/op
+BenchmarkPacket/flatbuffers/decode-6         	   28921	     41799 ns/op	   14056 B/op	      44 allocs/op
+BenchmarkPacket/flatbuffers/decode-6         	   28684	     42023 ns/op	   14056 B/op	      44 allocs/op
+PASS
+ok  	github.com/nestai-tools/genesis/internal/wire	35.197s
+goos: linux
+goarch: amd64
+pkg: github.com/nestai-tools/genesis/analysis
+cpu: AMD Ryzen 7 1700 Eight-Core Processor
+BenchmarkPassageBudget/encode-6         	  273109	      4614 ns/op	    2403 B/op	       3 allocs/op
+BenchmarkPassageBudget/encode-6         	  268978	      4413 ns/op	    2403 B/op	       3 allocs/op
+BenchmarkPassageBudget/encode-6         	  256630	      4407 ns/op	    2403 B/op	       3 allocs/op
+BenchmarkPassageBudget/encode-6         	  249950	      4501 ns/op	    2403 B/op	       3 allocs/op
+BenchmarkPassageBudget/encode-6         	  273219	      4595 ns/op	    2403 B/op	       3 allocs/op
+BenchmarkPassageBudget/count-6          	  469765	      2489 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPassageBudget/count-6          	  476148	      2468 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPassageBudget/count-6          	  497848	      2407 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPassageBudget/count-6          	  504271	      2461 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPassageBudget/count-6          	  452706	      2566 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/nestai-tools/genesis/analysis	11.933s

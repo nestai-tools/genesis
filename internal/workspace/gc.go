@@ -2,13 +2,13 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -23,9 +23,6 @@ type ProjectionUsage struct {
 	Space      string `json:"index_space"`
 	Generation string `json:"generation,omitempty"`
 	Nodes      int64  `json:"nodes,omitempty"`
-	Entries    int64  `json:"search_entries,omitempty"`
-	Unused     int64  `json:"unused_vectors,omitempty"`
-	Bytes      int64  `json:"estimated_bytes,omitempty"`
 }
 
 type Garbage struct {
@@ -42,8 +39,6 @@ type GCReport struct {
 	Retained int       `json:"live_generations"`
 	Eligible int       `json:"eligible"`
 	Removed  int       `json:"removed"`
-	Unused   int64     `json:"unused_vectors"`
-	Bytes    int64     `json:"estimated_reclaimable_bytes"`
 	Items    []Garbage `json:"items"`
 }
 
@@ -114,16 +109,14 @@ func Collect(ctx context.Context, store ProjectionStore, apply bool) (GCReport, 
 		}
 		if item.Eligible {
 			out.Eligible++
-			out.Bytes += item.Bytes
 		}
-		out.Unused += item.Unused
 		out.Items = append(out.Items, item)
 	}
 	out.Orphans = len(orphans)
 	entries.Unused = unused
 	// Persist first observations even during a report. Retention starts
 	// when absence was observed, never from an old index creation date.
-	if err := writeJSON(path, entries); err != nil {
+	if err := writeRecord(path, entries); err != nil {
 		return out, err
 	}
 	if apply {
@@ -147,7 +140,7 @@ func Collect(ctx context.Context, store ProjectionStore, apply bool) (GCReport, 
 			delete(entries.Unused, item.Space+"/"+item.Generation)
 		}
 		if out.Removed > 0 {
-			err = writeJSON(path, entries)
+			err = writeRecord(path, entries)
 		}
 	}
 	return out, err
@@ -158,7 +151,7 @@ func retention(v ProjectionUsage, refs []registryEntry, now time.Time) (string, 
 	if len(refs) == 0 {
 		return "ORPHANED", zero, 0
 	}
-	if v.Space == "" || (v.Generation != "" && !validUUID(v.Generation)) || (v.Generation == "" && v.Unused <= 0) {
+	if v.Space == "" || !validUUID(v.Generation) {
 		return "CONFLICT", zero, 0
 	}
 	var missing time.Time
@@ -173,17 +166,15 @@ func retention(v ProjectionUsage, refs []registryEntry, now time.Time) (string, 
 			}
 			continue
 		}
-		if e.Generation == v.Generation && v.Generation != "" {
+		if e.Generation == v.Generation {
 			return "LIVE", zero, 0
 		}
-		if v.Generation != "" {
-			pinned, err := releasePinned(e.Path, v.Space, v.Generation)
-			if err != nil {
-				return "CONFLICT", zero, 0
-			}
-			if pinned {
-				return "LIVE", zero, 0
-			}
+		pinned, err := releasePinned(e.Path, v.Space, v.Generation)
+		if err != nil {
+			return "CONFLICT", zero, 0
+		}
+		if pinned {
+			return "LIVE", zero, 0
 		}
 		if e.Status == "PROCESSING" || processing(e.Path, now) {
 			return "PROCESSING", zero, 0
@@ -194,9 +185,6 @@ func retention(v ProjectionUsage, refs []registryEntry, now time.Time) (string, 
 	}
 	if !missing.IsZero() {
 		return "MISSING", missing, 30 * 24 * time.Hour
-	}
-	if v.Generation == "" {
-		return "UNUSED_VECTORS", zero, 24 * time.Hour
 	}
 	return "OBSOLETE", zero, 24 * time.Hour
 }
@@ -232,14 +220,10 @@ func releasePinned(root, space, generation string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		for _, id := range []string{"neo4j", "pgvector"} {
-			a, ok := s.Adapters[id]
-			if !ok {
-				continue
-			}
+		if a, ok := s.Adapters["neo4j"]; ok {
 			var ref receiptInfo
-			if json.Unmarshal(a.Data, &ref) != nil || ref.Space == "" || !validUUID(ref.Generation) {
-				return false, fmt.Errorf("invalid %s receipt", id)
+			if wire.Decode(a.Data, &ref) != nil || ref.Space == "" || !validUUID(ref.Generation) {
+				return false, fmt.Errorf("invalid neo4j receipt")
 			}
 			if ref.Space == space && ref.Generation == generation {
 				return true, nil

@@ -7,6 +7,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Only link to a current section when it still contains the cited edition.
@@ -66,7 +68,7 @@ func renderKnowledge(dir *os.Root, files map[string][]byte, g delta, review Revi
 	c := g.counts()
 	fmt.Fprintf(&index, "# %s\n\nArtefakty %d · Wzmianki %d · Twierdzenia %d · Relacje %d · Dowody %d\n\n", title, c.Artifacts, c.Mentions, c.Assertions, c.Relations, c.Evidence)
 	if preview {
-		fmt.Fprintf(&index, "[Propozycja JSON](../../changes/%s.json) · [%s r%d](../../../documents/%s/index.md)\n\n", review.Change, plain(g.Run.DocumentID), g.Run.Revision, g.Run.DocumentID)
+		fmt.Fprintf(&index, "[Propozycja FlatBuffers](../../changes/%s.gfb) · [%s r%d](../../../documents/%s/index.md)\n\n", review.Change, plain(g.Run.DocumentID), g.Run.Revision, g.Run.DocumentID)
 	}
 	items := slices.Clone(g.Artifacts)
 	slices.SortFunc(items, func(a, b artifact) int {
@@ -126,7 +128,7 @@ func renderKnowledge(dir *os.Root, files map[string][]byte, g delta, review Revi
 			fmt.Fprintf(&body, "**Inne nazwy** · %s\n\n", plain(strings.Join(a.Aliases, ", ")))
 		}
 		if !preview {
-			fmt.Fprintf(&body, "[Artefakt JSON](%s.json)\n\n", a.ID)
+			fmt.Fprintf(&body, "[Artefakt FlatBuffers](%s.gfb)\n\n", a.ID)
 		}
 		list := func(heading string, lines []string) {
 			if len(lines) == 0 {
@@ -181,7 +183,7 @@ func (v *View) inferenceCards(dir *os.Root, files, previous map[string][]byte) e
 	originals := v.Entities
 	v = v.withStructure()
 	for _, n := range originals {
-		old, err := dir.ReadFile(n.Card)
+		old, err := wire.Read(dir, n.Card)
 		if err != nil {
 			return err
 		}

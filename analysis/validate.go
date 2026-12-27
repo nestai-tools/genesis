@@ -2,18 +2,17 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
-	"math"
 	"os"
 	"path"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
@@ -28,12 +27,8 @@ type ValidateOptions struct {
 // ValidationIndex reports work done in a disposable generation. Never return
 // a database receipt that could be mistaken for an active workspace index.
 type ValidationIndex struct {
-	Model    string `json:"model"`
-	Nodes    int    `json:"nodes"`
-	Edges    int    `json:"edges"`
-	Entries  int    `json:"search_entries"`
-	Embedded int    `json:"embedded"`
-	Reused   int    `json:"reused"`
+	Nodes int `json:"nodes"`
+	Edges int `json:"edges"`
 }
 
 type ValidationStep struct {
@@ -64,25 +59,21 @@ type QueryCheck struct {
 	FullIDs     []string `json:"full_ids,omitempty"`
 }
 type ValidationResult struct {
-	Status           string               `json:"status"`
-	Steps            []ValidationStep     `json:"incremental"`
-	Full             ValidationStep       `json:"full"`
-	Repeat           ValidationStep       `json:"repeat"`
-	NoCommit         bool                 `json:"unchanged_head"`
-	Published        string               `json:"published_views"`
-	Files            int                  `json:"files"`
-	Documents        int                  `json:"document_files"`
-	Digest           string               `json:"files_sha256"`
-	FullDigest       string               `json:"full_files_sha256"`
-	Fingerprint      *indexes.Fingerprint `json:"indexes,omitempty"`
-	FullFingerprint  *indexes.Fingerprint `json:"full_indexes,omitempty"`
-	MatchedVectors   int                  `json:"matched_vectors,omitempty"`
-	OutsideTolerance int                  `json:"vectors_outside_tolerance"`
-	Tolerance        float64              `json:"cosine_tolerance,omitempty"`
-	MaxDistance      float64              `json:"max_cosine_distance"`
-	Limit            int                  `json:"query_limit"`
-	Queries          []QueryCheck         `json:"queries,omitempty"`
-	Differences      []string             `json:"differences"`
+	Status          string               `json:"status"`
+	Steps           []ValidationStep     `json:"incremental"`
+	Full            ValidationStep       `json:"full"`
+	Repeat          ValidationStep       `json:"repeat"`
+	NoCommit        bool                 `json:"unchanged_head"`
+	Published       string               `json:"published_views"`
+	Files           int                  `json:"files"`
+	Documents       int                  `json:"document_files"`
+	Digest          string               `json:"files_sha256"`
+	FullDigest      string               `json:"full_files_sha256"`
+	Fingerprint     *indexes.Fingerprint `json:"indexes,omitempty"`
+	FullFingerprint *indexes.Fingerprint `json:"full_indexes,omitempty"`
+	Limit           int                  `json:"query_limit"`
+	Queries         []QueryCheck         `json:"queries,omitempty"`
+	Differences     []string             `json:"differences"`
 }
 
 type replayLane struct {
@@ -102,7 +93,7 @@ func (l *replayLane) close() error {
 
 func buildKnowledge(ctx context.Context, r *workspace.Replay, full bool, step *ValidationStep) error {
 	start := time.Now()
-	p, err := ProjectKnowledge(ctx, r.Root(), false, full)
+	p, err := projectKnowledge(ctx, r.Root(), false, full, viewFormat(r.LegacyView("projections")))
 	step.ProjectionMS = time.Since(start).Milliseconds()
 	step.Snapshot, step.Pages, step.Built, step.Reused = p.Snapshot, p.Pages, p.Built, p.Reused
 	step.Changed, step.Removed = len(p.Changed), len(p.Removed)
@@ -131,13 +122,13 @@ func (l *replayLane) apply(ctx context.Context, sha string, full bool, opts Vali
 			if err = ctx.Err(); err != nil {
 				return s, err
 			}
-			name := fmt.Sprintf("projection-inputs/enhanced-document/%s/r%d/structure.json", doc.ID, doc.LatestRevision)
-			if _, err := dir.Stat(name); os.IsNotExist(err) {
+			name := fmt.Sprintf("projection-inputs/enhanced-document/%s/r%d/structure.gfb", doc.ID, doc.LatestRevision)
+			if _, err := wire.Stat(dir, name); os.IsNotExist(err) {
 				continue
 			} else if err != nil {
 				return s, err
 			}
-			if _, err = Project(l.Root(), doc.ID); err != nil {
+			if _, err = savedView(l.Root(), doc.ID, false, viewFormat(l.LegacyView("documents/"+doc.ID))); err != nil {
 				return s, err
 			}
 		}
@@ -158,7 +149,7 @@ func (l *replayLane) apply(ctx context.Context, sha string, full bool, opts Vali
 			return s, fmt.Errorf("missing or stale document Markdown for %s", d.ID)
 		}
 	}
-	v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+	v, err := inv.view(ctx, dir)
 	if err != nil {
 		return s, err
 	}
@@ -181,11 +172,6 @@ func (l *replayLane) apply(ctx context.Context, sha string, full bool, opts Vali
 		}
 		if opts.Progress != nil {
 			opts.Progress(fmt.Sprintf("  Neo4j · %d nodes · %d edges", len(l.dataset.Nodes), len(l.dataset.Edges)))
-			l.dataset.Progress = func(done, total int) {
-				if total > 0 && (done == 0 || done == total || done*10/total != (done-1)*10/total) {
-					opts.Progress(fmt.Sprintf("  Qwen3 · %d/%d batches", done, total))
-				}
-			}
 		}
 		start = time.Now()
 		idx, err := l.trial.Build(ctx, l.dataset)
@@ -193,7 +179,7 @@ func (l *replayLane) apply(ctx context.Context, sha string, full bool, opts Vali
 			return s, err
 		}
 		s.IndexMS = time.Since(start).Milliseconds()
-		s.Index = &ValidationIndex{Model: idx.Model, Nodes: idx.Nodes, Edges: idx.Edges, Entries: idx.Entries, Embedded: idx.Embedded, Reused: idx.Reused}
+		s.Index = &ValidationIndex{Nodes: idx.Nodes, Edges: idx.Edges}
 	}
 	return s, nil
 }
@@ -245,7 +231,7 @@ func fileHashes(root string) (map[string]string, error) {
 					return nil
 				}
 				switch p[2] {
-				case "manifest.json", "content.md", "extraction.json", "validation.json", "index.md":
+				case "manifest.gfb", "validation.gfb", "extraction.gfb", "manifest.json", "content.md", "extraction.json", "validation.json", "index.md":
 				default:
 					if path.Dir(p[2]) != "sections" || !strings.HasSuffix(name, ".md") {
 						return nil
@@ -267,8 +253,8 @@ func fileHashes(root string) (map[string]string, error) {
 }
 
 func compareFiles(a, b map[string]string, r *ValidationResult) {
-	left, _ := json.Marshal(a)
-	right, _ := json.Marshal(b)
+	left, _ := wire.Marshal(a)
+	right, _ := wire.Marshal(b)
 	r.Files, r.Digest, r.FullDigest = len(a), digest(left), digest(right)
 	for name, hash := range a {
 		if strings.HasPrefix(name, "documents/") {
@@ -293,7 +279,7 @@ func (l *replayLane) probe(ctx context.Context, q, via string, n int) (QueryChec
 	if via == "markdown" {
 		hits = l.dataset.Lookup(q, n, false)
 	} else {
-		hits, err = l.trial.Search(ctx, q, n, via == "pgvector")
+		hits, err = l.trial.Search(ctx, q, n)
 	}
 	if err != nil {
 		return result, err
@@ -314,7 +300,7 @@ func (l *replayLane) probe(ctx context.Context, q, via string, n int) (QueryChec
 		result.IDs = append(result.IDs, hits[i].ID)
 		hits[i].Score = 0
 	}
-	raw, err := json.Marshal(hits)
+	raw, err := wire.Marshal(hits)
 	result.Digest = digest(raw)
 	return result, err
 }
@@ -355,7 +341,7 @@ func (r *ValidationResult) compare(ctx context.Context, a, b *replayLane, opts V
 	}
 	modes := []string{"markdown"}
 	if opts.Indexes {
-		modes = append(modes, "pgvector", "both")
+		modes = append(modes, indexes.Backend)
 		left, err := a.trial.Fingerprint(ctx)
 		if err != nil {
 			return err
@@ -371,17 +357,7 @@ func (r *ValidationResult) compare(ctx context.Context, a, b *replayLane, opts V
 		if left.Edges != right.Edges {
 			r.Differences = append(r.Differences, "Neo4j edges")
 		}
-		if left.Entries != right.Entries {
-			r.Differences = append(r.Differences, "pgvector entries")
-		}
-		r.Tolerance = indexes.VectorTolerance
-		r.MatchedVectors, r.OutsideTolerance, r.MaxDistance, err = a.trial.CompareVectors(ctx, b.trial)
-		if err != nil {
-			return err
-		}
-		if r.MatchedVectors != last.Index.Entries || r.MatchedVectors != r.Full.Index.Entries || math.IsNaN(r.MaxDistance) || r.OutsideTolerance > 0 {
-			r.Differences = append(r.Differences, "pgvector embeddings")
-		}
+
 	}
 	if len(opts.Queries) == 0 {
 		opts.Queries = []string{a.prev.Artifacts[0].Label}

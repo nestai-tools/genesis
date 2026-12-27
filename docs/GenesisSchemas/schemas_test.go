@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -61,6 +62,22 @@ func TestDocumentedExample(t *testing.T) {
 		}
 		if err := json.Unmarshal(data, &record); err != nil {
 			t.Fatal(err)
+		}
+		frame, err := wire.FromJSON(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fromFrame := record
+		fromFrame.Run.Stage = ""
+		if err := schemas.Decode(name, frame, &fromFrame); err != nil || fromFrame != record {
+			t.Fatalf("wrong native record %s: %v", name, err)
+		}
+		bad, err := wire.Marshal(map[string]string{"schema": "invalid"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := schemas.Decode(name, bad, &fromFrame); err == nil || fromFrame != record {
+			t.Fatalf("invalid record modified destination for %s", name)
 		}
 		schema, err := schemas.Response(record.Run.Stage)
 		if err != nil {

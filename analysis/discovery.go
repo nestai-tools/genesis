@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -94,7 +95,7 @@ func discoveryView(ctx context.Context, dir *os.Root, inv *inventory) (*View, er
 	if err := inv.checkCoverage(dir, known, docs); err != nil {
 		return nil, err
 	}
-	return makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+	return inv.view(ctx, dir)
 }
 
 // Inspect membership locally. Only Structural Discovery asks a model about
@@ -370,7 +371,7 @@ func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups [
 }
 
 func (v *View) loadDiscovery(dir *os.Root) error {
-	data, err := dir.ReadFile(discoveryPath(v.base) + "report.json")
+	data, err := wire.Read(dir, discoveryPath(v.base)+"report.gfb")
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -449,11 +450,13 @@ func publishDiscovery(ctx context.Context, dir *os.Root, lock *workspace.Revisio
 	base := discoveryPath(r.Snapshot)
 	previous := map[string][]byte{}
 	if v.discovery != nil {
-		for _, file := range []string{"report.json", "index.md"} {
-			previous[base+file], err = dir.ReadFile(base + file)
+		for _, file := range []string{"report.gfb", "index.md"} {
+			key := base + file
+			original, err := wire.Read(dir, key)
 			if err != nil {
 				return err
 			}
+			previous[wire.PriorName(key, original)] = original
 		}
 	}
 	if err := v.applyDiscovery(dir, r, data); err != nil {
@@ -462,7 +465,7 @@ func publishDiscovery(ctx context.Context, dir *os.Root, lock *workspace.Revisio
 	if err := v.loadSynthesis(dir, "", nil); err != nil {
 		return err
 	}
-	files := map[string][]byte{base + "report.json": data, base + "index.md": r.markdown(v)}
+	files := map[string][]byte{base + "report.gfb": data, base + "index.md": r.markdown(dir, v)}
 	if err := v.inferenceCards(dir, files, previous); err != nil {
 		return err
 	}
@@ -476,12 +479,12 @@ func publishDiscovery(ctx context.Context, dir *os.Root, lock *workspace.Revisio
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return lock.PublishKnowledge("knowledge: review inferred relations", files, previous, workspace.ProjectionFiles{Next: next, Previous: prior})
+	return publishLocal(ctx, dir, lock, "knowledge: review inferred relations", files, previous, workspace.ProjectionFiles{Next: next, Previous: prior})
 }
 
-func (r *DiscoveryReport) markdown(v *View) []byte {
+func (r *DiscoveryReport) markdown(dir *os.Root, v *View) []byte {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Relation Discovery · %d\n\n[Indeks wiedzy](../../index.md) · [Raport JSON](report.json)", len(r.Proposals))
+	fmt.Fprintf(&b, "# Relation Discovery · %d\n\n[Indeks wiedzy](../../index.md) · [Raport FlatBuffers](report.gfb)", len(r.Proposals))
 	if r.Fallback != nil {
 		fmt.Fprintf(&b, " · Fallback %s (%d groups)", plain(r.Fallback.Model), len(r.FallbackGroups))
 	}
@@ -498,7 +501,7 @@ func (r *DiscoveryReport) markdown(v *View) []byte {
 			sources, _ = p.support(p.Via, v.Rows[p.Via])
 		}
 		for _, c := range sources {
-			fmt.Fprintf(&b, "- [%s r%d](../../evidence/%s.json) · %s\n", plain(c.DocumentID), c.Revision, c.ID, plain(c.Quote))
+			fmt.Fprintf(&b, "- [%s r%d](../../evidence/%s%s) · %s\n", plain(c.DocumentID), c.Revision, c.ID, evidenceFormat(dir, c.ID).ext(), plain(c.Quote))
 		}
 		for _, d := range p.History {
 			fmt.Fprintf(&b, "\n**%s · %s** · %s\n", d.Actor, d.Decision, plain(d.Reason))

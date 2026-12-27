@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -22,6 +22,7 @@ type View struct {
 	annotations           []RefinementProposal
 	Snapshot              string
 	base                  string
+	catalogFormat         viewFormat
 	relationSnapshot      string
 	Structural            *StructuralReport
 	structuralFingerprint string
@@ -78,10 +79,11 @@ type TopicSection struct {
 }
 type Citation struct {
 	evidence
-	Block    int    `json:"block,omitempty"`
-	Section  string `json:"section,omitempty"`
-	Path     string `json:"path,omitempty"`
-	Archived bool   `json:"archived"`
+	archiveFormat viewFormat
+	Block         int    `json:"block,omitempty"`
+	Section       string `json:"section,omitempty"`
+	Path          string `json:"path,omitempty"`
+	Archived      bool   `json:"archived"`
 }
 type Fact struct {
 	StructuralIndex string      `json:"structural_index,omitempty"`
@@ -130,6 +132,19 @@ type edition struct {
 }
 
 func makeView(ctx context.Context, dir *os.Root, g delta, pending *DecisionLog, update edition, passages map[string][]passage) (*View, error) {
+	return buildView(ctx, dir, g, pending, update, passages, nil, nil)
+}
+
+// readInventory already validated these receipts under this revision lock.
+// Reuse that data only for the corresponding immutable inventory.
+func (inv *inventory) view(ctx context.Context, dir *os.Root) (*View, error) {
+	return inv.viewWithSchema(ctx, dir, nil)
+}
+func (inv *inventory) viewWithSchema(ctx context.Context, dir *os.Root, schema *SchemaBundle) (*View, error) {
+	return buildView(ctx, dir, inv.graph, nil, edition{}, nil, inv.receipts, schema)
+}
+
+func buildView(ctx context.Context, dir *os.Root, g delta, pending *DecisionLog, update edition, passages map[string][]passage, receipts map[string]DecisionLog, schema *SchemaBundle) (*View, error) {
 	if passages == nil {
 		passages = map[string][]passage{}
 	}
@@ -168,6 +183,15 @@ func makeView(ctx context.Context, dir *os.Root, g delta, pending *DecisionLog, 
 			return nil, err
 		}
 	}
+	// A review publishes all materialized evidence in the native format.
+	// A source replacement alone leaves the original catalog untouched.
+	if pending == nil {
+		for _, c := range quotes {
+			if c.Archived {
+				c.archiveFormat = evidenceFormat(dir, c.ID)
+			}
+		}
+	}
 	related := map[string]map[string]bool{}
 	add := func(id string, f Fact) {
 		v.Rows[id] = append(v.Rows[id], f)
@@ -201,7 +225,7 @@ func makeView(ctx context.Context, dir *os.Root, g delta, pending *DecisionLog, 
 			add(r.Target, f)
 		}
 	}
-	if err := v.reviews(dir, pending); err != nil {
+	if err := v.reviews(dir, pending, receipts); err != nil {
 		return nil, err
 	}
 	for id, n := range v.ByID {
@@ -233,19 +257,32 @@ func makeView(ctx context.Context, dir *os.Root, g delta, pending *DecisionLog, 
 		}
 		slices.Sort(v.Sections[i].Entities)
 	}
-	raw, err := json.Marshal([]any{v.Entities, v.Rows, v.Sections})
+	// A review publishes the complete canonical catalog in one transaction.
+	// Keep snapshot keys for unmigrated catalogs so that existing reviews,
+	// events and chronology remain addressable until the next acceptance.
+	if pending == nil && len(g.Evidence) > 0 {
+		v.catalogFormat = evidenceFormat(dir, g.Evidence[0].ID)
+	}
+	v.base, err = v.snapshotDigest([]any{v.Entities, v.Rows, v.Sections})
 	if err != nil {
 		return nil, err
 	}
-	v.base = digest(raw)
 	v.Snapshot = v.base
 	if err := v.loadDiscovery(dir); err != nil {
 		return nil, err
 	}
-	if err := v.loadSynthesis(dir, "", nil); err != nil {
+	if err := v.loadSynthesisWithSchema(dir, "", nil, schema); err != nil {
 		return nil, err
 	}
 	return v, nil
+}
+
+func (v *View) snapshotDigest(value any) (string, error) {
+	if v.catalogFormat == legacyViews {
+		raw, err := json.Marshal(value)
+		return digest(raw), err
+	}
+	return wire.Digest(value)
 }
 
 func compareFact(a, b Fact) int {
@@ -280,7 +317,7 @@ func (v *View) locate(dir *os.Root, id string, list []*Citation, staged *structu
 			return err
 		}
 	}
-	links := map[int][]blockLink{}
+	sectionByBlock := make([]int, len(s.blocks)+1)
 	offset := len(v.Sections)
 	for i, sec := range st.Sections {
 		file := fmt.Sprintf("documents/%s/sections/%04d.md", id, i+1)
@@ -295,7 +332,7 @@ func (v *View) locate(dir *os.Root, id string, list []*Citation, staged *structu
 			v.layouts[file] = sec.Layout
 		}
 		for _, b := range s.blocks[sec.First-1 : sec.Last] {
-			links[b.Fragment] = append(links[b.Fragment], blockLink{b, i})
+			sectionByBlock[b.ID] = i
 			if v.passages != nil {
 				var page int
 				if s.rev.Format == "pdf" && s.rev.TeX == "" {
@@ -312,37 +349,35 @@ func (v *View) locate(dir *os.Root, id string, list []*Citation, staged *structu
 		if c.SourceSHA != s.rev.SHA256 || c.Revision != s.rev.Number {
 			continue
 		}
-		for _, b := range links[c.Fragment] {
-			if b.Start <= c.Start && c.Start < c.End && c.End <= b.End && s.fragments[c.Fragment-1].Text[c.Start:c.End] == c.Quote {
-				sec := v.Sections[offset+b.section]
-				c.Block, c.Section, c.Path, c.Archived = b.ID, sec.Title, sec.Path, false
-				break
-			}
-		}
-		if c.Archived {
+		block := s.evidenceBlock(c.evidence)
+		if block == 0 {
 			return fmt.Errorf("cannot locate accepted evidence %s in %s", c.ID, id)
 		}
+		sec := v.Sections[offset+sectionByBlock[block]]
+		c.Block, c.Section, c.Path, c.Archived = block, sec.Title, sec.Path, false
 	}
 	return nil
 }
 
-func (v *View) reviews(dir *os.Root, pending *DecisionLog) error {
-	files, err := fs.Glob(dir.FS(), "knowledge/accepted/*.json")
+func (v *View) reviews(dir *os.Root, pending *DecisionLog, receipts map[string]DecisionLog) error {
+	files, err := wire.Glob(dir, "knowledge/accepted/*.gfb")
 	if err != nil {
 		return err
 	}
 	if pending != nil {
-		files = append(files, "knowledge/accepted/"+pending.Change+".json")
+		files = append(files, "knowledge/accepted/"+pending.Change+".gfb")
 	}
 	slices.Sort(files)
 	for _, file := range slices.Compact(files) {
-		id := strings.TrimSuffix(path.Base(file), ".json")
+		id := strings.TrimSuffix(path.Base(file), ".gfb")
 		if !changeID.MatchString(id) {
 			return fmt.Errorf("invalid receipt %s", file)
 		}
 		var log DecisionLog
 		if pending != nil && pending.Change == id {
 			log = *pending
+		} else if cached, ok := receipts[id]; ok {
+			log = cached
 		} else {
 			log, err = readLog(dir, id)
 			if err != nil {
@@ -384,10 +419,18 @@ func (v *View) statement(f Fact) string {
 		return name + " → " + f.Predicate + " → " + v.ByID[f.Target].Label
 	}
 }
+func evidenceFormat(dir *os.Root, id string) viewFormat {
+	file, err := wire.Stat(dir, "knowledge/evidence/"+id+wire.Extension)
+	if err == nil && strings.HasSuffix(file.Name(), ".json") {
+		return legacyViews
+	}
+	return nativeViews
+}
+
 func (c Citation) address(prefix string) string {
 	address := fmt.Sprintf("%s r%d · fragment %d · bajty %d–%d", plain(c.DocumentID), c.Revision, c.Fragment, c.Start, c.End)
 	if c.Archived {
-		return fmt.Sprintf("[%s · archiwum](%sknowledge/evidence/%s.json)", address, prefix, c.ID)
+		return fmt.Sprintf("[%s · archiwum](%sknowledge/evidence/%s%s)", address, prefix, c.ID, c.archiveFormat.ext())
 	}
 	return fmt.Sprintf("[%s · blok %d](%s%s)", address, c.Block, prefix, c.Path)
 }

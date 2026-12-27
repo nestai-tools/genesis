@@ -286,3 +286,30 @@ func TestParallelMergeStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchPlanningProgress(t *testing.T) {
+	s := fixture(0)
+	s.Progress.Stage = "analyze.knowledge"
+	s.Progress.Workers = 2
+	s.Progress.PlanningBatches = true
+	s.Progress.Tasks = []analysis.TaskProgress{
+		{ID: "secret-a", Total: 35, Cells: strings.Repeat("q", 35)},
+		{ID: "secret-b"},
+	}
+	m := &model{ctx: t.Context(), width: 108, height: 36}
+	m.Update(snapshot{state: s, changed: true})
+	view := func() string { return ansi.Strip(m.screen()) }
+	if got := view(); !strings.Contains(got, "Batch plan · 1/2 documents · 35 batches") || !strings.Contains(got, "awaiting plan") || strings.Contains(got, "0.0%") {
+		t.Fatal(got)
+	}
+	m.Update(tea.KeyPressMsg{Code: 'b'})
+	if got := view(); !strings.Contains(got, "1/2 documents") || strings.Contains(got, "Waiting for a batch plan") {
+		t.Fatal(got)
+	}
+	s.Progress.PlanningBatches = false
+	s.Progress.Tasks[1] = analysis.TaskProgress{ID: "secret-b", Total: 5, Cells: "qqqqq"}
+	m.Update(snapshot{state: s, changed: true})
+	if got := view(); !strings.Contains(got, "0 / 40 batches") || !strings.Contains(got, "40 queued") || !strings.Contains(got, "▁▁ ▁▁") {
+		t.Fatal(got)
+	}
+}

@@ -32,7 +32,7 @@ func TestValidationTrialIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := a.Build(ctx, &data)
-	if err != nil || s.Reused != 1 {
+	if err != nil || s.Nodes != 2 || s.Edges != 1 || s.Backend != Backend {
 		t.Fatal(err, s)
 	}
 	data.Edges[0].Evidence = "b"
@@ -44,16 +44,13 @@ func TestValidationTrialIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	right, err := b.Fingerprint(ctx)
-	if err != nil || left.Edges == right.Edges || left.Nodes != right.Nodes || left.Entries != right.Entries {
+	if err != nil || left.Edges == right.Edges || left.Nodes != right.Nodes {
 		t.Fatal("fingerprint mismatch", err, left, right)
-	}
-	if n, outside, d, err := a.CompareVectors(ctx, b); err != nil || n != 1 || outside != 0 || d > VectorTolerance {
-		t.Fatal(err, n, outside, d)
 	}
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.Search(ctx, "Zegarek", 2, true); err != nil {
+	if _, err := b.Search(ctx, "Zegarek", 2); err != nil {
 		t.Fatal(err)
 	}
 	usage, err := b.runtime.Inventory(ctx)
@@ -73,10 +70,7 @@ func TestUnbuiltTrialCannotReadOrDropActiveIndexes(t *testing.T) {
 	if _, err := trial.Fingerprint(ctx); err != errNoTrial {
 		t.Fatal(err)
 	}
-	if _, _, _, err := trial.CompareVectors(ctx, nil); err != errNoTrial {
-		t.Fatal(err)
-	}
-	if _, err := trial.Search(ctx, "test", 1, false); err != errNoTrial {
+	if _, err := trial.Search(ctx, "test", 1); err != errNoTrial {
 		t.Fatal(err)
 	}
 	if err := trial.Close(); err != nil {

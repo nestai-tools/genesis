@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,7 +8,26 @@ import (
 	"time"
 
 	"github.com/nestai-tools/genesis/internal/platform"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
+
+// MarkdownDB is disposable and local to this checkout. The registry only
+// notes file presence. A full freshness check belongs to project sqlite.
+const MarkdownDB = ".genesis/markdown.sqlite"
+
+func hasMarkdownDB(root string) bool {
+	d, err := os.OpenRoot(root)
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	base, err := d.Lstat(".genesis")
+	if err != nil || !base.IsDir() {
+		return false
+	}
+	f, err := d.Lstat(MarkdownDB)
+	return err == nil && f.Mode().IsRegular() && f.Size() > 0
+}
 
 // Only the fields needed for local diagnostics and generation retention.
 // workspace_id in legacy receipts is the physical database namespace.
@@ -18,7 +36,6 @@ type receiptInfo struct {
 	Generation string `json:"generation"`
 	Head       string `json:"git_trees_sha256"`
 	Nodes      int    `json:"nodes"`
-	Entries    int    `json:"search_entries"`
 	Backend    string `json:"backend"`
 }
 
@@ -29,11 +46,11 @@ func readReceipt(root string) (receiptInfo, error) {
 		return v, err
 	}
 	defer d.Close()
-	raw, err := d.ReadFile(".genesis/indexes.json")
+	raw, err := wire.Read(d, ".genesis/indexes.gfb")
 	if err != nil {
 		return v, err
 	}
-	if json.Unmarshal(raw, &v) != nil || v.Space == "" || !validUUID(v.Generation) {
+	if wire.Decode(raw, &v) != nil || v.Space == "" || !validUUID(v.Generation) {
 		return v, errors.New("invalid index receipt")
 	}
 	return v, nil
@@ -45,12 +62,11 @@ func processing(root string, now time.Time) bool {
 		return false
 	}
 	defer d.Close()
-	data, err := d.ReadFile(".genesis/progress.json")
 	var p struct {
 		Phase   string
 		Updated time.Time `json:"updated_at"`
 	}
-	if err != nil || json.Unmarshal(data, &p) != nil {
+	if LoadProgress(d, &p) != nil {
 		return false
 	}
 	if p.Phase == "paused" || p.Phase == "running" {
@@ -65,6 +81,7 @@ func processing(root string, now time.Time) bool {
 }
 
 func (e *registryEntry) observe(now time.Time, checkHead bool) {
+	e.SQLite = false
 	e.Available = false
 	if err := e.check(); err != nil {
 		e.Status = "CONFLICT"
@@ -80,10 +97,14 @@ func (e *registryEntry) observe(now time.Time, checkHead bool) {
 	e.LastSeen = now
 	e.MissingSince = time.Time{}
 	e.Status = "UNINDEXED"
-	e.Generation, e.Nodes, e.Entries = "", 0, 0
+	e.SQLite = hasMarkdownDB(e.Path)
+	if e.SQLite {
+		e.Status = "LOCAL"
+	}
+	e.Generation, e.Nodes = "", 0
 	v, err := readReceipt(e.Path)
-	if err == nil && (v.Space == e.Space || e.InstanceID == "" && v.Space == legacySpace(e.Path)) {
-		e.Generation, e.Nodes, e.Entries = v.Generation, v.Nodes, v.Entries
+	if err == nil && v.Backend == "neo4j" && (v.Space == e.Space || e.InstanceID == "" && v.Space == legacySpace(e.Path)) {
+		e.Generation, e.Nodes = v.Generation, v.Nodes
 		e.Status = "READY"
 		if checkHead && (v.Head == "" || ProjectionHead(e.Path) != v.Head) {
 			e.Status = "STALE"
@@ -143,7 +164,7 @@ func RecordPublication(root, space, previous string, drop func() error) error {
 		return errors.New("cannot verify published workspace")
 	}
 	entries.put(e)
-	if err := writeJSON(path, entries); err != nil {
+	if err := writeRecord(path, entries); err != nil {
 		return err
 	}
 	if previous == "" || drop == nil {
@@ -184,10 +205,10 @@ func (r registry) attachMatching(e registryEntry) error {
 		if err != nil {
 			continue
 		}
-		data, err := source.ReadFile(".genesis/indexes.json")
+		data, err := wire.Read(source, ".genesis/indexes.gfb")
 		source.Close()
 		var receipt receiptInfo
-		if err != nil || json.Unmarshal(data, &receipt) != nil || receipt.Space != e.Space || !validUUID(receipt.Generation) || receipt.Head == "" {
+		if err != nil || wire.Decode(data, &receipt) != nil || receipt.Space != e.Space || !validUUID(receipt.Generation) || receipt.Head == "" {
 			continue
 		}
 		if ProjectionHead(e.Path) != receipt.Head || ProjectionHead(other.Path) != receipt.Head {
@@ -198,7 +219,10 @@ func (r registry) attachMatching(e registryEntry) error {
 			return err
 		}
 		defer target.Close()
-		err = Publish(target, ".genesis/indexes.json", data, true)
+		data, err = wire.Frame(data)
+		if err == nil {
+			err = Publish(target, ".genesis/indexes.gfb", data, true)
+		}
 		if os.IsExist(err) {
 			return nil
 		}

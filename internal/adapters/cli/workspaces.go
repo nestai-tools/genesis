@@ -13,8 +13,8 @@ import (
 )
 
 const linksUsage = "Usage: genesis workspace link <name> | unlink <name> | links [--workspace <owner>] [--json]"
-const registerUsage = "Usage: genesis workspace register [directory] [--name <name>] [--move | --copy]"
-const unregisterUsage = "Usage: genesis workspace unregister <name>"
+const registerUsage = "Usage: genesis workspace register [directory] [--name <name>] [--move | --copy] [--flatbuffers | --json]"
+const unregisterUsage = "Usage: genesis workspace unregister <name> [--flatbuffers | --json]"
 
 func runWorkspace(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
@@ -64,6 +64,7 @@ func runWorkspace(args []string, stdout, stderr io.Writer) int {
 		flags.SetOutput(stderr)
 		flags.Usage = func() { fmt.Fprintln(stderr, registerUsage) }
 		name := flags.String("name", "", "Name in the workspace registry.")
+		asJSON := flags.Bool("json", false, "Print the registration.")
 		move := flags.Bool("move", false, "Reattach a missing instance at a new path.")
 		copyFolder := flags.Bool("copy", false, "Register a separate local copy.")
 		directory, err := parseDirectory(flags, args[1:])
@@ -79,23 +80,30 @@ func runWorkspace(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "genesis workspace register: %v\n", err)
 			return 1
 		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, "workspace register", entry)
+		}
 		fmt.Fprintf(stdout, "Registered workspace %s at %s\n", entry.Name, entry.Path)
 		return 0
 	case "unregister":
 		flags := flag.NewFlagSet("genesis workspace unregister", flag.ContinueOnError)
 		flags.SetOutput(stderr)
 		flags.Usage = func() { fmt.Fprintln(stderr, unregisterUsage) }
-		if err := flags.Parse(args[1:]); err != nil {
+		asJSON := flags.Bool("json", false, "Print the removed alias.")
+		name, err := parseDirectory(flags, args[1:])
+		if err != nil {
 			return flagExitCode(err)
 		}
-		if flags.NArg() != 1 {
+		if name == "." {
 			flags.Usage()
 			return 2
 		}
-		name := flags.Arg(0)
 		if err := genesis.Unregister(name); err != nil {
 			fmt.Fprintf(stderr, "genesis workspace unregister: %v\n", err)
 			return 1
+		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, "workspace unregister", map[string]string{"name": name})
 		}
 		fmt.Fprintf(stdout, "Unregistered workspace %s\n", name)
 		return 0
@@ -136,18 +144,20 @@ func runListWorkspaces(stdout, stderr io.Writer, all, asJSON bool) int {
 		return 0
 	}
 	w := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "WORKSPACE\tSTATUS\tGRAPH\tRAG\tLAST SEEN\tPATH")
+	fmt.Fprintln(w, "WORKSPACE\tSTATUS\tSQLITE\tGRAPH\tLAST SEEN\tPATH")
 	for _, entry := range entries {
 		seen := "–"
 		if !entry.LastSeen.IsZero() {
 			seen = entry.LastSeen.Local().Format(time.DateTime)
 		}
-		graph, rag := "–", "–"
+		sqlite, graph := "–", "–"
+		if entry.SQLite {
+			sqlite = "yes"
+		}
 		if entry.Generation != "" {
 			graph = fmt.Sprint(entry.Nodes)
-			rag = fmt.Sprint(entry.Entries)
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", printable(entry.Name), entry.Status, graph, rag, seen, printable(entry.Path))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", printable(entry.Name), entry.Status, sqlite, graph, seen, printable(entry.Path))
 	}
 	w.Flush()
 	return 0
@@ -172,7 +182,7 @@ func runGC(args []string, out, stderr io.Writer) int {
 	if *asJSON {
 		return writeResultJSON(out, stderr, "gc", report)
 	}
-	fmt.Fprintf(out, "GENESIS GC · %d live generations · %d orphaned spaces · %d unused vectors\n", report.Retained, report.Orphans, report.Unused)
+	fmt.Fprintf(out, "GENESIS GC · %d live generations · %d orphaned spaces\n", report.Retained, report.Orphans)
 	for _, item := range report.Items {
 		state := "protected"
 		if item.Eligible {
@@ -181,9 +191,9 @@ func runGC(args []string, out, stderr io.Writer) int {
 		if item.Removed {
 			state = "removed"
 		}
-		fmt.Fprintf(out, "%s %s · %.12s %.12s · %d nodes · %d entries · %d unused vectors\n", item.Reason, state, printable(item.Space), printable(item.Generation), item.Nodes, item.Entries, item.Unused)
+		fmt.Fprintf(out, "%s %s · %.12s %.12s · %d nodes\n", item.Reason, state, printable(item.Space), printable(item.Generation), item.Nodes)
 	}
-	fmt.Fprintf(out, "%d eligible · %d removed · %.1f MiB estimated PostgreSQL data\n", report.Eligible, report.Removed, float64(report.Bytes)/(1<<20))
+	fmt.Fprintf(out, "%d eligible · %d removed\n", report.Eligible, report.Removed)
 	if !*apply {
 		fmt.Fprintln(out, "Report only. Use genesis gc --apply to clean eligible data.")
 	}

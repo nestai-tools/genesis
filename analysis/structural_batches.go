@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Each original window remains the unit of evidence validation, even when
@@ -110,7 +112,7 @@ func (in structuralInput) applyStructuralPack(p structuralPack, stage string, re
 	next := slices.Clone(p)
 	if stage == structuralStage {
 		var reply struct{ Proposals []StructuralProposal }
-		if err := json.Unmarshal(raw, &reply); err != nil {
+		if err := wire.Decode(raw, &reply); err != nil {
 			return err
 		}
 		if len(reply.Proposals) != p.count() {

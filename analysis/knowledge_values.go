@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"encoding/json"
 	"regexp"
 	"strings"
 	"time"
@@ -87,13 +86,27 @@ func findLiterals(blocks []InputBlock) batchLiterals {
 const valueInstructions = `
 values lists normalized numbers and dates by block in source order. Check meaning, units and exceptions against the text. Confirm supported assertions as {"s":"subject key","p":"predicate","i":0,"e":0}, i indexing values for the cited block and e indexing evidence (both zero-based). Cite the full marked expression. Use ordinary assertions for other values. Never infer a fact from this list alone.`
 
+// Both the legacy model boundary (float64) and GNS1 (signed/unsigned)
+// must reject fractional, negative and out-of-range dictionary references.
+func literalIndex(v any) (int, bool) {
+	switch x := v.(type) {
+	case int64:
+		return int(x), x >= 0 && int64(int(x)) == x
+	case uint64:
+		return int(x), int(x) >= 0 && uint64(int(x)) == x
+	case float64:
+		return int(x), int(x) >= 0 && float64(int(x)) == x
+	}
+	return 0, false
+}
+
 // Expand local references before normal ownership, quote and domain checks.
-func (b batchLiterals) expand(data map[string][]map[string]json.RawMessage) error {
+func (b batchLiterals) expand(data map[string][]map[string]any) error {
 	citations := data["evidence"]
 	for j, c := range citations {
-		var block int
-		var quote string
-		if json.Unmarshal(c["block"], &block) != nil || json.Unmarshal(c["quote"], &quote) != nil {
+		block, ok := literalIndex(c["block"])
+		quote, valid := c["quote"].(string)
+		if !ok || !valid {
 			return knowledgeIssue("evidence", j, "invalid block or quotation")
 		}
 		if quote == "@full" && !strings.Contains(b.blocks[block], quote) {
@@ -101,32 +114,34 @@ func (b batchLiterals) expand(data map[string][]map[string]json.RawMessage) erro
 			if len(text) == 0 || len(text) > 600 {
 				return knowledgeIssue("evidence", j, "expected a supplied short block for @full")
 			}
-			c["quote"], _ = json.Marshal(text)
+			c["quote"] = text
 		}
 	}
 	for j, a := range data["assertions"] {
 		if a["i"] == nil {
 			continue
 		}
-		var e, i, block int
-		var quote string
-		if json.Unmarshal(a["e"], &e) != nil || e < 0 || e >= len(citations) {
+		e, ok := literalIndex(a["e"])
+		if !ok || e < 0 || e >= len(citations) {
 			return knowledgeIssue("assertions", j, "invalid zero-based evidence index")
 		}
 		c := citations[e]
-		if json.Unmarshal(c["block"], &block) != nil || json.Unmarshal(a["i"], &i) != nil || i < 0 || i >= len(b.spans[block]) {
+		block, ok := literalIndex(c["block"])
+		i, valid := literalIndex(a["i"])
+		if !ok || !valid || i < 0 || i >= len(b.spans[block]) {
 			return knowledgeIssue("assertions", j, "invalid local value index for cited block")
 		}
 		h := b.spans[block][i]
-		if err := json.Unmarshal(c["quote"], &quote); err != nil {
-			return err
+		quote, ok := c["quote"].(string)
+		if !ok {
+			return knowledgeIssue("assertions", j, "expected a quotation")
 		}
 		start := strings.Index(b.blocks[block], quote)
 		if start < 0 || h.start < start || h.end > start+len(quote) {
 			return knowledgeIssue("assertions", j, "quotation must include the selected expression")
 		}
-		value, _ := json.Marshal(h.value)
-		data["assertions"][j] = map[string]json.RawMessage{"subject": a["s"], "predicate": a["p"], "value": value, "evidence": a["e"]}
+		value := h.value
+		data["assertions"][j] = map[string]any{"subject": a["s"], "predicate": a["p"], "value": value, "evidence": a["e"]}
 	}
 	return nil
 }

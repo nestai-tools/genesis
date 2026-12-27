@@ -2,11 +2,11 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"slices"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/skills"
 )
@@ -47,27 +47,27 @@ type storedPath struct {
 
 func (c *structuralCache) save(f StructuralFinding) {
 	key := c.keys[f.Subject]
-	raw, _ := json.Marshal(storedPath{f, refinementHash(key, f)})
+	raw, _ := wire.Marshal(storedPath{f, refinementHash(key, f)})
 	// Batch checkpoints remain usable if this optional index cannot be written.
 	_ = workspace.Publish(c.dir, ".genesis/analysis/"+key+".hierarchy", raw, false)
 }
 
 func (in structuralInput) restorePath(cache *structuralCache, key string, g structuralGroup) (StructuralFinding, bool) {
 	var entry storedPath
-	raw, err := cache.dir.ReadFile(".genesis/analysis/" + key + ".hierarchy")
-	if err != nil || json.Unmarshal(raw, &entry) != nil {
+	raw, err := wire.Read(cache.dir, ".genesis/analysis/"+key+".hierarchy")
+	if err != nil || wire.Decode(raw, &entry) != nil {
 		return StructuralFinding{}, false
 	}
 	f := entry.Finding
 	if entry.Checksum != refinementHash(key, f) || len(f.History) != 1 || !validHistory(f.History) {
 		return StructuralFinding{}, false
 	}
-	proposal, _ := json.Marshal(map[string]any{"proposals": []StructuralProposal{f.StructuralProposal}})
+	proposal, _ := wire.Marshal(map[string]any{"proposals": []StructuralProposal{f.StructuralProposal}})
 	if schemas.Validate(structuralStage+".response", proposal) != nil || in.propose(&g, proposal) != nil || g.Findings[0].ID != f.ID || g.Findings[0].Source != f.Source || g.Findings[0].ParentSource != f.ParentSource {
 		return StructuralFinding{}, false
 	}
 	vote := f.History[0]
-	review, _ := json.Marshal(map[string]any{"verdicts": []structuralVerdict{{f.ID, vote.Decision, vote.Reason}}})
+	review, _ := wire.Marshal(map[string]any{"verdicts": []structuralVerdict{{f.ID, vote.Decision, vote.Reason}}})
 	if schemas.Validate(structuralStage+"-review.response", review) != nil || g.review(review) != nil {
 		return StructuralFinding{}, false
 	}

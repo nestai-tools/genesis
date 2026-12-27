@@ -3,12 +3,13 @@ package workspace
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func testRepo(t *testing.T) repository {
@@ -69,7 +70,7 @@ func TestPrivateIndexAndRollback(t *testing.T) {
 		t.Fatal(dup)
 	}
 	tagged := addTest(t, r, "book", "one\r\n", "more")
-	if tagged.Revision != 1 || tagged.Commit == "" || mustGit(t, r, "diff", "--name-only", "HEAD^", "HEAD") != "sources/book/metadata.json" {
+	if tagged.Revision != 1 || tagged.Commit == "" || mustGit(t, r, "diff", "--name-only", "HEAD^", "HEAD") != "sources/book/metadata.gfb" {
 		t.Fatal(tagged)
 	}
 	if after := mustGit(t, r, "status", "--porcelain"); before != after || mustGit(t, r, "show", ":user.txt") != "staged" {
@@ -131,7 +132,7 @@ func TestDocumentRevisionsAfterNativeGitOperations(t *testing.T) {
 	if got := addTest(t, r, "other", "Other"); got.Revision < 1 {
 		t.Fatal(got)
 	}
-	if _, err := os.Stat(filepath.Join(r.root, "sources/other/metadata.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(r.root, "sources/other/metadata.gfb")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -188,7 +189,7 @@ func TestMigrateRevisions(t *testing.T) {
 				doc.Revisions = append(doc.Revisions, rev)
 			}
 			meta := filepath.Join(r.root, "sources/book/metadata.json")
-			if err := writeJSON(meta, doc); err != nil {
+			if err := writeRecord(meta, doc); err != nil {
 				t.Fatal(err)
 			}
 			if tracked {
@@ -204,12 +205,12 @@ func TestMigrateRevisions(t *testing.T) {
 					t.Fatalf("r%d: %q %v", i+1, got, err)
 				}
 			}
-			raw, err := os.ReadFile(meta)
+			raw, err := os.ReadFile(filepath.Join(r.root, "sources/book/metadata.gfb"))
 			if err != nil {
 				t.Fatal(err)
 			}
 			var flat Document
-			if err := json.Unmarshal(raw, &flat); err != nil || len(flat.Revisions) != 0 || flat.Revision.Number != 2 || flat.Tags[0] != "legacy" {
+			if err := wire.Unmarshal(raw, &flat); err != nil || len(flat.Revisions) != 0 || flat.Revision.Number != 2 || flat.Tags[0] != "legacy" {
 				t.Fatal(string(raw))
 			}
 			if _, err := os.Stat(filepath.Join(r.root, "sources/book/revisions")); !os.IsNotExist(err) {

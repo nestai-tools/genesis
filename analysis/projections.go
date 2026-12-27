@@ -51,7 +51,8 @@ func groupPaths(folder string, keys []string) map[string]string {
 
 // Pages exposes the built-in definitions so hosts can compose additional
 // projections with them before calling projection.Build.
-func (v *View) Pages() []projection.Page {
+func (v *View) Pages() []projection.Page { return v.pages(nativeViews) }
+func (v *View) pages(format viewFormat) []projection.Page {
 	v = v.refined()
 	var pages []projection.Page
 	page := func(name string, input any, needs []string, render func(map[string]projection.Output) string) {
@@ -82,6 +83,28 @@ func (v *View) Pages() []projection.Page {
 		}
 		relations, timeline := "relationships/"+id+".md", "timeline/"+id+".md"
 		relationInput := []any{n.Label, edges, labels}
+		timelineInput := []any{n.Label, rows, labels}
+		// A later catalog migration can change link extensions without
+		// changing the cited facts. Keep those links in the render input.
+		if format == nativeViews {
+			var oldLinks []string
+			for _, f := range rows {
+				if f.Source.archiveFormat == legacyViews {
+					oldLinks = append(oldLinks, f.Source.ID)
+				}
+			}
+			for _, f := range inferred {
+				for _, c := range f.Sources {
+					if c.archiveFormat == legacyViews {
+						oldLinks = append(oldLinks, c.ID)
+					}
+				}
+			}
+			if len(oldLinks) > 0 {
+				timelineInput = append(timelineInput, oldLinks)
+				relationInput = append(relationInput, oldLinks)
+			}
+		}
 		if len(inferred) > 0 {
 			relationInput = append(relationInput, inferred)
 		}
@@ -95,7 +118,7 @@ func (v *View) Pages() []projection.Page {
 			b.WriteString(v.inferenceMarkdown(id))
 			return b.String()
 		})
-		page(timeline, []any{n.Label, rows, labels}, nil, func(_ map[string]projection.Output) string {
+		page(timeline, timelineInput, nil, func(_ map[string]projection.Output) string {
 			var b strings.Builder
 			b.WriteString(heading("Kolejność w tekście · " + n.Label))
 			fmt.Fprintf(&b, "%s · Kolejność wystąpień w każdym źródle może różnić się od czasu zdarzeń.\n", entryLink(n, "context"))
@@ -237,9 +260,13 @@ func (v *View) Pages() []projection.Page {
 			titles = append(titles, section.title)
 		}
 	}
-	page("index.md", []any{v.Snapshot, titles}, roots, func(deps map[string]projection.Output) string {
+	input := []any{v.Snapshot, titles}
+	if format != legacyViews {
+		input = append(input, "manifest"+format.ext())
+	}
+	page("index.md", input, roots, func(deps map[string]projection.Output) string {
 		var b strings.Builder
-		fmt.Fprintf(&b, "# Nawigacja po wiedzy\n\nArtefakty %d · Sekcje %d · [Manifest](manifest.json)\n\n", len(v.Entities), len(v.Sections))
+		fmt.Fprintf(&b, "# Nawigacja po wiedzy\n\nArtefakty %d · Sekcje %d · [Manifest](manifest%s)\n\n", len(v.Entities), len(v.Sections), format.ext())
 		for i, p := range roots {
 			fmt.Fprintf(&b, "- [%s](%s) · %s\n", titles[i], p, estimated(deps[p].Resource))
 		}

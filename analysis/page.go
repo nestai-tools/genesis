@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -70,7 +71,7 @@ func renderPage(ctx context.Context, dir *os.Root, ref PageRef) (PageImage, erro
 		return out, err
 	}
 	var meta workspace.PDFPages
-	if err = json.Unmarshal(raw, &meta); err != nil {
+	if err = wire.Decode(raw, &meta); err != nil {
 		return out, err
 	}
 	if ref.Page < 1 || ref.Page > meta.PageCount {
@@ -183,7 +184,7 @@ func withPages(t Task, refs []PageRef) Task {
 		fmt.Fprintf(&b, "%d -> %s/%d\n", i+1, r.Document, r.Page)
 	}
 	t.Prompt = b.String() + t.Prompt
-	raw, _ := json.Marshal(refs)
+	raw, _ := wire.Marshal(refs)
 	t.Ticket = digest(append([]byte(t.Ticket+"-visual-v1"), raw...))
 	return t
 }
@@ -198,7 +199,7 @@ func generateWithPages(ctx context.Context, dir *os.Root, generate Generate, t T
 	var request struct {
 		Pages []int `json:"request_pages"`
 	}
-	if json.Unmarshal(data, &request) != nil || request.Pages == nil {
+	if wire.Decode(data, &request) != nil || request.Pages == nil {
 		return data, nil
 	}
 	if len(request.Pages) == 0 || len(request.Pages) > 6 {

@@ -10,20 +10,21 @@ import (
 	"strings"
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // GenerationPlan travels with the caller. A preview never changes a revision,
 // even while a second agent reviews the draft. The token binds both passes.
 type GenerationPlan struct {
-	Revision int             `json:"revision"`
-	Intent   string          `json:"intent"`
-	Path     string          `json:"path,omitempty"`
-	Targets  []string        `json:"targets,omitempty"`
-	Budget   int             `json:"budget"`
-	Exclude  []string        `json:"exclude,omitempty"`
-	Draft    json.RawMessage `json:"draft"`
-	Findings []Finding       `json:"findings,omitempty"`
-	Token    string          `json:"token,omitempty"`
+	Revision int         `json:"revision"`
+	Intent   string      `json:"intent"`
+	Path     string      `json:"path,omitempty"`
+	Targets  []string    `json:"targets,omitempty"`
+	Budget   int         `json:"budget"`
+	Exclude  []string    `json:"exclude,omitempty"`
+	Draft    wire.Record `json:"draft"`
+	Findings []Finding   `json:"findings,omitempty"`
+	Token    string      `json:"token,omitempty"`
 }
 
 type graphDraft struct {
@@ -257,7 +258,7 @@ func (e Engine) propose(ctx context.Context, s *State, q Request, out Result) (R
 	}
 	var changes []GraphChange
 	var ids []string
-	var value json.RawMessage
+	var value Scalar
 	if q.Path == "" {
 		extra, changes, ids, err = stageAdditions(base, extra, packet, q, plan.Draft)
 		if err != nil {
@@ -274,7 +275,10 @@ func (e Engine) propose(ctx context.Context, s *State, q Request, out Result) (R
 		if err != nil {
 			return out, err
 		}
-		value, err = field.checkValue([]byte(proposal.Value))
+		if err := json.Unmarshal([]byte(proposal.Value), &value); err != nil {
+			return out, err
+		}
+		value, err = field.checkValue(value)
 		if err != nil {
 			return out, err
 		}
@@ -329,7 +333,7 @@ func (e Engine) propose(ctx context.Context, s *State, q Request, out Result) (R
 	}
 	out.Status = "applied"
 	if q.Path != "" {
-		q.Values = map[string]json.RawMessage{q.Path: value}
+		q.Values = map[string]Scalar{q.Path: value}
 		q.Actor = "ai"
 		return e.update(ctx, s, q, out, plan.Findings)
 	}

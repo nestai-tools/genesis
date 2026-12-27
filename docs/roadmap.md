@@ -13,22 +13,17 @@ Genesis obsługuje już drogę od importu przez analizę i zatwierdzenie wiedzy 
 
 ## Future roadmap
 
-### Weaviate jako opcjonalny silnik wyszukiwania
+### Trafność i czas wyszukiwania
 
-Obecny [RAG w Genesis](indexes.md) korzysta z PostgreSQL z pgvector i ParadeDB oraz z grafu Neo4j. Rozważymy [wyszukiwanie hybrydowe w Weaviate](https://docs.weaviate.io/weaviate/concepts/search/hybrid-search), jeśli duże zbiory lub wiele równoczesnych pytań będą wymagać niezależnego skalowania wyszukiwania. Na razie Genesis nie instaluje Weaviate i nie wysyła do niego danych.
+Genesis przeszukuje [lokalną projekcję Markdown](markdown.md) przez SQLite FTS5 Trigram lub pliki przez ripgrep. [Graf Neo4j](indexes.md) umożliwia nawigację po relacjach.
 
-**Jak sprawdzić, czy warto dodać usługę**
-
-1. Przygotować pytania o identyfikatory, nazwy, parafrazy i wiedzę rozproszoną w wielu dokumentach. Dla każdego pytania oznaczyć właściwe bloki oraz wymagane cytaty. Porównać silniki na tych samych wersjach tekstów i wektorach Qwen3.
-2. Przygotować próbny adapter [`SearchProvider`](../projection/indexes/retrieve.go). Pobierać osobno dopasowania słów i wektorów, żeby dało się porównać oba silniki przy tym samym rankingu Genesis. Osobno ocenić łączenie wyników po stronie Weaviate. Pozostawić w Neo4j nawigację po relacjach, a w plikach workspace weryfikację cytatów.
-3. Sprawdzić izolację workspace, wersji indeksu i szkiców przed ograniczeniem wyników. Uwzględnić zakresy projekcji i prywatne instancje. Przetestować zmianę jednego dokumentu, usuwanie, nieudaną publikację i powrót do poprzedniego indeksu. Ustalić, jak dostarczać wektory kart i sekcji używane przez etapy analizy.
-4. Porównać udział pytań z właściwym blokiem w pierwszych pięciu wynikach, kompletność cytatów i koszt kontekstu. Zmierzyć czas odpowiedzi dla 95% zapytań, czas aktualizacji, zużycie pamięci i koszt utrzymania kolejnej usługi.
-
-**Warunek wdrożenia** to powtarzalna poprawa jakości lub czasu odpowiedzi przy docelowym obciążeniu, z zachowaniem izolacji danych i możliwości odbudowy z Git. Przy podobnych wynikach pozostaniemy przy PostgreSQL. Docelowy wybór silnika powinien pozwolić korzystać z jednej aktywnej kopii indeksu wyszukiwania dla danego workspace.
+1. Przygotować pytania o identyfikatory, nazwy, parafrazy i wiedzę rozproszoną w wielu dokumentach. Oznaczyć właściwe bloki źródłowe i języki.
+2. Zmierzyć osobno wyszukiwanie dosłowne, dobór bloków i przejścia po relacjach. Sprawdzić, czy wykorzystanie już zatwierdzonych nazw i cytatów poprawia trafność w innym języku.
+3. Porównać opóźnienie, czas aktualizacji i rozmiar bazy przy identycznym zbiorze. Sprawdzić izolację kopii projektu, generacji i szkiców.
 
 ## Uzupełnienie z 18 grudnia
 
-[Projection SDK i Runtime](projection-sdk.md) publikują wersjonowane zestawy plików z opcjonalnymi bazami. Test odtworzył awarię przed przełączeniem zestawu i wznowił zweryfikowane generacje Neo4j i pgvector. Osobnym zadaniem jest [pełny eksport formularza Grantozy](grantoza.md).
+[Projection SDK i Runtime](projection-sdk.md) publikują wersjonowane zestawy plików z opcjonalnym grafem Neo4j. Test odtworzył awarię przed przełączeniem zestawu i wznowił zweryfikowaną generację. Osobnym zadaniem jest [pełny eksport formularza Grantozy](grantoza.md).
 
 ## Uzupełnienie z 17 grudnia
 
@@ -77,7 +72,7 @@ Punktem odniesienia jest [tabela 17.3 RFC v0.3](GENESIS-architecture-v0.3.md#173
 
 | ID | Zakres | Co już jest | Warunek zamknięcia |
 | --- | --- | --- | --- |
-| MVP-10 | Benchmark | [Walidator](validation.md) obejmuje wspólną kartę, publikację, odbudowę z Git, indeksy i wyszukiwanie. Potwierdzono [powtarzalność Qwen3](indexes.md#qwen3-i-niezależność-od-partii). | Zmierzyć cały cykl od importu po akceptację na tym samym zbiorze. [Scenariusz poniżej](#próba-przyrostowa). |
+| MVP-10 | Benchmark | [Walidator](validation.md) obejmuje wspólną kartę, publikację, odbudowę z Git, indeksy i wyszukiwanie. | Zmierzyć cały cykl od importu po akceptację na tym samym zbiorze. [Scenariusz poniżej](#próba-przyrostowa). |
 | MVP-11 | Token Awareness | [Estymator](../projection/build.go) liczy znaki Unicode, dzieli przez cztery i zaokrągla w górę. Manifest uwzględnia wersję estymatora i wspólne zależności tylko raz w sumie strony. [Kontekst](navigation.md) korzysta z budżetu. | Przypisać tokenizer i wersję do zasobów, sprawdzić liczniki na znanym tekście i przeliczenie po zmianie tokenizera. Dzisiejszy szacunek może różnić się od rozliczenia modelu. |
 | MVP-16 | Dwie domeny | [Pytania z cytatami](ask.md), [duże dokumenty z TeX](tex.md) i [testy nawigacji](../analysis/navigation_test.go) dają materiał do regresji. | Wykonać [scenariusze 16.3](GENESIS-architecture-v0.3.md#163-rozszerzenie-obu-scenariuszy-nawigacja-i-ewolucja) dla instrukcji technicznej i wskazanych ksiąg Biblii. Zmierzyć trafność nawigacji, koszty, regresje oraz błędne zgody i odmowy guarda. |
 
@@ -107,7 +102,7 @@ Scenariusz łączy minimalną demonstrację z RFC z MVP-10. Część dotyczącą
 
 ### Poza podstawowym MVP
 
-- **Już dostępne** są dodatkowe formaty, TeX, zapis obrazów, graf Neo4j, pgvector, lokalne embeddingi, interaktywny terminal, badanie źródeł i obsługa lokalnych kopii projektu.
+- **Już dostępne** są dodatkowe formaty, TeX, zapis obrazów, graf Neo4j, SQLite FTS5, ripgrep, interaktywny terminal, badanie źródeł i obsługa lokalnych kopii projektu.
 - **Dalsze kierunki** obejmują OCR i analizę obrazu, integrację z panelem Grantozy, wyszukiwanie między projektami, semantyczne scalanie, rozszerzenia domenowe, OWL/RDF, PostGIS, dane strumieniowe i pracę rozproszoną. [Lista z RFC](GENESIS-architecture-v0.3.md#174-kierunki-po-mvp) nie ustala terminów.
 
 ## Aktualizacja zestawienia

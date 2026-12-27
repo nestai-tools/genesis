@@ -58,7 +58,7 @@ The following expression describes the figure of the earth
 		PDF       []workspace.SourceFragment `json:"pdf_fragments"`
 		Fragments []workspace.SourceFragment
 	}
-	readJSON(t, "sources/book/extraction.json", &extraction)
+	readRecord(t, "sources/book/extraction.gfb", &extraction)
 	if extraction.PageCount != 2 || len(extraction.PDF) != 1 || len(extraction.Fragments) != 2 {
 		t.Fatal(extraction)
 	}

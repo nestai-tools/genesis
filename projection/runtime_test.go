@@ -146,17 +146,17 @@ func TestSDKMaterializationFailure(t *testing.T) {
 	discarded := 0
 	adapter := func(name string) p.Materializer {
 		return p.Materializer{ID: name, Version: "1", Key: "db",
-			Prepare: func(_ context.Context, files p.Files) (json.RawMessage, error) {
+			Prepare: func(_ context.Context, files p.Files) ([]byte, error) {
 				counts[name]++
 				return json.Marshal(files["text.md"])
 			},
-			Validate: func(_ context.Context, receipt json.RawMessage) error {
+			Validate: func(_ context.Context, receipt []byte) error {
 				if failed && name == "second" && string(receipt) == `"new"` {
 					return errors.New("incomplete")
 				}
 				return nil
 			},
-			Discard: func(context.Context, json.RawMessage) error { discarded++; return nil },
+			Discard: func(context.Context, []byte) error { discarded++; return nil },
 		}
 	}
 	r.Materializers = []p.Materializer{adapter("first"), adapter("second")}
@@ -277,7 +277,7 @@ func TestSDKGeneratorPinAndCorruptCheckpoint(t *testing.T) {
 	if _, err := r.Run(t.Context(), snapshot("123"), o); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	file := filepath.Join(r.Root, "projections/runtime/layout/cache/node-text.json")
+	file := filepath.Join(r.Root, "projections/runtime/layout/cache/node-text.gfb")
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -328,7 +328,7 @@ func TestSDKReleaseIntegrityAndRepair(t *testing.T) {
 	if _, err := r.Run(t.Context(), snapshot("def"), o); err == nil {
 		t.Fatal("stale writer")
 	}
-	name := filepath.Join(r.Root, "projections/runtime/layout/current.json")
+	name := filepath.Join(r.Root, "projections/runtime/layout/current.gfb")
 	raw, err := os.ReadFile(name)
 	if err != nil {
 		t.Fatal(err)

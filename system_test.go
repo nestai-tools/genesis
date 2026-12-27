@@ -27,21 +27,21 @@ func fakeDocker(t *testing.T) string {
 	t.Setenv("DOCKER_CONTEXT", "")
 	t.Setenv("DOCKER_HOST", "unix:///var/run/docker.sock")
 	t.Setenv("COMPOSE_FILE", "untrusted")
-	t.Setenv("GENESIS_PG_PASSWORD", "inherited")
+	t.Setenv("GENESIS_NEO_PASSWORD", "inherited")
 	t.Setenv("TEST_LOG", filepath.Join(dir, "commands"))
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const script = `#!/bin/sh
 set -eu
-[ -z "${COMPOSE_FILE-}${GENESIS_PG_PASSWORD-}" ] || exit 5
+[ -z "${COMPOSE_FILE-}${GENESIS_NEO_PASSWORD-}" ] || exit 5
 echo "$*" >> "$TEST_LOG"
 case "$1" in
  info) echo linux ;;
  volume) echo "$TEST_VOLUME" ;;
- ps) printf 'neo4j Up (healthy)\npgvector Up (healthy)\nembeddings Up (healthy)\n' ;;
+ ps) printf 'neo4j Up (healthy)\nlegacy Up (healthy)\n' ;;
  compose)
   [ "$2" != version ] || exit 0
   [ "$2" = "--project-name" ] && [ "$3" = "genesis-indexes" ] || exit 3
-  [ -f "$5/deploy/postgres/Dockerfile" ] && [ -f "$5/deploy/embeddings/service.py" ] && [ -f "$7" ] && [ -f "$9" ] || exit 4
+  [ -f "$5/compose.yaml" ] && [ -f "$7" ] && [ -f "$9" ] || exit 4
   case "$*" in *logs*) head -n 1 "$9" ;; esac
   ;;
  *) exit 10 ;;
@@ -64,7 +64,7 @@ func TestServiceLifecycle(t *testing.T) {
 		}
 		return r
 	}
-	if r := call("status", ""); r.State != "healthy" || len(r.Containers) != 3 {
+	if r := call("status", ""); r.State != "healthy" || len(r.Containers) != 1 {
 		t.Fatal(r)
 	}
 	if _, err := os.Stat(env); !os.IsNotExist(err) {
@@ -78,10 +78,10 @@ func TestServiceLifecycle(t *testing.T) {
 		t.Fatal(info, err)
 	}
 	raw, err := os.ReadFile(env)
-	if err != nil || bytes.Count(raw, []byte("=")) != 3 {
+	if err != nil || bytes.Count(raw, []byte("=")) != 1 {
 		t.Fatal("credentials")
 	}
-	if r := call("logs", "neo4j"); r.Logs != "GENESIS_PG_PASSWORD=[redacted]\n" {
+	if r := call("logs", "neo4j"); r.Logs != "GENESIS_NEO_PASSWORD=[redacted]\n" {
 		t.Fatal("credentials exposed")
 	}
 	call("stop", "")
@@ -90,7 +90,7 @@ func TestServiceLifecycle(t *testing.T) {
 		t.Fatal("replaced existing credentials")
 	}
 	data, _ := os.ReadFile(os.Getenv("TEST_LOG"))
-	for _, arg := range []string{"logs --no-color --tail 42 neo4j", "up -d --build --wait", "--force-recreate", " stop\n"} {
+	for _, arg := range []string{"logs --no-color --tail 42 neo4j", "up -d --wait", "--force-recreate", " stop\n"} {
 		if !strings.Contains(string(data), arg) {
 			t.Fatal("missing", arg)
 		}
@@ -112,6 +112,37 @@ func TestServiceLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+func TestServiceUpgradeUsesOnlyGraph(t *testing.T) {
+	fakeDocker(t)
+	env, err := platform.EnvFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(filepath.Dir(env), 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte("GENESIS_NEO_PASSWORD=local\nGENESIS_PG_PASSWORD=old1\nGENESIS_EMBED_TOKEN=old2\n")
+	if err = os.WriteFile(env, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Services(t.Context(), "start", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(env); err != nil || !bytes.Equal(raw, after) {
+		t.Fatal("overwrote user credentials")
+	}
+	if _, err := Services(t.Context(), "logs", "", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Services(t.Context(), "logs", "pgvector", 1); err == nil {
+		t.Fatal("accepted retired service")
+	}
+	data, err := os.ReadFile(os.Getenv("TEST_LOG"))
+	if err != nil || !bytes.Contains(data, []byte("logs --no-color --tail 1 neo4j")) {
+		t.Fatal(string(data), err)
+	}
+}
+
 func TestExistingVolumesAndRemoteDocker(t *testing.T) {
 	fakeDocker(t)
 	t.Setenv("TEST_VOLUME", "genesis-indexes_neo")
@@ -139,6 +170,9 @@ func TestAutoStartRequiresOptInAndDemand(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := Input{Root: root}
+	if backend, pending, err := analysis.IndexTarget(root); err != nil || pending || backend != "" {
+		t.Fatal("init scheduled external indexes", backend, pending, err)
+	}
 	ctx := t.Context()
 	if err := ensureServices(ctx, "retrieve", in); err != nil {
 		t.Fatal(err)
@@ -155,6 +189,14 @@ func TestAutoStartRequiresOptInAndDemand(t *testing.T) {
 	if _, err := Invoke(ctx, "project.indexes", Input{Root: root, IndexStatus: true}, nil); err != nil {
 		t.Fatal(err)
 	}
+	for _, backend := range []string{"both", "pgvector"} {
+		if _, err := Invoke(ctx, "project.indexes", Input{Root: root, Backend: backend}, nil); err == nil {
+			t.Fatal("accepted obsolete backend", backend)
+		}
+		if err := analysis.QueueIndexes(root, backend); err == nil {
+			t.Fatal("queued obsolete backend", backend)
+		}
+	}
 	if _, err := os.Stat(os.Getenv("TEST_LOG")); !os.IsNotExist(err) {
 		t.Fatal("unexpected Docker invocation")
 	}
@@ -166,8 +208,15 @@ func TestAutoStartRequiresOptInAndDemand(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(os.Getenv("TEST_LOG"))
+	if len(data) != 0 {
+		t.Fatal("import started Docker", string(data))
+	}
+	if err := ensureServices(ctx, "project.indexes", Input{Root: root, Backend: "neo4j"}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(os.Getenv("TEST_LOG"))
 	if strings.Count(string(data), " up -d") != 1 {
-		t.Fatal("expected one startup")
+		t.Fatal("expected an explicit startup", string(data))
 	}
 	if _, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Disable: true}); err != nil {
 		t.Fatal(err)

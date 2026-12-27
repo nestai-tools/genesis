@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -76,7 +75,7 @@ func runStandalone(cmd string, args []string, out, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, action, err)
 	}
-	if err = json.NewEncoder(out).Encode(report); err != nil {
+	if err = writeValue(out, report, false); err != nil {
 		return fail(stderr, action, err)
 	}
 	return 0

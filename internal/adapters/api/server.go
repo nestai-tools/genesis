@@ -93,36 +93,38 @@ func New(ctx context.Context, o Options) (*Server, error) {
 		}
 	}
 	m := s.mux
-	m.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, 200, map[string]any{"status": "ok", "version": o.Version, "write": o.Write, "allow_ai": o.AllowAI, "can_create": o.Write && o.Root != ""})
-	})
-	m.HandleFunc("GET /v1/actions", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, s.catalog) })
-	m.HandleFunc("GET /v1/workspaces", s.list)
-	m.HandleFunc("POST /v1/workspaces", s.create)
-	for _, endpoint := range []string{"status", "plan", "documents"} {
-		id := endpoint
-		if id == "documents" {
-			id = "list.documents"
-		}
-		m.HandleFunc("GET /v1/workspaces/{workspace}/"+endpoint, func(w http.ResponseWriter, r *http.Request) {
-			s.work(w, r, call{Action: id}, false)
+	for _, prefix := range []string{"/v1", "/v2"} {
+		m.HandleFunc("GET "+prefix+"/health", func(w http.ResponseWriter, r *http.Request) {
+			respond(w, 200, map[string]any{"status": "ok", "version": o.Version, "write": o.Write, "allow_ai": o.AllowAI, "can_create": o.Write && o.Root != ""})
 		})
-	}
-	m.HandleFunc("POST /v1/workspaces/{workspace}/documents", s.upload)
-	m.HandleFunc("GET /v1/workspaces/{workspace}/events", s.workspaceEvents)
-	for _, endpoint := range []string{"actions", "runs"} {
-		m.HandleFunc("POST /v1/workspaces/{workspace}/"+endpoint, func(w http.ResponseWriter, r *http.Request) {
-			var c call
-			if decode(w, r, &c) {
-				s.work(w, r, c, endpoint == "runs")
+		m.HandleFunc("GET "+prefix+"/actions", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, s.catalog) })
+		m.HandleFunc("GET "+prefix+"/workspaces", s.list)
+		m.HandleFunc("POST "+prefix+"/workspaces", s.create)
+		for _, endpoint := range []string{"status", "plan", "documents"} {
+			id := endpoint
+			if id == "documents" {
+				id = "list.documents"
 			}
-		})
+			m.HandleFunc("GET "+prefix+"/workspaces/{workspace}/"+endpoint, func(w http.ResponseWriter, r *http.Request) {
+				s.work(w, r, call{Action: id}, false)
+			})
+		}
+		m.HandleFunc("POST "+prefix+"/workspaces/{workspace}/documents", s.upload)
+		m.HandleFunc("GET "+prefix+"/workspaces/{workspace}/events", s.workspaceEvents)
+		for _, endpoint := range []string{"actions", "runs"} {
+			m.HandleFunc("POST "+prefix+"/workspaces/{workspace}/"+endpoint, func(w http.ResponseWriter, r *http.Request) {
+				var c call
+				if decode(w, r, &c) {
+					s.work(w, r, c, endpoint == "runs")
+				}
+			})
+		}
+		m.HandleFunc("GET "+prefix+"/runs", s.runs)
+		m.HandleFunc("GET "+prefix+"/runs/{id}", s.run)
+		m.HandleFunc("GET "+prefix+"/runs/{id}/events", s.runEvents)
+		m.HandleFunc("DELETE "+prefix+"/runs/{id}", s.stop)
+		m.HandleFunc("POST "+prefix+"/runs/{id}/control", s.control)
 	}
-	m.HandleFunc("GET /v1/runs", s.runs)
-	m.HandleFunc("GET /v1/runs/{id}", s.run)
-	m.HandleFunc("GET /v1/runs/{id}/events", s.runEvents)
-	m.HandleFunc("DELETE /v1/runs/{id}", s.stop)
-	m.HandleFunc("POST /v1/runs/{id}/control", s.control)
 	return s, nil
 }
 
@@ -141,6 +143,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/v2/") {
+		w = binaryResponse{w}
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	host := r.Host
@@ -167,10 +172,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, 429, "too many requests")
 		return
 	}
+	if isBinary(w) {
+		if _, pattern := s.mux.Handler(r); pattern == "" {
+			problem(w, 404, "unknown endpoint")
+			return
+		}
+	}
 	s.mux.ServeHTTP(w, r)
 }
 func respond(w http.ResponseWriter, code int, v any) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute))
+	if isBinary(w) {
+		binaryReply(w, code, v)
+		return
+	}
 	raw, err := json.Marshal(v)
 	if err != nil {
 		code = 500
@@ -185,6 +200,9 @@ func problem(w http.ResponseWriter, code int, msg string) {
 }
 func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if isBinary(w) {
+		return binaryInput(w, r, mt, dst)
+	}
 	if mt != "application/json" {
 		problem(w, 415, "use application/json")
 		return false

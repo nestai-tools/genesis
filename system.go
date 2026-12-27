@@ -16,7 +16,7 @@ import (
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
-//go:embed compose.yaml deploy/postgres/Dockerfile deploy/embeddings/Dockerfile deploy/embeddings/fetch.py deploy/embeddings/service.py
+//go:embed compose.yaml
 var serviceFiles embed.FS
 
 type Installation = system.Config
@@ -42,20 +42,18 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 		return d, err
 	}
 	checks := d.Checks
-	for _, cmd := range []string{"git", "pdftotext", "pdftoppm", "pdfimages", "wvWare", "docker", "codex", "claude"} {
+	for _, cmd := range []string{"git", "rg", "pdftotext", "pdftoppm", "pdfimages", "wvWare", "docker", "codex", "claude"} {
 		_, err := exec.LookPath(cmd)
 		checks[cmd] = err == nil
 	}
 	// A slow Docker daemon must not block checking other independent tools.
 	probes := map[string]func(context.Context) bool{
-		"docker_engine": func(c context.Context) bool { return system.DockerReady(c) == nil },
-		"compose":       func(c context.Context) bool { return system.DockerCompose(c) == nil },
-		"codex_login":   func(c context.Context) bool { s, err := ai.Status(c, "codex"); return err == nil && s.LoggedIn },
-		"claude_login":  func(c context.Context) bool { s, err := ai.Status(c, "claude"); return err == nil && s.LoggedIn },
-		"neo4j":         func(c context.Context) bool { return indexes.Check(c, "neo4j") },
-		"pgvector":      func(c context.Context) bool { return indexes.Check(c, "pgvector") },
-		"pg_search":     func(c context.Context) bool { return indexes.Check(c, "pg_search") },
-		"qwen3":         indexes.EncoderReady,
+		"sqlite_fts5_trigram": analysis.SQLiteAvailable,
+		"docker_engine":       func(c context.Context) bool { return system.DockerReady(c) == nil },
+		"compose":             func(c context.Context) bool { return system.DockerCompose(c) == nil },
+		"codex_login":         func(c context.Context) bool { s, err := ai.Status(c, "codex"); return err == nil && s.LoggedIn },
+		"claude_login":        func(c context.Context) bool { s, err := ai.Status(c, "claude"); return err == nil && s.LoggedIn },
+		"neo4j":               func(c context.Context) bool { return indexes.Check(c, "neo4j") },
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -72,12 +70,12 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 	wg.Wait()
 	core := checks["git"]
 	provider := checks[d.Config.Provider+"_login"]
-	vector := checks["pgvector"] && checks["qwen3"]
 	graph := checks["neo4j"]
 	d.Capabilities = map[string]bool{
 		"core": core, "pdf_pages": checks["pdftoppm"], "pdf": core && checks["pdftotext"] && checks["pdfimages"], "doc": core && checks["wvWare"],
-		"ai": checks["codex_login"] || checks["claude_login"], "graph": graph, "rag": vector,
-		"services": checks["docker_engine"] && checks["compose"], "full": core && provider && vector && graph,
+		"ai": checks["codex_login"] || checks["claude_login"], "graph": graph,
+		"sqlite": checks["sqlite_fts5_trigram"], "ripgrep": checks["rg"],
+		"services": checks["docker_engine"] && checks["compose"], "full": core && provider && graph,
 	}
 	suggest := func(s string) { d.Suggestions = append(d.Suggestions, s) }
 	if !core {
@@ -103,6 +101,15 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 			suggest("For AI, install Codex CLI and run codex login.")
 		}
 	}
+	if !checks["rg"] {
+		suggest("Install ripgrep (rg) for direct Markdown searches. Automatic mode can also scan files in Go.")
+	}
+	if !checks["sqlite_fts5_trigram"] {
+		suggest("Reinstall a Genesis build with embedded SQLite FTS5 trigram support.")
+	}
+	if d.Config.Mode != "full" {
+		return d, ctx.Err()
+	}
 	if !d.Capabilities["services"] {
 		if runtime.GOOS == "windows" {
 			suggest("For local services, start Docker Desktop with Linux containers.")
@@ -111,8 +118,8 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 		} else {
 			suggest("For local services, install Docker Engine with Compose v2 and start the daemon.")
 		}
-	} else if !graph || !vector {
-		suggest("For local indexes, run genesis services start.")
+	} else if !graph {
+		suggest("For the optional Neo4j graph, run genesis services start.")
 	}
 	return d, ctx.Err()
 }
@@ -155,7 +162,7 @@ func Services(ctx context.Context, action, service string, tail int) (ServiceRep
 			r.Pending = append(r.Pending, ws.Name+" (offline)")
 			continue
 		}
-		_, err = analysis.ProjectIndexes(ctx, ws.Path, analysis.IndexOptions{Backend: backend})
+		_, err = analysis.SyncIndexes(ctx, ws.Path, backend)
 		if err != nil {
 			r.Pending = append(r.Pending, fmt.Sprintf("%s (%s)", ws.Name, err))
 			continue
@@ -172,7 +179,10 @@ func Services(ctx context.Context, action, service string, tail int) (ServiceRep
 // and plain file commands never start Docker. Failures are nonfatal only when
 // the underlying command can safely continue with canonical files.
 func ensureServices(ctx context.Context, action string, in Input) error {
-	if in.Plan || in.IndexStatus || in.Disable || in.ValidateOnly || in.Root == "" {
+	if in.Hybrid && action == "ask" || in.Markdown && (action == "ask" || action == "context" || action == "retrieve") {
+		return nil
+	}
+	if in.Plan || in.IndexStatus || in.Disable || in.AfterAnalysis || in.ValidateOnly || in.Root == "" {
 		return nil
 	}
 	switch action {
@@ -184,7 +194,7 @@ func ensureServices(ctx context.Context, action string, in Input) error {
 		if !in.Indexes {
 			return nil
 		}
-	case "project.indexes", "project.build", "graph", "retrieve", "context", "research", "ask", "add", "process", "analyze.structure", "analyze.knowledge", "knowledge.review", "knowledge.revise", "knowledge.accept", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.discover", "knowledge.reconcile", "knowledge.crosscheck":
+	case "project.indexes", "project.build", "graph", "retrieve", "context", "research", "ask":
 	default:
 		return nil
 	}
@@ -205,7 +215,7 @@ func ensureServices(ctx context.Context, action string, in Input) error {
 			backend, _, err = analysis.PublishedAdapters(in.Root, in.Name)
 		}
 	case "project.validate":
-		backend, strict = "both", true
+		backend, strict = indexes.Backend, true
 	default:
 		backend, pending, err = analysis.IndexTarget(in.Root)
 	}
@@ -218,24 +228,16 @@ func ensureServices(ctx context.Context, action string, in Input) error {
 			backend = in.Backend
 		}
 		if backend == "" {
-			backend = "both"
+			backend = indexes.Backend
 		}
 		strict = true
 	case "graph":
-		if backend == "" || backend == "pgvector" {
+		if backend == "" {
 			return nil
 		}
-		if !pending {
-			backend = "neo4j"
-		}
 		strict = true
-	case "process", "knowledge.crosscheck":
-		if in.Crosscheck == "adaptive" {
-			backend = "both"
-			strict = true
-		}
 	}
-	if backend != "both" && backend != "pgvector" && backend != "neo4j" {
+	if backend != indexes.Backend {
 		return nil
 	}
 	if !indexes.Reachable(ctx, backend) {

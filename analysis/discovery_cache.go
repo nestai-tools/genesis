@@ -1,11 +1,11 @@
 package analysis
 
 import (
-	"encoding/json"
 	"os"
 	"slices"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/skills"
 )
@@ -26,7 +26,7 @@ func openComparisonCache(root string, settings Settings) (*comparisonCache, erro
 	if err != nil {
 		return nil, err
 	}
-	raw, _ := json.Marshal([]any{"comparison-v1", settings, skill, contract, discoveryGuidance})
+	raw, _ := wire.Marshal([]any{"comparison-v1", settings, skill, contract, discoveryGuidance})
 	dir, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
@@ -52,19 +52,19 @@ func (g discoveryGroup) cacheScope() string {
 		c := f.Source
 		origins = append(origins, origin{c.evidence, c.Section, c.Block})
 	}
-	raw, _ := json.Marshal([]any{"discovery-v1", g, origins})
+	raw, _ := wire.Marshal([]any{"discovery-v1", g, origins})
 	return digest(raw)
 }
 
 type comparisonEntry struct {
-	Answer   json.RawMessage `json:"answer"`
-	Checksum string          `json:"checksum"`
+	Answer   []byte `json:"answer"`
+	Checksum string `json:"checksum"`
 }
 
 func (c *comparisonCache) restore(key, snapshot string, part discoveryGroup) ([]Inference, bool) {
-	raw, err := c.dir.ReadFile(".genesis/analysis/" + key + ".comparison")
+	raw, err := wire.Read(c.dir, ".genesis/analysis/"+key+".comparison")
 	var entry comparisonEntry
-	if err != nil || json.Unmarshal(raw, &entry) != nil || digest(append([]byte(key), entry.Answer...)) != entry.Checksum {
+	if err != nil || wire.Decode(raw, &entry) != nil || digest(append([]byte(key), entry.Answer...)) != entry.Checksum {
 		return nil, false
 	}
 	part.refs = nil
@@ -79,11 +79,11 @@ func (c *comparisonCache) save(key string, proposals []Inference) {
 	for i, p := range proposals {
 		items[i] = p.PremiseRelation
 	}
-	answer, _ := json.Marshal(map[string]any{"proposals": items})
+	answer, _ := wire.Marshal(map[string]any{"proposals": items})
 	// A split can yield more proposals than one unsplit response permits.
 	if schemas.Validate("discovery.response", answer) != nil {
 		return
 	}
-	raw, _ := json.Marshal(comparisonEntry{answer, digest(append([]byte(key), answer...))})
+	raw, _ := wire.Marshal(comparisonEntry{answer, digest(append([]byte(key), answer...))})
 	_ = workspace.Publish(c.dir, ".genesis/analysis/"+key+".comparison", raw, false)
 }

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,7 +17,8 @@ With a PDF, --tex uses the supplied TeX for analysis while retaining the PDF and
 PDF, EPUB and Office packages save embedded raster images locally in documents/<id>/media/.`
 const listUsage = `Usage:
   genesis list [--documents] [--workspace <name>] [--tag <tags>]... [--json]
-  genesis list --workspaces [--all] [--json]
+  genesis list --workspaces [--all] [--flatbuffers | --json]
+  genesis list workspaces [--all] [--flatbuffers | --json]
 
 Options:
   --documents         List documents in the current or selected workspace.
@@ -26,6 +26,7 @@ Options:
   --tag <tags>        Require all given tags (comma-separated, repeatable).
   --workspaces        List available registered workspaces.
   --all               Include unavailable entries with --workspaces.
+  --flatbuffers       Write a binary GNS1 frame.
   --json              Write JSON output.
   -h, --help          Show this help.
 
@@ -90,6 +91,9 @@ func runAdd(args []string, stdout, stderr io.Writer) int {
 }
 
 func runList(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "workspaces" {
+		args = append([]string{"--workspaces"}, args[1:]...)
+	}
 	flags := flag.NewFlagSet("genesis list", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprint(stderr, listUsage) }
@@ -164,8 +168,8 @@ func flagExitCode(err error) int {
 }
 
 func writeResultJSON(stdout, stderr io.Writer, command string, value any) int {
-	if err := json.NewEncoder(stdout).Encode(value); err != nil {
-		fmt.Fprintf(stderr, "genesis %s: write JSON: %v\n", command, err)
+	if err := writeValue(stdout, value, false); err != nil {
+		fmt.Fprintf(stderr, "genesis %s: write result: %v\n", command, err)
 		return 1
 	}
 	return 0

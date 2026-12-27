@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"regexp"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // This text is attached only to repairs. Successful primary tickets stay
@@ -19,7 +20,7 @@ const knowledgeRepairInstructions = `Rebuild the complete batch from the input, 
 var knowledgeField = regexp.MustCompile(`^(artifacts|mentions|evidence|assertions|relations)(\.[0-9]+(\.(key|type|label|aliases|description|block|quote|name|artifact|evidence|predicate|subject|target|value))?)?$`)
 
 func knowledgeSchemaIssue(raw []byte, err error) validationIssue {
-	if !json.Valid(raw) {
+	if !wire.IsFrame(raw) && !json.Valid(raw) {
 		return "invalid JSON"
 	}
 	var v *schemas.Violation

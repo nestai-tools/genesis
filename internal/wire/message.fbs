@@ -1,0 +1,21 @@
+// Genesis messages and versioned records. Each frame has the FlatBuffers
+// size prefix. Object children have unique names, array children are unnamed.
+// Never put a serialized JSON document inside a Text or Binary value.
+namespace fb;
+
+enum Kind:ubyte { Null, Bool, Integer, Unsigned, Real, Text, Binary, Array, Object, Decimal }
+
+table Value {
+  name:string;
+  kind:Kind;
+  flag:bool;
+  integer:long;
+  natural:ulong;
+  real:double;
+  text:string; // UTF-8 for Text, exact base-10 lexeme for Decimal
+  data:[ubyte];
+  children:[Value];
+}
+root_type Value;
+file_identifier "GNS1";
+file_extension "gfb";

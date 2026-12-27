@@ -2,10 +2,11 @@ package workspace
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // LatestSource reads the imported extraction, never a path supplied by a model.
@@ -14,7 +15,7 @@ func LatestSource(dir *os.Root, id string) (DocumentRevision, []SourceFragment, 
 		return DocumentRevision{}, nil, "", fmt.Errorf("invalid document ID %q", id)
 	}
 	base := filepath.Join("sources", id)
-	data, err := dir.ReadFile(filepath.Join(base, documentMetadata))
+	data, err := wire.Read(dir, filepath.Join(base, documentMetadata))
 	if err != nil {
 		return DocumentRevision{}, nil, "", err
 	}
@@ -27,7 +28,7 @@ func LatestSource(dir *os.Root, id string) (DocumentRevision, []SourceFragment, 
 	}
 	rev := doc.Revision
 	if rev.TeX != "" {
-		tex, err := dir.ReadFile(rev.TeX)
+		tex, err := wire.Read(dir, rev.TeX)
 		if err != nil {
 			return rev, nil, "", err
 		}
@@ -35,12 +36,12 @@ func LatestSource(dir *os.Root, id string) (DocumentRevision, []SourceFragment, 
 			return rev, nil, "", fmt.Errorf("TeX source checksum mismatch for %s", id)
 		}
 	}
-	data, err = dir.ReadFile(rev.Extraction)
+	data, err = wire.Read(dir, rev.Extraction)
 	if err != nil {
 		return rev, nil, "", err
 	}
 	var extraction documentExtraction
-	if err := json.Unmarshal(data, &extraction); err != nil {
+	if err := wire.Decode(data, &extraction); err != nil {
 		return rev, nil, "", err
 	}
 	if extraction.Fragments == nil {
@@ -77,7 +78,7 @@ func LockRevision(dir *os.Root, id string, expected DocumentRevision, extraction
 		return nil, fmt.Errorf("%s changed during analysis, run again", id)
 	}
 	if r.auto {
-		paths := []string{"sources/" + id + "/" + documentMetadata, rev.Original, rev.Extraction}
+		paths := []string{"sources/" + id + "/" + documentMetadata, "sources/" + id + "/metadata.json", rev.Original, rev.Extraction}
 		if rev.TeX != "" {
 			paths = append(paths, rev.TeX)
 		}

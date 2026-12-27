@@ -74,7 +74,7 @@ Po sprawdzeniu karty możesz zaakceptować propozycję przez `genesis refine acc
 3. Przed zapisem Genesis sprawdza aktualny stan, wersję propozycji i rejestr modeli. Wykrywa powrót do wcześniejszej znormalizowanej wartości, także w cyklu A → B → C → A. Semantyczną równoważność parafraz ocenia recenzent.
 4. Automatyczna publikacja wymaga pozytywnej recenzji, osobnego modelu dla odkrycia i recenzji AI oraz lokalnie zatwierdzonego wyniku jakości dla `navigation`. Automatyczna decyzja nie zastąpi ręcznej. Ręczne `accept` wymaga powodu i nadal podlega kontroli źródeł, historii i wersji.
 5. [Publikacja](../analysis/refine_view.go) zapisuje decyzję i przyrostowe widoki Markdown w jednej transakcji Git. Wymaga włączonego `git.auto_commit` oraz czystych wejść. Zmiana wydania ukrywa nieaktualne adnotacje. Wycofanie ostatniej publikacji usuwa aktywną adnotację i pozostawia jej historię.
-6. `genesis.Invoke` po zapisie odświeża włączone indeksy oraz automatyczne projekcje deterministyczne. Niedostępne usługi mają własną [kolejkę synchronizacji](installation.md). Projekcje wymagające modelu zachowują osobne uprawnienia. Istniejące instancje pozostają na przypiętej generacji do jawnej migracji.
+6. Przy publikacji Genesis aktualizuje lokalną [projekcję Markdown](markdown.md) w SQLite. Zewnętrzne indeksy można odświeżyć osobno poleceniem `genesis project indexes`. Projekcje wymagające modelu zachowują osobne uprawnienia. Istniejące instancje pozostają na przypiętej generacji do jawnej migracji.
 
 ## Rejestr jakości modeli
 
@@ -109,7 +109,7 @@ Umieść oryginalny plik wyników w `benchmarks/<sha256>` obok `evolution.json`,
 
 ## Pliki i integracja
 
-- `.genesis/refinements.json` przechowuje lokalną kolejkę, historię propozycji, odrzuceń i pokrycie bloków. Warto ją objąć prywatną kopią zapasową. Plik zawiera cytaty po utworzeniu propozycji.
-- `knowledge/refinements/ledger.json` i `knowledge/refinements/index.md` zawierają opublikowane decyzje. Po awarii między commitem a lokalnym zapisem Genesis odczyta potwierdzenie z rejestru. Wpisy są widoczne w widokach `projections/` i odczycie wiedzy. Tekst oryginalnych dokumentów i kart ekstrakcji pozostaje zachowany.
+- `.genesis/refinements.gfb` przechowuje lokalną kolejkę, historię propozycji, odrzuceń i pokrycie bloków. Warto ją objąć prywatną kopią zapasową. Plik zawiera cytaty po utworzeniu propozycji.
+- `knowledge/refinements/ledger.gfb` i `knowledge/refinements/index.md` zawierają opublikowane decyzje. Po awarii między commitem a lokalnym zapisem Genesis odczyta potwierdzenie z rejestru. Wpisy są widoczne w widokach `projections/` i odczycie wiedzy. Tekst oryginalnych dokumentów i kart ekstrakcji pozostaje zachowany.
 - Aplikacje Go mogą używać `genesis.Invoke` lub [analysis.Refine](../analysis/refine.go). Bezpośredni użytkownik `analysis.Refine` odpowiada za odświeżenie zewnętrznych indeksów po publikacji.
 - [Serwer](serve.md) obsługuje `refine.list`, a z `--write` również `refine.propose`, `refine.discover`, `refine.review`, `refine.run`, `refine.reject` i `refine.reopen`. Dostawca wymaga `--allow-ai` i `"ai": true`. Ręczne zatwierdzenie, wycofanie oraz inspekcja rejestru są zastrzeżone dla lokalnego CLI i zaufanego hosta Go. W `ask` i `research` ustaw `input.refine` na `true`, aby zachować adresy przywołanych źródeł.

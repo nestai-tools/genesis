@@ -1,5 +1,7 @@
 # Lokalne API Genesis
 
+[API binarne `/v2`](flatbuffers.md#api-http) obsługuje te same akcje, role i ograniczenia dostępu. Poniższe przykłady tekstowe dotyczą `/v1`.
+
 [Dokumentacja CLI](cli.md) · [Integracja Grantozy](grantoza.md) · [Projekcje dla wielu naborów](projection-designer.md) · [Kod serwera](../internal/adapters/api/server.go) · [Test od początku do końca](../deploy/test_serve.py)
 
 `genesis serve` obsługuje lokalny backend aplikacji. Jeden proces może równocześnie prowadzić kilka projektów. Udostępnia HTTP z JSON, zadania w tle i zdarzenia Server-Sent Events (SSE). Wywołania trafiają do tych samych metod Go co polecenia terminalowe.
@@ -105,6 +107,15 @@ curl -fsS -H "$auth" --json '{"action":"project.read","input":{"name":"knowledge
 ```
 
 W `project.read` pole `path` identyfikuje wynik opublikowanej projekcji. Dla zapytań wybierz np. `{"action":"retrieve","input":{"query":"koszty kwalifikowane","limit":8}}`. Przy wywołaniu bez `ai` akcje wspierające wymianę z agentem mogą zwrócić `task` i `ticket`. Po wykonaniu pracy przez zewnętrznego agenta odeślij `input.ticket` i `input.answer` zgodnie z [trybem agentowym](cli.md#tryb-agentowy). Zakończenie żądania HTTP może oznaczać oczekiwanie na kolejny krok agenta. Sprawdź również `result.status`.
+
+## Odczyt w trakcie analizy
+
+Dla [lokalnego wyszukiwania Markdown](markdown.md) ustaw `markdown` w akcji `retrieve`, `context` lub `ask`. Do odczytu fragmentów, nagłówków (`outline`) i wierszy (`rg`) wystarczy serwer w trybie odczytu. Akcje `ask` i `project.sqlite` wymagają `--write`. Odpowiedź generowana przez dostawcę wymaga dodatkowo `--allow-ai` i `"ai":true`. Bez tego ostatniego pola `ask` przygotowuje zadanie dla agenta. W `ask` pole `expected_sources` wiąże pytanie z [konkretnymi wydaniami](markdown.md#kontrola-wydania).
+
+```bash
+curl -fsS -H "$auth" --json '{"action":"retrieve","input":{"query":"koszty dojazdu","markdown":true}}' "$ws/actions"
+curl -fsS -H "$auth" --json '{"action":"ask","input":{"query":"Kiedy złożyć raport?","markdown":true}}' "$ws/actions"
+```
 
 ## Adresy API v1
 

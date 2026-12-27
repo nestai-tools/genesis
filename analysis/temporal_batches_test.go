@@ -11,7 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func temporalFixture(n int) temporalGroup {
@@ -122,7 +123,7 @@ func TestTemporalSplitRetryReviewAndReplay(t *testing.T) {
 	}
 	data, err := os.ReadFile(filepath.Join(root, ".genesis", "analysis", ticket+".failures"))
 	var log []batchFailure
-	if err != nil || json.Unmarshal(data, &log) != nil || len(log) != 2 || log[1].Attempt != 2 || log[1].Batch != 1 || log[1].Stage != "temporal" || !strings.Contains(log[1].Detail, "events[0] invalid start date") || strings.Contains(string(data), "SECRET") || strings.Contains(string(data), "Source") {
+	if err != nil || wire.Unmarshal(data, &log) != nil || len(log) != 2 || log[1].Attempt != 2 || log[1].Batch != 1 || log[1].Stage != "temporal" || !strings.Contains(log[1].Detail, "events[0] invalid start date") || strings.Contains(string(data), "SECRET") || strings.Contains(string(data), "Source") {
 		t.Fatal(err, string(data))
 	}
 	if len(r.Events) != 4 || len(r.Links) != 1 || !accepted(r.Links[0].History) {

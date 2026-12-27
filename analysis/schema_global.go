@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // SchemaOperation is a reference to existing definitions, not replacement
@@ -123,7 +125,7 @@ func (s *SchemaState) globalBatch(inv *inventory, in globalInput, settings Setti
 			Summary    string            `json:"summary"`
 			Operations []SchemaOperation `json:"operations"`
 		}
-		if err := json.Unmarshal(raw, &reply); err != nil {
+		if err := wire.Decode(raw, &reply); err != nil {
 			return err
 		}
 		slices.Sort(reply.Reviewed)
@@ -208,7 +210,7 @@ func (j *schemaJob) review(ctx context.Context, root string, opt WorkflowOptions
 				local := batch.apply
 				batch.apply = func(raw []byte) error {
 					var answer struct{ Global json.RawMessage }
-					if err := json.Unmarshal(raw, &answer); err != nil {
+					if err := wire.Decode(raw, &answer); err != nil {
 						return err
 					}
 					if err := local(raw); err != nil {
@@ -258,14 +260,14 @@ func (j *schemaJob) review(ctx context.Context, root string, opt WorkflowOptions
 	return nil, nil
 }
 
-func (s *SchemaState) globalFiles(files map[string][]byte, index *strings.Builder) {
+func (s *SchemaState) globalFiles(files map[string][]byte, index *strings.Builder, render func(any) []byte, ext string) {
 	if len(s.GlobalReviews) == 0 {
 		return
 	}
 	index.WriteString("## Globalny przegląd schematu\n\n")
 	for i, r := range s.GlobalReviews {
-		path := fmt.Sprintf("global-reviews/%04d.json", i+1)
-		files["schemas/"+path] = schemaJSON(r)
+		path := fmt.Sprintf("global-reviews/%04d%s", i+1, ext)
+		files["schemas/"+path] = render(r)
 		stats := r.stats()
 		fmt.Fprintf(index, "### [Przegląd %d](%s) · typy %d → %d\n\n%s\n\n", i+1, path, stats.Before, stats.After, plain(r.Summary))
 		for _, d := range r.Decisions {

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -60,7 +61,7 @@ func TestImportPDFRevisionsAndTags(t *testing.T) {
 	}
 
 	var document workspace.Document
-	readJSON(t, filepath.Join(root, "sources", id, "metadata.json"), &document)
+	readRecord(t, filepath.Join(root, "sources", id, "metadata.gfb"), &document)
 	if document.Revision.Number != 2 || len(document.Revisions) != 0 {
 		t.Fatalf("current revision: %+v", document)
 	}
@@ -73,7 +74,7 @@ func TestImportPDFRevisionsAndTags(t *testing.T) {
 			return data
 		}
 		var historical workspace.Document
-		if err := json.Unmarshal(show("metadata"), &historical); err != nil {
+		if err := wire.Unmarshal(show("metadata"), &historical); err != nil {
 			t.Fatal(err)
 		}
 		revision := historical.Revision
@@ -87,7 +88,7 @@ func TestImportPDFRevisionsAndTags(t *testing.T) {
 			PagesWithoutText []int                      `json:"pages_without_text"`
 			Fragments        []workspace.SourceFragment `json:"fragments"`
 		}
-		if err := json.Unmarshal(show("extraction"), &extraction); err != nil {
+		if err := wire.Unmarshal(show("extraction"), &extraction); err != nil {
 			t.Fatal(err)
 		}
 		if extraction.ConverterVersion == "" || extraction.PageCount != 2 || !slices.Equal(extraction.PagesWithoutText, []int{2}) {
@@ -187,9 +188,9 @@ func runJSON[T any](t *testing.T, args ...string) T {
 	return result
 }
 
-func readJSON(t *testing.T, path string, result any) {
+func readRecord(t *testing.T, path string, result any) {
 	t.Helper()
-	if err := json.Unmarshal(readFile(t, path), result); err != nil {
+	if err := wire.Unmarshal(readFile(t, path), result); err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
 }

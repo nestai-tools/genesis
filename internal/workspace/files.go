@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/nestai-tools/genesis/internal/platform"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func lockFile(path string) (*os.File, error) {
@@ -30,15 +31,20 @@ func acquireLock(file *os.File) error {
 	return nil
 }
 
-func writeJSON(path string, value any) error {
+func writeRecord(path string, value any) error {
 	file, err := os.CreateTemp(filepath.Dir(path), ".metadata-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(file.Name())
-	encoder := json.NewEncoder(file)
-	encoder.SetIndent("", "  ")
-	writeErr := encoder.Encode(value)
+	var writeErr error
+	if filepath.Ext(path) == wire.Extension {
+		writeErr = wire.Write(file, value)
+	} else {
+		encoder := json.NewEncoder(file)
+		encoder.SetIndent("", "  ")
+		writeErr = encoder.Encode(value)
+	}
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return err
 	}

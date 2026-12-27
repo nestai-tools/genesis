@@ -2,11 +2,11 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -36,7 +36,7 @@ func (m *mediaContext) apply(batch []mediaHint, answer []byte) error {
 	var reply struct {
 		Matches []mediaMatch `json:"matches"`
 	}
-	if err := json.Unmarshal(answer, &reply); err != nil {
+	if err := wire.Decode(answer, &reply); err != nil {
 		return err
 	}
 	if len(reply.Matches) != len(batch) {
@@ -71,14 +71,14 @@ func (s *session) media(ctx context.Context, opt Options, generate Generate, res
 	fragments := s.fragments
 	if s.rev.TeX != "" {
 		// Captions belong to physical pages, never to approximate TeX matches.
-		raw, err := s.dir.ReadFile(s.rev.Extraction)
+		raw, err := wire.Read(s.dir, s.rev.Extraction)
 		if err != nil {
 			return Result{}, err
 		}
 		var pdf struct {
 			Pages []workspace.SourceFragment `json:"pdf_fragments"`
 		}
-		if err := json.Unmarshal(raw, &pdf); err != nil {
+		if err := wire.Decode(raw, &pdf); err != nil {
 			return Result{}, err
 		}
 		fragments = pdf.Pages
@@ -149,6 +149,9 @@ func (s *session) media(ctx context.Context, opt Options, generate Generate, res
 		return result, err
 	}
 	result.Path, result.Index, err = lock.SaveMediaContext(sha, data, md)
+	if err == nil {
+		err = updateMarkdown(ctx, s.dir, map[string][]byte{result.Index: md})
+	}
 	if err != nil {
 		return result, err
 	}
@@ -162,7 +165,7 @@ func (m *mediaContext) render(manifest workspace.MediaManifest) []byte {
 		files[img.SHA256] = img.File
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "# Kontekst obrazów · %s · r%d\n\n[Spis obrazów](index.md) · [Dane](context.json)\n\nPropozycje oparte na tekście. Treść obrazów pozostaje niezweryfikowana.\n\n", manifest.ID, manifest.Revision)
+	fmt.Fprintf(&out, "# Kontekst obrazów · %s · r%d\n\n[Spis obrazów](index.md) · [Dane](context.gfb)\n\nPropozycje oparte na tekście. Treść obrazów pozostaje niezweryfikowana.\n\n", manifest.ID, manifest.Revision)
 	for i, v := range m.Matches {
 		o := manifest.Occurrences[i]
 		ref := fmt.Sprintf("%d", o.Number)

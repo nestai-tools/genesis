@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -55,7 +56,10 @@ func (l Local) List(ctx context.Context) ([]string, error) {
 		if !entry.IsDir() || !validInstanceID(entry.Name()) {
 			continue
 		}
-		file, err := os.Lstat(filepath.Join(path, entry.Name(), "instance.json"))
+		file, err := os.Lstat(filepath.Join(path, entry.Name(), "instance.gfb"))
+		if errors.Is(err, os.ErrNotExist) {
+			file, err = os.Lstat(filepath.Join(path, entry.Name(), "instance.json"))
+		}
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -92,7 +96,7 @@ func (l Local) store(ctx context.Context, id string, creating bool) (Store, erro
 	// twice on every read.
 	dir, err := legacy.open(false)
 	if err == nil {
-		_, err = dir.Lstat(id + ".json")
+		_, err = wire.Stat(dir, id+".gfb")
 		dir.Close()
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

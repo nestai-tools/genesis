@@ -1,22 +1,5 @@
 name: genesis-indexes
 services:
-  pgvector:
-    build: ./deploy/postgres
-    command: ["postgres", "-c", "shared_preload_libraries=pg_search"]
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:15432:5432"
-    environment:
-      POSTGRES_DB: genesis
-      POSTGRES_USER: genesis
-      POSTGRES_PASSWORD: ${GENESIS_PG_PASSWORD:?Run genesis services start}
-    volumes:
-      - postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "genesis", "-d", "genesis"]
-      interval: 5s
-      timeout: 4s
-      retries: 20
   neo4j:
     image: neo4j:5.26-community
     restart: unless-stopped
@@ -36,21 +19,7 @@ services:
       interval: 8s
       timeout: 5s
       retries: 20
-  embeddings:
-    build: ./deploy/embeddings
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:18091:8091"
-    environment:
-      GENESIS_EMBED_TOKEN: ${GENESIS_EMBED_TOKEN:?Run genesis services start}
-    read_only: true
-    tmpfs: ["/tmp"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8091/health')"]
-      interval: 8s
-      timeout: 5s
-      retries: 12
+
 volumes:
-  postgres:
   neo:
 

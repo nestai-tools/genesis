@@ -24,17 +24,25 @@ func patchExample() (*Dataset, *Dataset) {
 }
 func TestIncrementalDiff(t *testing.T) {
 	a, b := patchExample()
-	diff := changes(b, stamps(a), stamps(b))
+	key := func(d *Dataset) map[string]graphStamp {
+		t.Helper()
+		v, err := stamps(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	diff := changes(b, key(a), key(b))
 	if len(diff.nodes) != 3 || len(diff.edges) != 3 || !slices.Equal(diff.remove, []string{"d"}) || !slices.Equal(diff.unlink, []string{"a"}) {
 		t.Fatal(diff)
 	}
-	before := stamps(b)
+	before := key(b)
 	slices.Reverse(b.Edges)
-	if !reflect.DeepEqual(before, stamps(b)) {
+	if !reflect.DeepEqual(before, key(b)) {
 		t.Fatal("unstable order")
 	}
 	b.Edges = b.Edges[1:]
-	if len(changes(b, before, stamps(b)).edges) == 0 {
+	if len(changes(b, before, key(b)).edges) == 0 {
 		t.Fatal("lost multiplicity")
 	}
 }
@@ -67,6 +75,17 @@ func TestIncrementalNeo4j(t *testing.T) {
 	}
 	a, b := patchExample()
 	first := build(a)
+	// The first update has no retired slot yet. Preserve the active graph
+	// and copy unchanged properties/links entirely inside Neo4j.
+	b.Base = &first
+	seeded := build(b)
+	if seeded.ReusedNodes != 1 || seeded.ReusedEdges != 1 || seeded.Generation == first.Generation {
+		t.Fatal("first update did not reuse the previous graph", seeded)
+	}
+	if err := r.Validate(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	b.Base = nil
 	live := build(a)
 	if err := r.Recycle(ctx, first); err != nil {
 		t.Fatal(err)
@@ -99,7 +118,7 @@ func TestIncrementalNeo4j(t *testing.T) {
 		}
 		return vals
 	}
-	if !reflect.DeepEqual(read(patched), read(full)) {
+	if !reflect.DeepEqual(read(patched), read(full)) || !reflect.DeepEqual(read(seeded), read(full)) {
 		t.Fatal("incremental/full mismatch")
 	}
 	if err := r.Recycle(ctx, live); err != nil {

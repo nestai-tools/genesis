@@ -1,0 +1,22 @@
+[
+  {"q":"Kiedy upływa termin składania wniosków GRIEG BIS i o której godzinie?", "phrase":"termin składania wniosków", "evidence":[{"20eb0":[15,149],"205f5":[15,149]}]},
+  {"q":"Całkowita dostępna kwota konkursu GRIEG BIS w EUR", "phrase":"całkowita dostępna kwota", "evidence":[{"20eb0":[24],"205f5":[24],"180ac":[22],"703e8":[22]}]},
+  {"q":"Czas trwania projektów GRIEG BIS w miesiącach", "phrase":"czas trwania projektów", "evidence":[{"20eb0":[44,45],"205f5":[44,45],"180ac":[46,47],"703e8":[46,47]}]},
+  {"q":"What is the maximum grant amount in EUR for GRIEG BIS?", "phrase":"maximum grant amount", "evidence":[{"180ac":[26],"703e8":[26],"20eb0":[28],"205f5":[28]}]},
+  {"q":"Jak oblicza się koszty pośrednie i co wyłącza się z podstawy ryczałtu?", "phrase":"koszty pośrednie", "evidence":[{"20eb0":[133],"205f5":[133],"180ac":[145],"703e8":[145]}]},
+  {"q":"Jakim podpisem trzeba podpisać dokumenty dotyczące wniosków o pomoc publiczną?", "phrase":"pomoc publiczną", "evidence":[{"20eb0":[145],"205f5":[145],"180ac":[157],"703e8":[157]}]},
+  {"q":"Czy projekty muszą obejmować co najmniej jednego partnera z Norwegii, Islandii lub Liechtensteinu?", "phrase":"co najmniej jednego partnera", "evidence":[{"20eb0":[64],"205f5":[64],"180ac":[71],"703e8":[71]}]},
+  {"q":"Która wersja językowa jest rozstrzygająca w przypadku rozbieżności tłumaczenia ogłoszenia?", "phrase":"rozstrzygająca", "evidence":[{"20eb0":[231],"205f5":[231]}]},
+  {"q":"Jaka jest końcowa data kwalifikowalności wydatków w ramach Mechanizmu Finansowego EOG?", "phrase":"kwalifikowalności wydatków", "evidence":[{"20eb0":[86],"205f5":[86],"180ac":[97],"703e8":[97]}]},
+  {"q":"Ile dni roboczych przed terminem składania wniosków można kierować pytania dotyczące konkursu?", "phrase":"dni roboczych", "evidence":[{"20eb0":[196],"205f5":[196]}]},
+  {"q":"How can foreign users log in to the OSF submission system?", "phrase":"foreign users", "evidence":[{"43033":[16]}]},
+  {"q":"What do the FAIR Data Principles mean?", "phrase":"FAIR Data Principles", "evidence":[{"cbfca":[38]}]},
+  {"q":"Which laws govern the Partnership Agreement?", "phrase":"Partnership Agreement", "evidence":[{"8120c":[433]}]},
+  {"q":"What midterm and final reports shall Project Promoters submit?", "phrase":"midterm scientific", "evidence":[{"180ac":[152],"703e8":[152]}]},
+  {"q":"Co oznacza prawna możliwość odzyskania podatku VAT?", "phrase":"możliwość odzyskania podatku VAT", "evidence":[{"5af9b":[32,35]}]},
+  {"q":"Jakie koszty amortyzacji aparatury są kwalifikowalne, jeśli sprzęt nie będzie używany przez cały okres użytkowania?", "phrase":"koszty amortyzacji", "evidence":[{"381e6":[8]}]},
+  {"q":"Zaliczka w warunkach umowy programowej – czy dotyczy?", "phrase":"zaliczka", "evidence":[{"21025":[151]},{"21025":[152]}]},
+  {"q":"Who submits the proposal via OSF and how can foreign users log in?", "phrase":"OSF", "evidence":[{"180ac":[163],"703e8":[163],"20eb0":[149],"205f5":[149]},{"43033":[16]}]},
+  {"q":"zzgriegnieistniejacytekstzz", "phrase":"zzgriegnieistniejacytekstzz", "evidence":[]},
+  {"q":"Czy konkurs GRIEG BIS finansuje zakup łodzi podwodnej ZEFIR-99887?", "phrase":"ZEFIR-99887", "evidence":[]}
+]

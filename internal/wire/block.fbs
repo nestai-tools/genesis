@@ -1,0 +1,17 @@
+// Immutable source address for a searchable row of Markdown. Ranges are
+// UTF-8 bytes within the extraction fragment, with an exclusive end.
+namespace fb;
+
+table Block {
+  document:string (required);
+  revision:uint;
+  section:uint;
+  number:uint;
+  fragment:uint;
+  start:uint;
+  end:uint;
+  page:uint;
+  text_digest:[ubyte] (required);
+}
+root_type Block;
+file_identifier "GMB1";

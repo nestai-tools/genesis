@@ -13,7 +13,7 @@
 Nawet jeśli cały zbiór liczy tysiące stron, do odpowiedzi na pytanie może wystarczyć kilka akapitów z różnych dokumentów. Genesis indeksuje materiały i zapisuje powiązania między nimi w **lokalnym projekcie z historią zmian** (`workspace`). Dzięki temu agent może wrócić do wątku w kolejnej sesji, nawet gdy cały zbiór nie mieści się w oknie kontekstowym modelu.
 
 1. **Porządkowanie źródeł.** AI dzieli dokumenty na sekcje, rozpoznaje osoby, pojęcia i zdarzenia oraz wskazuje relacje między nimi. Genesis zapisuje wyniki w plikach Markdown i JSON obok oryginałów. Git przechowuje historię kolejnych wydań.
-2. **Śledzenie powiązań.** Agent może zacząć od tematu, przejść do powiązanych dokumentów i otworzyć fragmenty, na których opiera się dane twierdzenie. Opcjonalny graf i indeks wektorowy pomagają odnaleźć powiązane treści, nawet gdy autorzy używają różnych określeń.
+2. **Śledzenie powiązań.** Agent może przejść od tematu przez powiązane dokumenty do fragmentów, na których opiera się twierdzenie. Opcjonalny graf Neo4j pozwala przeglądać relacje według nazwy, aliasu lub identyfikatora.
 3. **Dobór kontekstu do pytania.** Genesis zbiera istotne fragmenty i cytaty w ramach ustalonego przez Ciebie limitu tokenów. W miarę postępów analizy agent może wracać do indeksu po kolejne materiały.
 
 ## Co można programować w Genesis?
@@ -163,7 +163,7 @@ Uruchom `genesis setup`, aby ustawić domyślną konfigurację użytkownika. Spr
 | --- | --- | --- |
 | Core | Pliki lokalne i Git. Wywołanie AI wymaga wskazania dostawcy lub użycia zewnętrznego agenta. | `genesis setup --mode core` |
 | AI | Analiza przez zalogowany Codex CLI lub Claude Code. | `genesis setup --mode ai --provider codex --language pl` |
-| Full | AI i oba lokalne indeksy dla nowych projektów. | `genesis setup --mode full --provider claude --language pl` |
+| Full | AI i konfiguracja opcjonalnych usług zewnętrznych. | `genesis setup --mode full --provider claude --language pl` |
 
 Zaloguj się przez `codex login` lub `claude auth login`. Sprawdź lokalnie stan logowania, wybór modeli i plan pracy. W pliku `genesis.models.json` możesz zmienić model i poziom rozumowania dla każdego etapu.
 
@@ -194,12 +194,12 @@ genesis process --workspace library --provider codex --language pl --workers 4
 
 | Etap | Co się dzieje | Gdzie sprawdzić wynik w projekcie |
 | --- | --- | --- |
-| 1. Struktura | AI dzieli tekst na sekcje i może od razu zaproponować rozszerzenia profilu. Genesis sprawdza pokrycie tekstu i odwołania. | `documents/<id>/index.md`, `documents/<id>/validation.json` |
+| 1. Struktura | AI dzieli tekst na sekcje i może od razu zaproponować rozszerzenia profilu. Genesis sprawdza pokrycie tekstu i odwołania. | `documents/<id>/index.md`, `documents/<id>/validation.gfb` |
 | 2. Schemat | Przy aktywnym profilu Genesis zbiera propozycje, zleca analizę pozostałych bloków i ocenę dowodów oraz całego katalogu. Mała recenzja mieści się w jednym zadaniu. | `schemas/index.md` |
 | 3. Ekstrakcja | AI proponuje artefakty, wzmianki, twierdzenia i relacje z odwołaniami do cytatów. | `knowledge/changes/`, `knowledge/reviews/` |
 | 4. Przegląd | Genesis uzgadnia tożsamości i aliasy. Każdy zatwierdzony obiekt dostaje kartę z UUID. | `knowledge/artifacts/<uuid>.md` |
 | 5. Relacje i czas | Relation Discovery szuka powiązań między dokumentami, w których występują te same obiekty. Structural Discovery uzupełnia hierarchię. Temporal porządkuje zdarzenia. Relacje wywnioskowane mają oznaczenie `inferred`. | `projections/index.md`, `projections/chronology/index.md` |
-| 6. Wydania i widoki | Genesis porównuje wydania z zatwierdzoną wiedzą i odświeża aktywne widoki w miarę zmian danych. | `knowledge/deltas/`, `projections/manifest.json` |
+| 6. Wydania i widoki | Genesis porównuje wydania z zatwierdzoną wiedzą i odświeża aktywne widoki w miarę zmian danych. | `knowledge/deltas/`, `projections/manifest.gfb` |
 
 Genesis pomija etapy, dla których nie ma pracy. Poniższe polecenia uruchamiają wybrane analizy z katalogu projektu. Każde może wywołać dostawcę AI.
 
@@ -229,11 +229,27 @@ Otwórz pulpit w drugim terminalu. Zobaczysz postęp, czas pracy, przewidywany c
 ### Profile i dodatkowe kontrole
 
 - **Profile** podpowiadają AI, czego szukać. Użyj `genesis init call --profile grants` dla naboru lub `genesis schema use technical --workspace library` dla instrukcji. Dostępne są też `auto`, `generic`, `legal`, `literature` i `scientific`. Wynik sprawdzisz przez `genesis schema show --workspace library`.
-- **Cross-check** szuka brakujących powiązań artefaktów z tekstem przed przeglądem. Dodaj do `plan` lub `process` opcję `--crosscheck strict` dla pełnego zakresu albo `--crosscheck adaptive` dla fragmentów wybranych na podstawie aktualnych indeksów.
+- **Cross-check** szuka brakujących powiązań artefaktów z tekstem przed przeglądem. Dodaj do `plan` lub `process` opcję `--crosscheck strict` dla pełnego zakresu albo `--crosscheck adaptive` dla fragmentów wybranych na podstawie tekstu, cytatów i relacji.
 - **Reconcile** porównuje twierdzenia o tym samym obiekcie w różnych źródłach. Dodaj `--reconcile` do `plan`, aby oszacować zakres, lub do `process`, aby włączyć porównanie. Reconcile i Cross-check są domyślnie wyłączone.
 - **Temporal Discovery** uruchamiasz osobno po Temporal. Sprawdź zakres przez `genesis knowledge temporal-discovery --workspace library --plan`. Usuń `--plan`, aby AI połączyło opisy zdarzeń, zawęziło daty oraz wskazało sprzeczności i wątki. Wyniki znajdziesz w `projections/chronology/discovery.md`.
 
 ## Wyszukiwanie
+
+[SQLite FTS5](docs/markdown.md) udostępnia dokument do wyszukiwania od chwili publikacji sekcji Markdown. Lokalna baza zawiera adresy bloków, nagłówki i odsyłacze. Analiza czyta oryginalne bloki i zatwierdzone rekordy.
+
+```bash
+genesis project sqlite --workspace library --status
+genesis rg --workspace library --engine rg -- "filtr"
+genesis rg --workspace library --engine sqlite -- "filtr"
+genesis outline documents/manual/index.md --workspace library
+genesis retrieve "filtr" --markdown --workspace library
+genesis ask "Kiedy wymienić filtr?" --markdown --workspace library --prepare
+genesis ask "Kto odpowiada za wymianę i jakie terminy obowiązują?" --hybrid --workspace library --prepare
+```
+
+W trybie [`--hybrid`](docs/ask.md) pierwsze zadanie planuje zapytania w językach źródeł. Genesis łączy wyniki SQLite FTS5, odsyłacze z aktualnego grafu Neo4j i oryginalny Markdown. Drugie zadanie tworzy odpowiedź z cytatami. Skonfigurowany model może wykonać oba zadania automatycznie. [Porównanie 20 pytań](benchmarks/hybrid/README.md) pokazuje koszt planowania i udział grafu.
+
+`--markdown` obejmuje też materiały robocze. `--prepare` przygotowuje zadanie bez wywołania AI. Po ręcznej edycji plików wykonaj `genesis project sqlite`. Do wymiany danych z aplikacjami służą [FlatBuffers](docs/flatbuffers.md). Zobacz [pomiary na czterostronicowym PDF-ie i 39 dokumentach](benchmarks/markdown/README.md).
 
 Po zatwierdzeniu wiedzy zacznij od słowa kluczowego lub tematu. Te polecenia działają lokalnie, również bez Dockera.
 
@@ -262,26 +278,26 @@ genesis research "Porównaj filtry do drukarek Orion P4 i P2. Ile sztuk każdego
 
 ## Indeksy
 
-Jeden lokalny projekt Docker Compose obsługuje wszystkie projekty Genesis. **Neo4j** odwzorowuje strukturę dokumentów i relacje. **PostgreSQL z pgvector i ParadeDB** wyszukuje po słowach i znaczeniu w kartach, streszczeniach sekcji, twierdzeniach i blokach źródłowych. [Aktualizacja indeksu](docs/indexes.md#aktualizacja-do-indeksu-v5) wykorzystuje wcześniejsze wektory. **Qwen3-Embedding-0.6B** oblicza wektory lokalnie. Przy pierwszym uruchomieniu pobierane są obrazy kontenerów i wagi modelu.
+[SQLite FTS5 i ripgrep](docs/markdown.md) działają lokalnie. Aby przeglądać drzewo relacji z cytatami, opublikuj graf w [Neo4j](docs/indexes.md). Jedna usługa Docker Compose przechowuje osobne generacje grafów dla wielu projektów.
 
-Po zbudowaniu struktury dokumentów możesz włączyć indeksy w istniejącym projekcie. Potrzebujesz działającego Dockera z Compose. Na Windowsie wybierz kontenery linuksowe w Docker Desktop.
+Najpierw zbuduj strukturę dokumentów. Do opublikowania grafu potrzebujesz działającego Dockera z Compose. Na Windowsie wybierz kontenery linuksowe w Docker Desktop.
 
 ```bash
 genesis services start
 genesis services status
-genesis project indexes --workspace library --backend both
+genesis project indexes --workspace library
 genesis project indexes --workspace library --status
 ```
 
-Aby włączyć tylko jeden indeks, wybierz `--backend neo4j` lub `--backend pgvector`. Gdy indeks Neo4j jest aktualny, podstaw poniżej nazwę karty z `search`, aby zobaczyć drzewo relacji z cytatami.
+Gdy graf jest aktualny, podstaw poniżej nazwę karty z wyników `search`.
 
 ```bash
 genesis graph "Orion P4" --workspace library --depth 2 --quotes
 ```
 
-- `process` odświeża włączone indeksy w miarę zmian wiedzy. W razie niedostępności usług możesz dalej pracować na plikach. Kiedy usługi wrócą, ponów zaległe aktualizacje przez `genesis services sync`.
-- `genesis services stop` zatrzymuje wspólne kontenery i zachowuje ich dane. `genesis project indexes --workspace library --disable` wyłącza indeksowanie wybranego projektu.
-- Przechowuj prywatny plik `indexes.env` z hasłami usług poza Git. Zrób jego kopię zapasową przed przeniesieniem instalacji korzystającej z istniejących wolumenów Dockera.
+- Przy skonfigurowanym Neo4j pełny `genesis process` aktualizuje graf po ukończeniu pracy nad dokumentami i projekcjami. Dodanie źródła i przebiegi częściowe pozostawiają poprzedni graf. Użyj `--no-graph`, aby pominąć publikację w jednym przebiegu, albo `project indexes --after-analysis`, aby ponowić samą publikację.
+- `genesis services stop` zatrzymuje wspólny kontener Neo4j i zachowuje jego dane. `genesis project indexes --workspace library --disable` odłącza graf wybranego projektu. Lokalne wyszukiwanie Markdown pozostaje dostępne.
+- Przechowuj prywatny plik `indexes.env` z hasłem do Neo4j poza Git. Zrób jego kopię zapasową przed przeniesieniem istniejącego wolumenu Dockera.
 
 ## Projekcje
 
@@ -293,7 +309,7 @@ genesis graph "Orion P4" --workspace library --depth 2 --quotes
 
 Aby odtworzyć standardowy Markdown z zapisanych danych, wykonaj `genesis project markdown manual --workspace library` dla dokumentu z gotową strukturą lub `genesis project knowledge --workspace library` dla całego projektu. `genesis project media manual --workspace library` wyodrębnia obrazy z bieżącego wydania.
 
-Do publikacji wersjonowanego zestawu dla aplikacji służy m.in. wbudowana projekcja `knowledge`. Środowisko uruchomieniowe sprawdza katalog i relacje, a następnie publikuje razem `catalog.json`, `relations.json` i `index.md`. Jeśli budowa się nie powiedzie, aplikacja nadal może odczytać poprzednią publikację.
+Do publikacji wersjonowanego zestawu dla aplikacji służy m.in. wbudowana projekcja `knowledge`. Środowisko uruchomieniowe sprawdza katalog i relacje, a następnie publikuje razem `catalog.gfb`, `relations.gfb` i `index.md`. Jeśli budowa się nie powiedzie, aplikacja nadal może odczytać poprzednią publikację.
 
 ```bash
 genesis project list --workspace library

@@ -2,12 +2,12 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -16,11 +16,11 @@ func TestGCRetainsPublishedSDKAdapters(t *testing.T) {
 	a := registered(t, filepath.Join(t.TempDir(), "library"))
 	db := ProjectionUsage{Space: a.Space, Generation: uuid.NewString(), Nodes: 42}
 	store := &fakeProjections{items: []ProjectionUsage{db}}
-	p := filepath.Join(a.Path, "projections/runtime/knowledge/current.json")
+	p := filepath.Join(a.Path, "projections/runtime/knowledge/current.gfb")
 	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 		t.Fatal(err)
 	}
-	receipt, err := json.Marshal(receiptInfo{Space: a.Space, Generation: db.Generation})
+	receipt, err := wire.Marshal(receiptInfo{Space: a.Space, Generation: db.Generation})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,9 +32,9 @@ func TestGCRetainsPublishedSDKAdapters(t *testing.T) {
 		Validate: func(context.Context, projection.Input, projection.Files) error { return nil },
 	}}, Materializers: []projection.Materializer{{
 		ID: "neo4j", Key: "db", Version: "1",
-		Prepare:  func(context.Context, projection.Files) (json.RawMessage, error) { return receipt, nil },
-		Validate: func(context.Context, json.RawMessage) error { return nil },
-		Discard:  func(context.Context, json.RawMessage) error { return nil },
+		Prepare:  func(context.Context, projection.Files) ([]byte, error) { return receipt, nil },
+		Validate: func(context.Context, []byte) error { return nil },
+		Discard:  func(context.Context, []byte) error { return nil },
 	}}}
 	if _, err := r.Run(t.Context(), projection.Snapshot{Commit: "head", ID: "test"}, projection.Options{Target: "knowledge"}); err != nil {
 		t.Fatal(err)

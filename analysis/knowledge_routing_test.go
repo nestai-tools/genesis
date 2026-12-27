@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func TestKnowledgeRoutingAndRebinding(t *testing.T) {
@@ -70,7 +71,7 @@ func TestKnowledgeRoutingAndRebinding(t *testing.T) {
 		if metrics.SimpleCalls != 1 || metrics.SimpleModel != "light" || metrics.RevisionReused != rev-1 {
 			t.Fatal("wrong model or reuse counters", metrics)
 		}
-		paths, err := filepath.Glob(filepath.Join(root, "knowledge", "changes", "*.json"))
+		paths, err := filepath.Glob(filepath.Join(root, "knowledge", "changes", "*.gfb"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +93,7 @@ func TestKnowledgeRoutingAndRebinding(t *testing.T) {
 					Start    int `json:"start_byte"`
 				}
 			}
-			if err := json.Unmarshal(read(t, path), &d); err != nil {
+			if err := wire.Unmarshal(read(t, path), &d); err != nil {
 				t.Fatal(err)
 			}
 			if d.Run.Revision != rev {

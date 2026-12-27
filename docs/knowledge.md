@@ -34,7 +34,7 @@ genesis status --workspace library --watch
 
 ### Kontrola przez zewnętrznego agenta
 
-Poniższy przykład dotyczy kontroli pełnej (`--mode strict`). Po zbudowaniu [indeksów](indexes.md) dostępna jest również kontrola wybranych fragmentów. Przy `--mode adaptive` zachowaj ten sam tryb przy przygotowaniu i wysyłaniu odpowiedzi. Użyj zakresów `selected_windows` oraz pustego `reviewed_sections`. W `process` po kontroli działa wtedy [osobna weryfikacja uzupełnień](GenesisSchemas/crosscheck-review/README.md).
+Poniższy przykład dotyczy kontroli pełnej (`--mode strict`). Kontrola wybranych fragmentów również działa na lokalnych plikach. Przy `--mode adaptive` zachowaj ten sam tryb przy przygotowaniu i wysyłaniu odpowiedzi. Użyj zakresów `selected_windows` oraz pustego `reviewed_sections`. W `process` po kontroli działa wtedy [osobna weryfikacja uzupełnień](GenesisSchemas/crosscheck-review/README.md).
 
 Opcjonalny [genesis-crosscheck](../skills/genesis-crosscheck/SKILL.md) działa w obrębie jednego workspace. Przykładowe polecenie dla agenta brzmi „Użyj genesis-crosscheck. Sprawdź równolegle wszystkie artefakty w każdym opracowanym dokumencie, po 12 artefaktów na grupę”.
 
@@ -122,7 +122,7 @@ genesis knowledge accept "<new-change-sha256>" --decisions decisions.json
 1. Identyfikator propozycji to nazwa pliku w `knowledge/changes/` bez rozszerzenia. `review` sprawdza pochodzenie, cytaty i odwołania, wylicza możliwe zbieżności nazw z aliasami i wskazuje podgląd kart.
 2. Opcjonalne `revise` przyjmuje `patch.json` z polem `report` równym nazwie katalogu raportu. Pole `include` to tablica wybranych numerów uwag z raportu, liczonych od 1. Można włączyć tylko wzmianki, twierdzenia i relacje z tego samego dokumentu, odnoszące się do tożsamości dostępnych w danej propozycji lub już zaakceptowanych. Dla innego dokumentu opracuj jego własną propozycję. Pole `corrections` mapuje UUID proponowanego artefaktu na poprawiony opis, UUID twierdzenia na poprawioną wartość lub UUID relacji na poprawiony predykat. Cytaty pozostają oryginalne. Nowa wersja zastępuje poprzednią na liście oczekujących.
 3. Po decyzji recenzenta `accept` weryfikuje aktualność źródła i zapisuje pełną zmianę w jednej operacji. `decisions.json` mapuje każdy sporny przychodzący UUID na docelowy UUID. Wskazanie siebie zachowuje odrębny obiekt. Przy scaleniu zgodnych typów Genesis przepisuje odwołania, zachowuje aliasy i dołącza dowody. Brak decyzji przy kolizji, łańcuchy podstawień i scalenia prowadzące do przypadkowej relacji obiektu z samym sobą są odrzucane. Przy braku kolizji plik można pominąć.
-4. Informację o zatwierdzeniu zawiera `knowledge/accepted/<sha>.json`. Pierwotna propozycja zachowuje `status=proposed` jako zapis wejścia. Ponowienie zatwierdzenia nie tworzy duplikatów. Git przechowuje wcześniejsze stany.
+4. Informację o zatwierdzeniu zawiera `knowledge/accepted/<sha>.gfb`. Pierwotna propozycja zachowuje `status=proposed` jako zapis wejścia. Ponowienie zatwierdzenia nie tworzy duplikatów. Git przechowuje wcześniejsze stany.
 
 ## Ścieżki i API
 
@@ -131,12 +131,12 @@ Po zatwierdzeniu skorzystaj z [nawigacji po wiedzy](navigation.md) w `projection
 | Ścieżka w `knowledge/` | Zawartość |
 | --- | --- |
 | `index.md` | Indeks workspace |
-| `changes/<sha>.json` | Niezmienna propozycja |
+| `changes/<sha>.gfb` | Niezmienna propozycja |
 | `reviews/<sha>/index.md` i `artifacts/*.md` pod tym samym katalogiem | Podgląd do oceny |
-| `crosschecks/<sha>/index.md` i `report.json` | Kontrola pełna lub selektywna, zakres i uwagi |
-| `superseded/<sha>.json` | Powiązanie poprzedniej i nowej propozycji z zastosowanymi korektami |
-| `accepted/<sha>.json` i `accepted/<sha>.md` | [Decyzje o tożsamościach i ich historia](GenesisSchemas/review/README.md) |
-| `artifacts/<uuid>.json` i `artifacts/<uuid>.md` | Zatwierdzony artefakt i karta |
+| `crosschecks/<sha>/index.md` i `report.gfb` | Kontrola pełna lub selektywna, zakres i uwagi |
+| `superseded/<sha>.gfb` | Powiązanie poprzedniej i nowej propozycji z zastosowanymi korektami |
+| `accepted/<sha>.gfb` i `accepted/<sha>.md` | [Decyzje o tożsamościach i ich historia](GenesisSchemas/review/README.md) |
+| `artifacts/<uuid>.gfb` i `artifacts/<uuid>.md` | Zatwierdzony artefakt i karta |
 | `mentions/`, `assertions/`, `relations/`, `evidence/` | Rekordy JSON według UUID |
 
 `genesis.Invoke` obsługuje `knowledge.review`, `knowledge.crosscheck`, `knowledge.revise` i `knowledge.accept`. Pola akcji są wymienione w `genesis skills --json`. Dla wywołań spoza projektu dodaj w CLI `--workspace <alias>`. W aplikacji Go przekaż wybrany katalog jako `Root`.

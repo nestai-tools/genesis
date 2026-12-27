@@ -107,7 +107,7 @@ func (e Engine) comparePublication(ctx context.Context, s, copyState *State, q R
 
 	// A caller may provide the next external form schema. If neither release
 	// embeds one, compare the pinned definition against the new source files.
-	if q.Definition == nil && !s.Definition.GraphOnly && next.Files["instance.json"] == "" && next.Files["fields.json"] == "" && old.Files["instance.json"] == "" && old.Files["fields.json"] == "" {
+	if q.Definition == nil && !s.Definition.GraphOnly && !hasDefinition(next) && !hasDefinition(old) {
 		q.Definition = &s.Definition
 	}
 	preview, err := e.migrateTo(ctx, copyState, q, Result{}, next)

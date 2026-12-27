@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -93,9 +92,7 @@ func writeGraph(out io.Writer, dest string, r instance.Result) error {
 	if r.HTML != "" {
 		_, err = io.WriteString(out, r.HTML)
 	} else {
-		enc := json.NewEncoder(out)
-		enc.SetIndent("", "  ")
-		err = enc.Encode(r)
+		err = writeValue(out, r, true)
 	}
 	if file != nil {
 		err = errors.Join(err, file.Close())

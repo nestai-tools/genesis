@@ -57,7 +57,12 @@ func (r repository) migrateSources() error {
 }
 
 func (r repository) migrationPath(id string) string {
-	return filepath.Join(r.root, ".genesis", "migration-"+id+".json")
+	base := filepath.Join(r.root, ".genesis", "migration-"+id)
+	// An interrupted v1 migration owns its existing marker until completion.
+	if _, err := os.Lstat(base + ".json"); !errors.Is(err, fs.ErrNotExist) {
+		return base + ".json"
+	}
+	return base + ".gfb"
 }
 
 func (r repository) migrateDocument(old, current Document) error {
@@ -131,7 +136,7 @@ func (r repository) migrateDocument(old, current Document) error {
 		}
 	}
 	if _, err := os.Stat(marker); errors.Is(err, fs.ErrNotExist) {
-		if err := writeJSON(marker, old); err != nil {
+		if err := writeRecord(marker, old); err != nil {
 			return err
 		}
 	}
@@ -143,7 +148,7 @@ func (r repository) migrateDocument(old, current Document) error {
 	for _, rev := range old.Revisions[previous.Number:] {
 		active := flatRevision(id, rev, rev.Markdown != "")
 		data := Document{ID: id, Tags: old.Tags, Revision: active}
-		if err := writeJSON(filepath.Join(staging, documentMetadata), data); err != nil {
+		if err := writeRecord(filepath.Join(staging, documentMetadata), data); err != nil {
 			return err
 		}
 		files := revisionFiles(previous, active, filepath.Join(r.root, filepath.Dir(rev.Original)))
@@ -175,7 +180,10 @@ func (r repository) migrateDocument(old, current Document) error {
 			}
 		}
 	}
-	tracked, err := r.text("ls-files", "--", base+"revisions/")
+	if _, err := os.Stat(filepath.Join(r.root, base, "metadata.json")); err == nil {
+		removals = append(removals, replacement{base + "metadata.json", ""})
+	}
+	tracked, err := r.text("ls-files", "--", base+"revisions/", base+"metadata.json")
 	if err != nil {
 		return err
 	}

@@ -95,10 +95,10 @@ func TestSchemaGrantProcessAndLateField(t *testing.T) {
 		if len(p.History) != 1 || p.History[0].Actor != "ai" || len(p.Proofs) != 1 || p.Proofs[0].Document != "book" {
 			t.Fatal(p)
 		}
-		read(t, filepath.Join(root, "schemas", "versions", p.Base+".json"))
-		read(t, filepath.Join(root, "schemas", "decisions", p.ID+".json"))
+		read(t, filepath.Join(root, "schemas", "versions", p.Base+".gfb"))
+		read(t, filepath.Join(root, "schemas", "decisions", p.ID+".gfb"))
 	}
-	read(t, filepath.Join(root, "schemas", "extensions", "SpecialistRequirement.json"))
+	read(t, filepath.Join(root, "schemas", "extensions", "SpecialistRequirement.gfb"))
 	if _, err = analysis.Process(ctx, root, opt, func(context.Context, analysis.Task) (json.RawMessage, error) {
 		return nil, fmt.Errorf("unnecessary AI call")
 	}); err != nil {
@@ -171,10 +171,10 @@ func TestSchemaParallelReviewOverrideAndStaleTicket(t *testing.T) {
 	if _, err = analysis.CorrectSchema(ctx, root, p.ID, "reject", "wycofanie"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = os.Stat(filepath.Join(root, "schemas", "extensions", p.Definition.Name+".json")); !os.IsNotExist(err) {
+	if _, err = os.Stat(filepath.Join(root, "schemas", "extensions", p.Definition.Name+".gfb")); !os.IsNotExist(err) {
 		t.Fatal("extension survived rollback", err)
 	}
-	read(t, filepath.Join(root, "schemas", "versions", s.Hash+".json"))
+	read(t, filepath.Join(root, "schemas", "versions", s.Hash+".gfb"))
 }
 func TestSchemaBadQuoteAndChangingSnapshot(t *testing.T) {
 	root := structuredGrants(t, false)
@@ -262,7 +262,7 @@ func TestSchemaPreservesUserFilesAndVerifiesArchive(t *testing.T) {
 	if string(read(t, page)) != "moja notatka" || schemaState(t, root).Hash != first.Hash {
 		t.Fatal("partial transaction")
 	}
-	path := filepath.Join(root, "schemas", "versions", first.Hash+".json")
+	path := filepath.Join(root, "schemas", "versions", first.Hash+".gfb")
 	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}

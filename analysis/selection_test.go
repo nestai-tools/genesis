@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 func TestCrosscheckScanUnicodeAliasesAndBoundaries(t *testing.T) {
@@ -43,28 +41,22 @@ func TestWordPostingsRequireNearbyTerms(t *testing.T) {
 }
 
 func TestAdaptiveWindowsDeterministicAndBounded(t *testing.T) {
-	sig := &indexes.Signals{
-		Sections:  map[indexes.Block][]float32{},
-		Artifacts: map[string][]float32{},
-		Anchors:   map[string][]indexes.Block{"a0": {{Doc: "big", Number: 7}}},
-	}
 	var groups [][]artifact
 	for i := range 10 {
 		id := fmt.Sprintf("a%d", i)
-		sig.Artifacts[id] = []float32{1}
 		groups = append(groups, []artifact{{ID: id, Label: id}})
 	}
 	big := CheckDocument{ID: "big"}
 	for i := range 10 {
 		big.Blocks = append(big.Blocks, InputBlock{ID: i + 1, Text: strings.Repeat("x", 33000)})
-		sig.Sections[indexes.Block{Doc: "big", Number: i + 1}] = []float32{float32(10-i) / 10}
 	}
 	small := CheckDocument{ID: "small", Blocks: []InputBlock{{ID: 1, Text: "one"}}}
-	sig.Sections[indexes.Block{Doc: "small", Number: 1}] = []float32{1}
 	run := func(workers int) CheckPlan {
 		p := CheckPlan{Documents: []CheckDocument{big, small}, Groups: groups, Jobs: make([]CheckJob, 20)}
+		p.anchors = map[string][]checkAnchor{"a0": {{"big", 7}}, "related": {{"big", 1}, {"big", 2}}}
+		p.knownRelations = map[relationKey]bool{{"a0", "rel", "related"}: true}
 		p.Jobs[0].Matches = map[string][]int{"a0": {8}}
-		if err := p.choose(t.Context(), workers, sig); err != nil {
+		if err := p.choose(t.Context(), workers); err != nil {
 			t.Fatal(err)
 		}
 		return p

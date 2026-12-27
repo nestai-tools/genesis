@@ -50,6 +50,9 @@ func (g *Graph) rawQuery(ctx context.Context, s State, q string, p params) ([]*n
 	p["space"], p["gen"] = s.Space, s.Generation
 	res, err := neo4j.ExecuteQuery(ctx, g.driver, q, p, neo4j.EagerResultTransformer, neo4j.ExecuteQueryWithDatabase("neo4j"))
 	if err != nil {
+		if neo4j.IsConnectivityError(err) {
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
 		return nil, err
 	}
 	return res.Records, nil
@@ -77,10 +80,13 @@ func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
 			return err
 		}
 	}
-	next := stamps(d)
+	next, err := stamps(d)
+	if err != nil {
+		return err
+	}
 	delta := graphChanges{nodes: d.Nodes, edges: d.Edges}
+	var seed graphSeed
 	if reuse {
-		var err error
 		delta, err = g.patch(ctx, slot, d, next)
 		if err != nil {
 			return err
@@ -89,6 +95,20 @@ func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
 		s.ReusedNodes, s.ReusedEdges = nodes, edges
 		if d.GraphProgress != nil {
 			d.GraphProgress(nodes, edges)
+		}
+	} else if d.Base != nil && !d.Rebuild && !d.validation && s.Format == Format {
+		seed, delta, err = g.seed(ctx, slot, d, next)
+		if err != nil {
+			return err
+		}
+		if err := g.copyBatches(ctx, slot, d, seed.base, seed.nodes, copyNodes, func(n int) {
+			nodes += n
+			s.ReusedNodes += n
+			if d.GraphProgress != nil {
+				d.GraphProgress(nodes, edges)
+			}
+		}); err != nil {
+			return err
 		}
 	}
 	for batch := range slices.Chunk(delta.nodes, 1000) {
@@ -110,6 +130,15 @@ func (g *Graph) Build(ctx context.Context, s *State, d *Dataset) error {
 		if d.GraphProgress != nil {
 			d.GraphProgress(nodes, edges)
 		}
+	}
+	if err := g.copyBatches(ctx, slot, d, seed.base, seed.links, copyLinks, func(n int) {
+		edges += n
+		s.ReusedEdges += n
+		if d.GraphProgress != nil {
+			d.GraphProgress(nodes, edges)
+		}
+	}); err != nil {
+		return err
 	}
 	for batch := range slices.Chunk(delta.edges, 1500) {
 		if err := d.checkpoint(ctx); err != nil {

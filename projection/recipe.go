@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Recipes contain data only. No path, expression, command or provider in a
@@ -90,6 +92,9 @@ func CompareVersions(a, b string) int {
 	})
 }
 func strict(raw []byte, out any) error {
+	if wire.IsFrame(raw) {
+		return wire.UnmarshalStrict(raw, out)
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {
@@ -129,8 +134,8 @@ func (r Recipe) check() error {
 		if !validOutput.MatchString(o.Path) || seen[o.Path] || o.MinRows < 0 || o.Source == "" || len(o.Enrich) > 0 != (strings.TrimSpace(o.Instructions) != "") {
 			return fmt.Errorf("invalid or duplicate output %q", o.Path)
 		}
-		if !strings.HasSuffix(o.Path, ".json") || slices.Contains(o.Enrich, "row") {
-			return fmt.Errorf("expected a JSON path and non-reserved fields for %s", o.Path)
+		if !tablePath(o.Path) || slices.Contains(o.Enrich, "row") {
+			return fmt.Errorf("expected a .gfb or .json path and non-reserved fields for %s", o.Path)
 		}
 		seen[o.Path] = true
 		if o.Markdown != "" {
@@ -169,8 +174,19 @@ func Unpack(raw []byte) (Bundle, error) {
 	if err := strict(raw, &b); err != nil {
 		return b, err
 	}
-	if b.Schema != BundleSchema || b.SHA == "" || b.SHA != fingerprint([]any{b.Target, b.Definitions}) {
+	if b.Schema != BundleSchema || b.SHA == "" {
 		return b, errors.New("invalid projection bundle or checksum")
+	}
+	content := []any{b.Target, b.Definitions}
+	expected := fingerprint(content)
+	if expected != b.SHA {
+		// Published v1 bundles have a checksum over the old canonical JSON
+		// bytes. Authenticate that checksum before deriving a native key.
+		prior, err := json.Marshal(content)
+		if err != nil || b.SHA != Hash(prior) {
+			return b, errors.New("invalid projection bundle or checksum")
+		}
+		b.SHA = expected
 	}
 	return b, nil
 }
@@ -328,7 +344,7 @@ func (b Bundle) Compile(model string) ([]Definition, error) {
 				for _, dep := range r.Depends {
 					if lookup[dep].ID == id {
 						for _, f := range expanded[dep].Outputs {
-							if f.Path == p && strings.HasSuffix(p, ".json") {
+							if f.Path == p && tablePath(p) {
 								found = true
 								if len(f.Fields) > 0 {
 									available = append(slices.Clone(f.Fields), f.Enrich...)
@@ -389,15 +405,26 @@ func (b Bundle) Compile(model string) ([]Definition, error) {
 
 type row = map[string]any
 
+func tablePath(name string) bool {
+	return strings.HasSuffix(name, wire.Extension) || strings.HasSuffix(name, ".json")
+}
+
+func decodeRows(raw string, dst *[]row) error {
+	if wire.IsFrame([]byte(raw)) {
+		return wire.Unmarshal([]byte(raw), dst)
+	}
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	return dec.Decode(dst)
+}
+
 func (o RecipeOutput) selectRows(in Input) ([]row, error) {
 	raw := in.Values[o.Source]
 	if id, p, ok := strings.Cut(o.Source, "/"); ok {
 		raw = in.Dependencies[id][p]
 	}
 	var src []row
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.UseNumber()
-	if err := dec.Decode(&src); err != nil {
+	if err := decodeRows(raw, &src); err != nil {
 		return nil, err
 	}
 	rows := []row{}
@@ -496,9 +523,7 @@ func (o RecipeOutput) previous(files Files) (map[string][]previousRow, error) {
 		return nil, nil
 	}
 	var before []row
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.UseNumber()
-	if dec.Decode(&before) != nil {
+	if decodeRows(raw, &before) != nil {
 		return nil, ErrRebuild
 	}
 	var bodies []string
@@ -582,11 +607,19 @@ func (r Recipe) delta(ctx context.Context, in Input, prev Previous) (Files, erro
 				return nil, err
 			}
 		}
-		raw, err := json.MarshalIndent(rows, "", "  ")
-		if err != nil {
-			return nil, err
+		if strings.HasSuffix(o.Path, wire.Extension) {
+			raw, err := wire.Marshal(rows)
+			if err != nil {
+				return nil, err
+			}
+			files[o.Path] = string(raw)
+		} else {
+			raw, err := json.MarshalIndent(rows, "", "  ")
+			if err != nil {
+				return nil, err
+			}
+			files[o.Path] = string(raw) + "\n"
 		}
-		files[o.Path] = string(raw) + "\n"
 		if o.Markdown != "" {
 			files[o.Markdown] = o.markdown(rows, bodies)
 			if w != nil {
@@ -629,9 +662,7 @@ func (r Recipe) validate(ctx context.Context, in Input, files Files) error {
 			return err
 		}
 		var rows []row
-		dec := json.NewDecoder(strings.NewReader(files[o.Path]))
-		dec.UseNumber()
-		if err := dec.Decode(&rows); err != nil || rows == nil || len(rows) != len(expected) {
+		if err := decodeRows(files[o.Path], &rows); err != nil || rows == nil || len(rows) != len(expected) {
 			return fmt.Errorf("invalid row count in %s", o.Path)
 		}
 		if o.Markdown != "" {

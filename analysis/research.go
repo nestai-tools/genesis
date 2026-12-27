@@ -7,15 +7,16 @@ import (
 	"slices"
 	"strings"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/skills"
 )
 
 // The host replays only ticketed replies. Source text, tool outputs and
 // citation addresses are reconstructed by Genesis, never loaded from a client.
 type ResearchTurn struct {
-	Ticket string          `json:"ticket"`
-	Answer json.RawMessage `json:"answer"`
+	Ticket string      `json:"ticket"`
+	Answer wire.Record `json:"answer"`
 }
 
 type ResearchOptions struct {
@@ -117,7 +118,11 @@ func Research(ctx context.Context, root string, opt ResearchOptions, generate Ge
 	}
 	history := slices.Clone(opt.History)
 	if opt.Ticket != "" {
-		history = append(history, ResearchTurn{opt.Ticket, opt.Answer})
+		frame, err := wire.Frame(opt.Answer)
+		if err != nil {
+			return zero, err
+		}
+		history = append(history, ResearchTurn{opt.Ticket, frame})
 	}
 	chain := v.Snapshot
 	exchange := func(stage, schemaName string, input map[string]any) (json.RawMessage, error) {
@@ -165,27 +170,33 @@ func Research(ctx context.Context, root string, opt ResearchOptions, generate Ge
 			if history[0].Ticket != task.Ticket {
 				return nil, fmt.Errorf("stale or invalid research ticket at %s, prepare again", stage)
 			}
-			raw = history[0].Answer
+			raw = json.RawMessage(history[0].Answer)
 			history = history[1:]
-			r.out.History = append(r.out.History, ResearchTurn{task.Ticket, raw})
 		default:
 			r.out.Task = &task
 			return nil, nil
 		}
-		if !json.Valid(raw) {
+		if !wire.IsFrame(raw) && !json.Valid(raw) {
 			return nil, fmt.Errorf("invalid %s reply", stage)
 		}
-		// Chain the canonical JSON so reformatting the pending file is harmless.
-		var normalized any
-		if err := json.Unmarshal(raw, &normalized); err != nil {
+		// Chain canonical values, independent of JSON whitespace or frame layout.
+		frame, err := wire.Frame(raw)
+		if err != nil {
 			return nil, err
 		}
-		data, err := json.Marshal(normalized)
+		var normalized any
+		if err := wire.Unmarshal(frame, &normalized); err != nil {
+			return nil, err
+		}
+		data, err := wire.Marshal(normalized)
 		if err != nil {
 			return nil, err
 		}
 		chain = digest(append([]byte(task.Ticket), data...))
-		return raw, nil
+		if generate == nil {
+			r.out.History = append(r.out.History, ResearchTurn{task.Ticket, data})
+		}
+		return data, nil
 	}
 	for r.out.Rounds < opt.Rounds {
 		input := map[string]any{"trace": r.out.Trace, "used_tokens": r.out.Tokens}
@@ -269,7 +280,7 @@ func Research(ctx context.Context, root string, opt ResearchOptions, generate Ge
 		}
 		r.out.Corrections++
 		input["validation_error"] = problem.Error()
-		input["previous_draft"] = raw
+		input["previous_draft"] = wire.Record(raw)
 		input["unique_excerpts"] = uniqueExcerpts(claims, r.blocks)
 	}
 	if len(claims) > 0 {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 type result struct {
@@ -25,7 +26,7 @@ type result struct {
 
 // Run executes independent definitions concurrently in topological layers.
 // A checkpoint is durable before downstream work starts. A failed stage
-// leaves current.json untouched, including all its external generation IDs.
+// leaves current.gfb untouched, including all its external generation IDs.
 func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (report Report, runErr error) {
 	started := time.Now()
 	defer func() { report.ElapsedMS = elapsed(started) }()
@@ -125,7 +126,7 @@ func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (report Report,
 			continue
 		}
 		key, inputs := adapterInputs(a, next, files)
-		rec, action, err := materialize(ctx, dir, base+"cache/adapter-"+a.ID+".json", a, prev.Adapters[a.ID], attempt, key, inputs, o.Rebuild)
+		rec, action, err := materialize(ctx, dir, base+"cache/adapter-"+a.ID+".gfb", a, prev.Adapters[a.ID], attempt, key, inputs, o.Rebuild)
 		if err != nil {
 			return report, fmt.Errorf("%s: %w", name, err)
 		}
@@ -183,11 +184,11 @@ func (r Runtime) Run(ctx context.Context, s Snapshot, o Options) (report Report,
 		return report, nil
 	}
 	next.Checksum = fingerprint(next)
-	raw, err := json.Marshal(next)
+	raw, err := wire.Marshal(next)
 	if err != nil {
 		return report, err
 	}
-	if err = writeAtomic(dir, base+"current.json", append(raw, '\n')); err != nil {
+	if err = writeAtomic(dir, base+"current.gfb", raw); err != nil {
 		return report, err
 	}
 	report.Status = "published"
@@ -246,7 +247,7 @@ func (r Runtime) compute(ctx context.Context, dir *os.Root, d Definition, s Snap
 	for p := range old.Outputs {
 		previous[p] = prev.Files[p]
 	}
-	cache := storage + o.Target + "/cache/node-" + d.ID + ".json"
+	cache := storage + o.Target + "/cache/node-" + d.ID + ".gfb"
 	key := fingerprint([]any{attempt, step})
 	var cached, shared checkpoint
 	sharedName, sharedKey := d.sharedCache(step)
@@ -335,7 +336,7 @@ func materialize(ctx context.Context, dir *os.Root, name string, a Materializer,
 		if a.Refresh != nil {
 			old.Data, err = a.Refresh(slices.Clone(old.Data))
 		}
-		if err == nil && json.Valid(old.Data) && a.Validate(ctx, old.Data) == nil {
+		if err == nil && wire.Valid(old.Data) && a.Validate(ctx, old.Data) == nil {
 			return old, "reuse", nil
 		}
 	}
@@ -352,7 +353,7 @@ func materialize(ctx context.Context, dir *os.Root, name string, a Materializer,
 		return Receipt{}, "", err
 	}
 	rec := Receipt{Key: key, Data: slices.Clone(data)}
-	if !json.Valid(data) {
+	if !wire.Valid(data) {
 		err = errors.New("invalid adapter receipt")
 	} else {
 		err = a.Validate(ctx, data)
@@ -396,6 +397,6 @@ func (d Definition) sharedCache(step Step) (string, string) {
 	if d.recipe == nil {
 		identity = fingerprint([]any{d.ShareKey, d.Descriptor, d.Filters})
 	}
-	name := sharedDir + "/content-" + Hash([]byte(identity)) + ".json"
+	name := sharedDir + "/content-" + Hash([]byte(identity)) + ".gfb"
 	return name, fingerprint([]any{identity, step.Inputs, step.Upstream})
 }

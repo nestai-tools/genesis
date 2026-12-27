@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,9 +10,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
-var projectionName = regexp.MustCompile(`^(index\.md|validation\.json|content\.md|extraction\.json|sections/[0-9]{4,}\.md)$`)
+var projectionName = regexp.MustCompile(`^(index\.md|validation\.(json|gfb)|content\.md|extraction\.(json|gfb)|sections/[0-9]{4,}\.md)$`)
 
 // PublishProjection commits the reviewed structure and its rendered files as a
 // single change. Rebuilding an existing structure only updates the view.
@@ -60,17 +61,17 @@ func (r repository) projectionChanges(id, staging string, next map[string]string
 		} `json:"run"`
 		Files map[string]string `json:"files"`
 	}
-	data, err := r.readViewFile(base + "manifest.json")
+	data, manifest, err := r.readViewRecord(base, "manifest")
 	if err == nil {
-		if json.Unmarshal(data, &previous) != nil || previous.Schema != "genesis.edp/v1" || previous.Run.ID != id || previous.Files == nil {
-			return nil, fmt.Errorf("unrecognized %smanifest.json, refusing to replace it", base)
+		if wire.Decode(data, &previous) != nil || previous.Schema != "genesis.edp/v1" || previous.Run.ID != id || previous.Files == nil {
+			return nil, fmt.Errorf("unrecognized %s, refusing to replace it", base+manifest)
 		}
 		for name := range previous.Files {
 			if !projectionName.MatchString(name) {
-				return nil, fmt.Errorf("unexpected file %q in %smanifest.json", name, base)
+				return nil, fmt.Errorf("unexpected file %q in %s", name, base+manifest)
 			}
 		}
-		previous.Files["manifest.json"] = fmt.Sprintf("%x", sha256.Sum256(data))
+		previous.Files[manifest] = fmt.Sprintf("%x", sha256.Sum256(data))
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -114,6 +115,20 @@ func (r repository) readViewFile(name string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
+// Read a managed view under the same regular-file checks used for its
+// replacement. Keep the physical name for ownership, deletion and Git.
+func (r repository) readViewRecord(base, stem string) ([]byte, string, error) {
+	name := stem + wire.Extension
+	data, err := r.readViewFile(base + name)
+	if errors.Is(err, fs.ErrNotExist) {
+		name = stem + ".json"
+		data, err = r.readViewFile(base + name)
+	} else if err == nil && !wire.IsFrame(data) {
+		return nil, name, fmt.Errorf("unrecognized %s, refusing to replace it", base+name)
+	}
+	return data, name, err
+}
+
 func (r repository) viewFileDigest(name string) (string, error) {
 	f, err := r.openViewFile(name)
 	if err != nil {
@@ -135,13 +150,15 @@ func (r repository) viewChanges(base, staging string, next, previous map[string]
 		}
 	}
 	for name := range next {
-		if name != "index.md" && name != "manifest.json" {
+		if name != "index.md" && name != "manifest.gfb" && name != "manifest.json" {
 			names = append(names, name)
 		}
 	}
 	slices.Sort(names)
 	// On publication make the navigation entry available after its targets.
-	if _, ok := next["manifest.json"]; ok {
+	if _, ok := next["manifest.gfb"]; ok {
+		names = append(names, "manifest.gfb", "index.md")
+	} else if _, ok := next["manifest.json"]; ok {
 		names = append(names, "manifest.json", "index.md")
 	}
 	var changes []replacement

@@ -10,6 +10,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -188,12 +189,12 @@ func TestIndentedVerseBreaks(t *testing.T) {
 	// A revision published before indented gaps were recognized stays readable.
 	path := filepath.Join(root, result.Path)
 	var st map[string]any
-	if err := json.Unmarshal(read(t, path), &st); err != nil {
+	if err := wire.Unmarshal(read(t, path), &st); err != nil {
 		t.Fatal(err)
 	}
 	st["blocks"] = []any{map[string]int{"id": 1, "fragment": 1, "start_byte": 0, "end_byte": len(text)}}
 	st["sections"].([]any)[0].(map[string]any)["last"] = 1
-	data, _ := json.Marshal(st)
+	data, _ := wire.Marshal(st)
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}

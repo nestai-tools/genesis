@@ -9,14 +9,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 )
 
-func hash(v any) string { b, _ := json.Marshal(v); return projection.Hash(b) }
+// Keep published graph names and existing instance pins addressable.
+func legacyHash(v any) string { b, _ := json.Marshal(v); return projection.Hash(b) }
+func hash(v any) string       { key, _ := wire.Digest(v); return key }
+func (s *State) validDefinition() bool {
+	return s.DefinitionSHA != "" && (hash(s.Definition) == s.DefinitionSHA || legacyHash(s.Definition) == s.DefinitionSHA)
+}
 
 func (s *State) matches(owner, id string) bool {
-	return s.Workspace == owner && s.ID == id && s.Generation == s.Release.Generation && s.Projection == s.Release.Target && hash(s.Definition) == s.DefinitionSHA
+	return s.Workspace == owner && s.ID == id && s.Generation == s.Release.Generation && s.Projection == s.Release.Target && s.validDefinition()
 }
 
 func (s *State) checkExclusions(exclude []string) error {
@@ -184,18 +190,18 @@ func (e Engine) update(ctx context.Context, s *State, q Request, out Result, rev
 	if len(q.Values) == 0 && !q.Complete {
 		return out, errors.New("supply values or complete the section")
 	}
-	ev := Event{Kind: "state.changed", GenerationReview: review, Actor: q.Actor, Changes: map[string]json.RawMessage{}, Superseded: map[string]Extraction{}}
+	ev := Event{Kind: "state.changed", GenerationReview: review, Actor: q.Actor, Changes: map[string]Scalar{}, Superseded: map[string]Extraction{}}
 	for path, data := range q.Values {
 		f, err := s.Definition.field(path)
 		if err != nil {
 			return out, err
 		}
 		old, exists := s.Values[path]
-		if strings.TrimSpace(string(data)) == "null" {
+		if data.IsZero() {
 			if !exists {
 				continue
 			}
-			ev.Changes[path] = nil
+			ev.Changes[path] = Scalar{}
 		} else {
 			v, err := f.checkValue(data)
 			if err != nil {
@@ -223,11 +229,11 @@ func (e Engine) update(ctx context.Context, s *State, q Request, out Result, rev
 			delete(s.Derived, path)
 		}
 		delete(s.Pending, path)
-		if data == nil {
+		if data.IsZero() {
 			delete(s.Values, path)
 			continue
 		}
-		s.Values[path] = Value{Data: data, Revision: s.Revision + 1, SHA: projection.Hash(data)}
+		s.Values[path] = Value{Data: data, Revision: s.Revision + 1, SHA: hash(data)}
 	}
 	if q.Complete {
 		ev.Kind = "state.completed"
@@ -291,7 +297,7 @@ func (e Engine) migrate(ctx context.Context, s *State, q Request, out Result) (R
 func (e Engine) migrateTo(ctx context.Context, s *State, q Request, out Result, p projection.Published) (Result, error) {
 	// Keep a graph-only schema even if the new publication has no nodes.
 	// Missing targets must still appear in the migration plan.
-	if s.Definition.GraphOnly && q.Definition == nil && p.Files["instance.json"] == "" && p.Files["fields.json"] == "" {
+	if s.Definition.GraphOnly && q.Definition == nil && !hasDefinition(p) {
 		q.Definition = &s.Definition
 	}
 	d, err := definition(p, q.Definition)

@@ -23,33 +23,40 @@ func (scope questionScope) sourceLanguages() []string {
 			}
 		}
 		for _, blocks := range byDoc {
-			// Spread a bounded sample across the document to avoid relying
-			// on a cover, table of contents or publisher's notice.
-			var sample strings.Builder
-			n := min(32, len(blocks))
-			for i := 0; i < n; i++ {
-				text := blocks[(2*i+1)*len(blocks)/(2*n)]
-				if limit := 4096 / n; len(text) > limit {
-					for !utf8.RuneStart(text[limit]) {
-						limit--
-					}
-					text = text[:limit]
-				}
-				sample.WriteString(text)
-				sample.WriteByte(' ')
-			}
-			if sample.Len() < 128 {
-				continue
-			}
-			info := whatlanggo.Detect(sample.String())
-			if info.IsReliable() {
-				if code := info.Lang.Iso6391(); code != "" {
-					codes[code] = true
-				}
+			if code := sampleLanguage(blocks); code != "" {
+				codes[code] = true
 			}
 		}
 	}
 	return slices.Sorted(maps.Keys(codes))
+}
+
+func sampleLanguage(blocks []string) string {
+	// Spread a bounded sample across the document to avoid relying
+	// on a cover, table of contents or publisher's notice.
+	var sample strings.Builder
+	n := min(32, len(blocks))
+	for i := 0; i < n; i++ {
+		text := blocks[(2*i+1)*len(blocks)/(2*n)]
+		if limit := 4096 / n; len(text) > limit {
+			for !utf8.RuneStart(text[limit]) {
+				limit--
+			}
+			text = text[:limit]
+		}
+		sample.WriteString(text)
+		sample.WriteByte(' ')
+	}
+	if sample.Len() < 128 {
+		return ""
+	}
+	info := whatlanggo.Detect(sample.String())
+	if info.IsReliable() {
+		if code := info.Lang.Iso6391(); code != "" {
+			return code
+		}
+	}
+	return ""
 }
 
 // Preserve punctuation inside identifiers, and avoid finding a short name

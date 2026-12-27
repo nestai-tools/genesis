@@ -8,8 +8,10 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -201,7 +203,7 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 			continue
 		}
 		base := ".genesis/analysis/" + ticket
-		raw, err := r.dir.ReadFile(base + ".json")
+		raw, err := wire.Read(r.dir, base+".gfb")
 		if err == nil {
 			if err := validate(ticket, raw); err != nil {
 				return false, fmt.Errorf("invalid cached batch: %w", err)
@@ -241,15 +243,24 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 		return false, recovery.inspectMissing(task.Ticket)
 	}
 	if recovery != nil && recovery.reuse != nil {
-		if raw := recovery.reuse.previous(r.dir); raw != nil && validate(task.Ticket, raw) == nil {
-			reportTask(ctx, func(p *TaskProgress) { p.Extraction.RevisionReused++ })
-			return true, workspace.Publish(r.dir, base+".json", raw, true)
+		if raw := recovery.reuse.previous(r.dir); raw != nil {
+			if frame, err := wire.Frame(raw); err == nil && validate(task.Ticket, frame) == nil {
+				reportTask(ctx, func(p *TaskProgress) { p.Extraction.RevisionReused++ })
+				return true, workspace.Publish(r.dir, base+".gfb", frame, true)
+			}
 		}
 	}
 	i, _ := ctx.Value(batchKey{}).(int)
 	// Only provider timeouts and rejected fresh answers are local to a
 	// request. Never retry a cancelled parent, corrupt cache or failed write.
 	var lastInvalid []byte
+	// On resume, give a failed scan the same constraints as a repair. Keep
+	// the primary ticket and never read diagnostics as model instructions.
+	if recovery != nil && recovery.stage == "schema-discovery" {
+		if _, err := r.dir.Stat(base + ".failures"); err == nil || recovery.part != "" {
+			task.Prompt = schemaRepairInstructions + task.Prompt
+		}
+	}
 	perform := func(ctx context.Context, provider Generate, request Task) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -264,15 +275,21 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 		if err != nil {
 			return "", err
 		}
-		if err = validate(request.Ticket, answer); err != nil {
+		// Only encode a fresh model reply. The validation callback also builds
+		// domain IDs, so it must see the exact record used for future retries.
+		frame, err := wire.Frame(answer)
+		if err != nil {
+			return "invalid response", validationIssue("invalid JSON")
+		}
+		if err = validate(request.Ticket, frame); err != nil {
 			if recovery != nil && recovery.recoverInvalid != nil {
-				lastInvalid = answer
+				lastInvalid = frame
 			}
 			return "invalid response", err
 		}
-		err = workspace.Publish(r.dir, ".genesis/analysis/"+request.Ticket+".json", answer, true)
+		err = workspace.Publish(r.dir, ".genesis/analysis/"+request.Ticket+".gfb", frame, true)
 		if err == nil && recovery != nil && recovery.reuse != nil && request.Ticket == task.Ticket {
-			recovery.reuse.remember(r.dir, request.Ticket, answer)
+			recovery.reuse.remember(r.dir, request.Ticket, frame)
 		}
 		return "", err
 	}
@@ -318,7 +335,7 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 				}
 			}
 			failures = append(failures, failure)
-			record, _ := json.Marshal(failures)
+			record, _ := wire.Marshal(failures)
 			if saveErr := workspace.Publish(r.dir, base+".failures", record, false); saveErr != nil {
 				return "", saveErr
 			}
@@ -337,6 +354,9 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 			feedback, _ = json.Marshal(failureDetail(reason, err))
 			if recovery.stage == "analyze.knowledge" {
 				task.Prompt = knowledgeRepairInstructions + task.Prompt
+			}
+			if recovery.stage == "schema-discovery" && !strings.HasPrefix(task.Prompt, schemaRepairInstructions) {
+				task.Prompt = schemaRepairInstructions + task.Prompt
 			}
 			if recovery.stage == "analyze.structure" {
 				task.Prompt = "Check every section separately. The first layout item of EACH section must have depth 0, even on a new page or continuation. Keep block numbers nondecreasing inside the current section range. Copy short labels literally from that exact text block, including whitespace. Omit unsupported layout items. Cover all blocks once, in order, and return the entire batch.\n" + task.Prompt
@@ -362,7 +382,11 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 			if recovery != nil && recovery.recoverInvalid != nil && len(failures) == 2 &&
 				failures[0].Reason == "invalid response" && reason == "invalid response" && ctx.Err() == nil {
 				if recovery.recoverInvalid(lastInvalid) == nil {
-					return workspace.Publish(r.dir, base+".partial", lastInvalid, true)
+					frame, err := wire.Frame(lastInvalid)
+					if err != nil {
+						return err
+					}
+					return workspace.Publish(r.dir, base+".partial", frame, true)
 				}
 			}
 			location.Attempts, location.Reason = 2, reason
@@ -393,4 +417,15 @@ func (r batchRunner) runRecoverable(ctx context.Context, task Task, prior []stri
 	}
 	reportTask(ctx, func(p *TaskProgress) { p.Splits++; p.mark(i, '!') })
 	return false, errSplit
+}
+
+func recordedTask(dir *os.Root, ticket string) (bool, error) {
+	for _, suffix := range []string{".gfb", ".split"} {
+		if _, err := wire.Stat(dir, ".genesis/analysis/"+ticket+suffix); err == nil {
+			return true, nil
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+	}
+	return false, nil
 }

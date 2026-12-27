@@ -1,12 +1,27 @@
 # Historia zmian
 
+## v0.3.0 · 2026-12-27 · Wyszukiwanie i schematy w dużych projektach
+
+- [Pełna analiza](docs/process.md) publikuje lokalny graf Neo4j po zatwierdzeniu dokumentów i przygotowaniu widoków. [Kolejne publikacje](docs/indexes.md#przyrostowe-aktualizacje-neo4j) wykorzystują niezmienione węzły i relacje. Przy niedostępnej usłudze synchronizacja czeka na zgodną wersję danych.
+- [`ask --hybrid`](docs/ask.md#pytanie-z-planem-i-grafem) planuje wyszukiwanie w językach dokumentów, korzysta z SQLite FTS5, zweryfikowanego grafu i źródłowych fragmentów Markdown. [Test 20 pytań](benchmarks/hybrid/README.md) mierzy czas, dobór źródeł i zgodność cytatów.
+- [Lokalna projekcja Markdown w SQLite FTS5](docs/markdown.md) indeksuje pliki, nagłówki, odsyłacze i zweryfikowane bloki dokumentów. `genesis rg` obsługuje ripgrep i SQLite, `genesis outline` pokazuje zależności. Pytanie `ask --markdown` może obejmować materiały robocze.
+- `add` i `process` aktualizują lokalny indeks. Podział na partie nadal poprzedza ekstrakcję wiedzy. [Pomiary](benchmarks/markdown/README.md) obejmują 20 zapytań i kontrolę zawartości dokumentu.
+- Usunięto pgvector, usługę tworzenia wektorów i zależności PostgreSQL. [Neo4j](docs/indexes.md) jest jedyną usługą opcjonalną. `genesis list workspaces` i `genesis list --workspaces` pokazują dostępność SQLite i liczbę węzłów opublikowanego grafu.
+- [FlatBuffers](docs/flatbuffers.md) obsługują rekordy projektu, punkty wznowienia, postęp, `--flatbuffers` i API `/v2`. Genesis otwiera starsze wydania z Git i weryfikuje je w pierwotnym formacie.
+- [Status i podgląd schematu](docs/cli.md#genesis-schema-use-i-genesis-schema-show) pokazują, ile propozycji zatrzymał limit wielkości katalogu oraz ilu dokumentów i nazw typów to dotyczy.
+- Po przerwaniu ekstrakcji pełny przebieg może dokończyć rozpoczęte dokumenty przed oceną nowych pól z pozostałych propozycji. Ustawienie [`reuse_from`](docs/models.md#zmiana-modelu-podczas-ekstrakcji-wiedzy) pozwala ponownie zweryfikować zgodne partie przy zmianie modelu i zachowuje ich pochodzenie.
+
+## 2026-12-26 · Planowanie partii wielu dokumentów
+
+- `genesis process` dzieli wszystkie dokumenty bieżącego etapu na partie przed pierwszym wywołaniem modelu. Podgląd pokazuje postęp planowania, a następnie [pełną mapę partii](docs/process.md#mapa-partii). Dotyczy to analizy struktury i ekstrakcji wiedzy.
+
 ## 2026-12-23 · Genesis na macOS
 
 - [Paczki dla macOS](docs/installation.md#macos) zawierają program `genesis` i instalator dla Apple Silicon lub Intela. Od wersji `v0.2.9` oba warianty przechodzą test instalacji i lokalnego API na Macach przed publikacją w GitHub Releases.
 
 ## 2026-12-23 · Wyszukiwanie hybrydowe i kontekst odpowiedzi
 
-- [Indeks v5](docs/indexes.md#aktualizacja-do-indeksu-v5) obejmuje także pojedyncze twierdzenia i bloki źródłowe. PostgreSQL z ParadeDB i pgvector dostarcza wyniki do wspólnego rankingu z grafem Neo4j. Starsze instalacje mogą nadal używać wyszukiwania tekstowego PostgreSQL.
+- [Indeks v5](https://github.com/nestai-tools/genesis/blob/v0.2.9/docs/indexes.md#aktualizacja-do-indeksu-v5) obejmuje także pojedyncze twierdzenia i bloki źródłowe. PostgreSQL z ParadeDB i pgvector dostarcza wyniki do wspólnego rankingu z grafem Neo4j. Starsze instalacje mogą nadal używać wyszukiwania tekstowego PostgreSQL.
 - [Pytania do dokumentów](docs/ask.md#ile-tekstu-trafia-do-odpowiedzi) otrzymują automatyczny budżet źródeł. Opcja `--budget` pozwala wskazać stały limit.
 - [Planowanie wyszukiwania](docs/ask.md#pytanie-po-polsku-dokument-po-angielsku) w `ask` uwzględnia języki dokumentów. Genesis uzupełnia plan o nazwy i wyrażenia odnalezione w zatwierdzonych cytatach i pokazuje je w `source_terms`.
 
@@ -14,7 +29,6 @@
 
 - [Instancje](docs/instances.md#pytania-do-grafu-instancji) obsługują pytania do wybranej warstwy grafu, propozycje dodatków i odpowiedzi z recenzją oraz raporty wpływu publikacji przed migracją.
 - [Połączenia workspace](docs/workspaces.md#połączenia-workspace) rozszerzają wyszukiwanie i pytania o jawnie wskazane źródła z identyfikacją projektu i wydania.
-
 
 ## 2026-12-22 · Graf instancji i osobne repozytoria
 
@@ -132,7 +146,7 @@
 
 ## 2026-12-17 · Powtarzalne wektory Qwen3
 
-- [Usługa kodująca](docs/indexes.md#qwen3-i-niezależność-od-partii) przetwarza każdy fragment osobno w ONNX. Żądania HTTP nadal mogą zawierać wiele tekstów. Dodano testy składu i kolejności partii.
+- [Usługa kodująca](https://github.com/nestai-tools/genesis/blob/v0.2.9/docs/indexes.md#qwen3-i-niezależność-od-partii) przetwarza każdy fragment osobno w ONNX. Żądania HTTP nadal mogą zawierać wiele tekstów. Dodano testy składu i kolejności partii.
 - Zmiana wersji kodera na `u8-single-v2` odłącza poprzednie wektory od nowej pamięci podręcznej. Starsze generacje mają status `stale` do pierwszego odświeżenia przez `genesis project indexes`.
 - [Powtórka walidacji](docs/validation.md) dała zgodne 529 par wektorów i 18 porównań zapytań. Wcześniej 522 pary przekraczały próg odległości kosinusowej.
 
@@ -251,7 +265,7 @@
 
 ## 2026-12-16 · Qwen3-Embedding
 
-- Lokalny [Qwen3-Embedding-0.6B](docs/indexes.md#zmiana-modelu-na-qwen3) generuje wektory 1024-wymiarowe do wyszukiwania i selekcji sekcji. `project indexes` migruje tabelę ze starszych generacji E5, a `--status` wyświetla nazwę modelu.
+- Lokalny [Qwen3-Embedding-0.6B](https://github.com/nestai-tools/genesis/blob/v0.2.9/docs/indexes.md#zmiana-modelu-na-qwen3) generuje wektory 1024-wymiarowe do wyszukiwania i selekcji sekcji. `project indexes` migruje tabelę ze starszych generacji E5, a `--status` wyświetla nazwę modelu.
 - W czasie przeliczania dłuższego indeksu usługa priorytetowo obsługuje zapytania. Ponowienie przebudowy korzysta z już zapisanych partii.
 
 ## 2026-12-16 · Agent badawczy

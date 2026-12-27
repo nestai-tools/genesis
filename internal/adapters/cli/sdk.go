@@ -14,6 +14,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -65,16 +66,16 @@ func runProjections(command string, args []string, out, stderr io.Writer) int {
 		f.BoolVar(&in.AllowAI, "allow-ai", false, "Allow automatic provider builds of this exact bundle during process.")
 		f.BoolVar(&in.DisableAI, "disable-ai", false, "Revoke automatic provider builds.")
 	case "export":
-		f.StringVar(&dest, "out", "", "Write a new JSON file instead of stdout.")
+		f.StringVar(&dest, "out", "", "Write a new .gfb binary bundle or a .json export.")
 	case "build":
 		f.BoolVar(&semantic, "ai", false, "Allow a semantic projection to send selected fields to the provider.")
 		f.BoolVar(&in.Plan, "plan", false, "Show dependency order and expected work without building.")
 		f.BoolVar(&in.Rebuild, "rebuild", false, "Build fresh outputs instead of reusing the published generation.")
 		f.IntVar(&in.Workers, "workers", 4, "Concurrent definitions (1..32).")
-		f.StringVar(&in.Backend, "backend", "", "Required indexes: none, neo4j, pgvector or both (default previous selection or none).")
+		f.StringVar(&in.Backend, "backend", "", "Graph publication: none or neo4j (default previous selection or none).")
 	case "read":
 		usage += " [file]"
-		f.StringVar(&in.Query, "query", "", "Search the indexes of this release instead of reading a file.")
+		f.StringVar(&in.Query, "query", "", "Search the published Neo4j graph.")
 		f.IntVar(&in.Limit, "limit", 12, "Matches per backend (1..200).")
 	}
 	asJSON := f.Bool("json", false, "Write JSON.")
@@ -124,7 +125,7 @@ func runProjections(command string, args []string, out, stderr io.Writer) int {
 			if err != nil {
 				return fail(stderr, action, err)
 			}
-			in.Bundle, err = json.Marshal(bundle)
+			in.Bundle, err = wire.Marshal(bundle)
 			if err != nil {
 				return fail(stderr, action, err)
 			}
@@ -159,7 +160,17 @@ func runProjections(command string, args []string, out, stderr io.Writer) int {
 		return fail(stderr, action, err)
 	}
 	if dest != "" {
-		raw, err := json.MarshalIndent(result, "", "  ")
+		var raw []byte
+		_, binary := out.(frameOutput)
+		if binary || strings.EqualFold(filepath.Ext(dest), wire.Extension) {
+			if strings.EqualFold(filepath.Ext(dest), ".json") {
+				return fail(stderr, action, fmt.Errorf("use a .gfb filename for FlatBuffers"))
+			}
+			raw, err = wire.Marshal(result)
+		} else {
+			raw, err = json.MarshalIndent(result, "", "  ")
+			raw = append(raw, '\n')
+		}
 		if err != nil {
 			return fail(stderr, action, err)
 		}
@@ -171,7 +182,7 @@ func runProjections(command string, args []string, out, stderr io.Writer) int {
 			return fail(stderr, action, err)
 		}
 		defer os.Remove(file.Name())
-		_, err = file.Write(append(raw, '\n'))
+		_, err = file.Write(raw)
 		closeErr := file.Close()
 		if err == nil {
 			err = closeErr
@@ -259,16 +270,21 @@ func runProjections(command string, args []string, out, stderr io.Writer) int {
 		}
 	case analysis.ProjectionRead:
 		if r.Path != "" {
-			fmt.Fprint(out, r.Content)
+			if r.Data != nil {
+				if _, err := out.Write(r.Data); err != nil {
+					fmt.Fprintln(stderr, err)
+					return 1
+				}
+			} else {
+				fmt.Fprint(out, r.Content)
+			}
 			return 0
 		}
 		fmt.Fprintf(out, "Generation %s · commit %s\n", r.Generation, printable(r.Commit))
-		for _, id := range []string{"neo4j", "pgvector"} {
-			if hits, ok := r.Hits[id]; ok {
-				fmt.Fprintf(out, "%s · %d matches\n", id, len(hits))
-				for _, h := range hits {
-					fmt.Fprintf(out, "  %s · %s · %s\n", printable(h.Label), printable(h.ID), printable(h.Path))
-				}
+		if hits, ok := r.Hits["neo4j"]; ok {
+			fmt.Fprintf(out, "neo4j · %d matches\n", len(hits))
+			for _, h := range hits {
+				fmt.Fprintf(out, "  %s · %s · %s\n", printable(h.Label), printable(h.ID), printable(h.Path))
 			}
 		}
 	}

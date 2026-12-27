@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -122,7 +124,7 @@ func (j *comparisonJob) apply(raw []byte) error {
 			Matches []struct{ Other, Kind, Reason string }
 		}
 	}
-	if err := json.Unmarshal(raw, &answer); err != nil {
+	if err := wire.Decode(raw, &answer); err != nil {
 		return err
 	}
 	left, right := map[string]*DeltaClaim{}, map[string]*DeltaClaim{}
@@ -264,7 +266,7 @@ func (c comparison) operations(jobs []*comparisonJob) []Operation {
 	return ops
 }
 
-func (f DeltaClaim) markdown() string {
+func (f DeltaClaim) markdown(dir *os.Root) string {
 	value := f.Value
 	if f.Target != "" {
 		value = f.TargetLabel
@@ -272,7 +274,7 @@ func (f DeltaClaim) markdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s · %s · %s", plain(f.Label), plain(f.Predicate), plain(value))
 	for _, e := range f.Evidence {
-		fmt.Fprintf(&b, " [%s r%d](../../evidence/%s.json)", plain(e.DocumentID), e.Revision, e.ID)
+		fmt.Fprintf(&b, " [%s r%d](../../evidence/%s%s)", plain(e.DocumentID), e.Revision, e.ID, evidenceFormat(dir, e.ID).ext())
 	}
 	return b.String()
 }

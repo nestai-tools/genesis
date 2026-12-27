@@ -10,6 +10,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -34,7 +35,7 @@ func TestKnowledgeCommands(t *testing.T) {
 	}
 	submit("structure", `{"document_type":"bajka","sections":[{"first":1,"last":1,"title":"Spotkanie","kind":"scena","summary":"Alicja i Kot","topics":[],"continues":false}]}`)
 	original := submit("knowledge", `{"artifacts":[{"key":"a","label":"Alicja","aliases":[],"type":"Person","description":"Bohaterka"}],"mentions":[{"artifact":"a","name":"Alicja","quote":"Alicja","block":1}],"assertions":[{"subject":"a","predicate":"spotyka","value":"zwierzę","block":1,"quote":"Alicja spotyka Kota."}],"relations":[]}`)
-	change := strings.TrimSuffix(filepath.Base(original.Path), ".json")
+	change := strings.TrimSuffix(filepath.Base(original.Path), ".gfb")
 	review := runJSON[analysis.Review](t, "knowledge", "review", change)
 	if review.Index != original.Index || review.Status != "proposed" {
 		t.Fatalf("review %+v", review)
@@ -54,7 +55,7 @@ func TestKnowledgeCommands(t *testing.T) {
 	write("checks.json", string(raw))
 	report := runJSON[analysis.CheckResult](t, "knowledge", "crosscheck", "--ticket", scan.Ticket, "--submit", "checks.json")
 	var d struct{ Assertions []struct{ ID string } }
-	if err := json.Unmarshal(readFile(t, original.Path), &d); err != nil {
+	if err := wire.Unmarshal(readFile(t, original.Path), &d); err != nil {
 		t.Fatal(err)
 	}
 	patch := analysis.KnowledgePatch{Report: filepath.Base(filepath.Dir(report.Path)), Corrections: map[string]string{d.Assertions[0].ID: "Kota"}, Include: []int{2}}
@@ -66,8 +67,10 @@ func TestKnowledgeCommands(t *testing.T) {
 	raw, _ = json.Marshal(patch)
 	write("patch.json", string(raw))
 	result := runJSON[analysis.Result](t, "knowledge", "revise", change, "--patch", "patch.json")
-	revised := strings.TrimSuffix(filepath.Base(result.Path), ".json")
-	if change == revised || result.Knowledge.Mentions != 2 || !strings.Contains(string(readFile(t, result.Path)), `"value": "Kota"`) || !strings.Contains(string(readFile(t, result.Path)), patch.Corrections[a.ID]) {
+	revised := strings.TrimSuffix(filepath.Base(result.Path), ".gfb")
+	var edited struct{ Assertions []struct{ Value string } }
+	readRecord(t, result.Path, &edited)
+	if change == revised || result.Knowledge.Mentions != 2 || len(edited.Assertions) == 0 || edited.Assertions[0].Value != "Kota" || !strings.Contains(string(readFile(t, result.Path)), patch.Corrections[a.ID]) {
 		t.Fatal(result)
 	}
 	if _, err := analysis.ReviewChange(t.Context(), ".", change, true, nil); err == nil {
@@ -152,7 +155,7 @@ esac
 	})
 	// A second extraction declares another identity of the same name.
 	again := submit("knowledge", `{"artifacts":[{"key":"a","label":"Alicja","aliases":[],"type":"Person","description":"Imienniczka"}],"mentions":[{"artifact":"a","name":"Alicja","quote":"Alicja","block":1}],"assertions":[],"relations":[]}`)
-	next := strings.TrimSuffix(filepath.Base(again.Path), ".json")
+	next := strings.TrimSuffix(filepath.Base(again.Path), ".gfb")
 	plan := runJSON[analysis.Review](t, "knowledge", "review", next, "--auto", "--prepare")
 	if plan.Task == nil || len(plan.Matches) != 1 {
 		t.Fatal(plan)

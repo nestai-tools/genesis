@@ -67,7 +67,7 @@ Identyfikatory proponowanych relacji powstają na nowo dla bieżącego stanu wie
 
 ## Zapis i korekty
 
-[Relacja v1](../relation/README.md) nadal wskazuje jeden dowód. Oddzielny raport `knowledge/discoveries/<snapshot_sha256>/report.json` przechowuje identyfikator stanu zatwierdzonej wiedzy, ustawienia modelu, liczbę grup i `proposals`. Opcjonalne pole `crosscheck_sha256` występuje tylko przy użyciu raportu kontroli. Wtedy Genesis nadal sprawdza jego skrót. Każdy wpis międzydokumentowy zawiera `id`, `kind=inferred`, `subject → predicate → target`, `via`, `reason`, `confidence`, listę UUID `evidence` oraz `history`. Każdy UUID dowodu prowadzi do `knowledge/evidence/<uuid>.json` z cytatem, dokumentem, rewizją i zakresem bajtów.
+[Relacja v1](../relation/README.md) nadal wskazuje jeden dowód. Oddzielny raport `knowledge/discoveries/<snapshot_sha256>/report.gfb` przechowuje identyfikator stanu zatwierdzonej wiedzy, ustawienia modelu, liczbę grup i `proposals`. Opcjonalne pole `crosscheck_sha256` występuje tylko przy użyciu raportu kontroli. Wtedy Genesis nadal sprawdza jego skrót. Każdy wpis międzydokumentowy zawiera `id`, `kind=inferred`, `subject → predicate → target`, `via`, `reason`, `confidence`, listę UUID `evidence` oraz `history`. Każdy UUID dowodu prowadzi do `knowledge/evidence/<uuid>.json` z cytatem, dokumentem, rewizją i zakresem bajtów.
 
 `index.md` w tym samym katalogu zawiera również propozycje odrzucone i niejednoznaczne. Korekta dopisuje wpis z `actor=manual`. Obowiązuje ostatnia decyzja. Użyj UUID propozycji z raportu.
 

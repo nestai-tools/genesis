@@ -75,6 +75,15 @@ type Data struct {
 	Activity []Event                  `json:"activity"`
 }
 
+func BatchPlanSummary(p *analysis.Progress) string {
+	planned, batches := p.BatchPlanCounts()
+	unit := "batches"
+	if batches == 1 {
+		unit = "batch"
+	}
+	return fmt.Sprintf("%d/%d documents · %d %s", planned, len(p.Tasks), batches, unit)
+}
+
 func totals(p *analysis.Progress) Totals {
 	var t Totals
 	if p == nil {
@@ -120,7 +129,14 @@ func newData(s analysis.WorkspaceStatus, prev Data, now time.Time) Data {
 	remaining := "Batch total pending"
 	if workspaceReady(s) {
 		remaining = "0 batches left"
-	} else if x := p.IndexBuild(); x != nil && x.Phase != "embedding" {
+	} else if p != nil && p.PlanningBatches {
+		planned, _ := p.BatchPlanCounts()
+		left := len(p.Tasks) - planned
+		remaining = fmt.Sprintf("%d documents to plan", left)
+		if left == 1 {
+			remaining = "1 document to plan"
+		}
+	} else if x := p.IndexBuild(); x != nil {
 		remaining = IndexPhase(x.Phase)
 	} else if task := p.MergeReview(); task != nil {
 		remaining = "Merge checks"

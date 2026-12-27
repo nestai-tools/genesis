@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -10,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // EventTime preserves the precision supplied by the source. Empty bounds
@@ -236,7 +236,7 @@ type temporalAnswerData struct {
 
 func (g *temporalGroup) extract(raw []byte) error {
 	var reply temporalAnswerData
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	if err := wire.Decode(raw, &reply); err != nil {
 		return err
 	}
 	blocks := map[int]*temporalBlock{}
@@ -323,7 +323,7 @@ func (g *temporalGroup) reviewVerdicts(raw []byte, exhausted bool) error {
 	var reply struct {
 		Verdicts []struct{ ID, Decision, Reason string }
 	}
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	if err := wire.Decode(raw, &reply); err != nil {
 		return err
 	}
 	if want := len(g.Events) + len(g.Links); !exhausted && len(reply.Verdicts) != want {

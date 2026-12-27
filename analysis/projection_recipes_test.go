@@ -277,7 +277,7 @@ func TestScopedProjectionInputsAndProgress(t *testing.T) {
 	if task.Total != 1 || task.Reused != 1 || !task.Projection.InputReused || task.Projection.Reused != 1 || !task.Finished {
 		t.Fatal(task)
 	}
-	cache, err := filepath.Glob(filepath.Join(root, ".genesis/projection-*.json"))
+	cache, err := filepath.Glob(filepath.Join(root, ".genesis/projection-*.gfb"))
 	if err != nil || len(cache) != 1 {
 		t.Fatal(err, cache)
 	}

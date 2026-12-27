@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -24,7 +25,7 @@ type schemaJob struct {
 	before      map[string][]byte
 	snapshot    string
 	batches     []workflowBatch
-	proposed    []scanResult
+	proposed    []map[string]scanResult
 	scanCatalog json.RawMessage
 	decisions   []SchemaDecision
 	pending     []int
@@ -33,10 +34,10 @@ type schemaJob struct {
 	document    string
 }
 
-func schemaStamp(s SchemaState, inv *inventory) string {
+func schemaStamp(s SchemaState, inv *inventory) (string, error) {
 	// The same version can receive further proposals. Include the queue, the
 	// document editions, all pending change IDs and the accepted catalog.
-	return digest(schemaJSON([]any{s, inv.Documents, inv.graph}))
+	return wire.Digest([]any{s, inv.Documents, inv.graph})
 }
 
 func (s SchemaState) needsScan(d DocumentStatus) bool {
@@ -79,6 +80,30 @@ func (s SchemaState) novel(d delta, known []artifact) map[string][]string {
 	return hints
 }
 
+// Progress is a scheduling hint only. It can defer late hints from sibling
+// drafts, never the required source scans, reviews or ticket validation.
+// Ignore an old run whose unfinished documents have since been replaced.
+func (inv *inventory) hasPartialKnowledge(dir *os.Root) bool {
+	if len(inv.pending) == 0 {
+		return false
+	}
+	var p Progress
+	if workspace.LoadProgress(dir, &p) != nil || p.Stage != "analyze.knowledge" || p.Phase == "complete" {
+		return false
+	}
+	for _, task := range p.Tasks {
+		if task.Finished || task.Done == 0 && task.Splits == 0 || task.StructureSHA == "" {
+			continue
+		}
+		doc := inv.current[task.ID]
+		if doc != nil && doc.Revision == task.Revision && doc.StructureSHA == task.StructureSHA &&
+			doc.KnowledgeRevision != doc.Revision && len(doc.Changes) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // A partially extracted document must keep the same vocabulary on resume.
 // Discoveries from other drafts can be processed after extraction.
 func (s SchemaState) prerequisites(inv *inventory) Step {
@@ -113,6 +138,16 @@ func (s SchemaState) next(inv *inventory) Step {
 	return Step{}
 }
 
+type scanInput struct {
+	DocumentType string          `json:"document_type"`
+	Sections     []section       `json:"sections"`
+	Schema       json.RawMessage `json:"active"`
+	Document     string          `json:"document"`
+	Revision     int             `json:"revision"`
+	Hints        []string        `json:"draft_hints,omitempty"`
+	Blocks       []InputBlock    `json:"blocks"`
+}
+
 func (j *schemaJob) addScan(doc DocumentStatus, st structure, blocks []InputBlock, hints []string, settings Settings) {
 	if j.scanCatalog == nil {
 		j.scanCatalog, _ = json.Marshal(j.state.Active.forPrompt(nil))
@@ -131,32 +166,43 @@ func (j *schemaJob) addScan(doc DocumentStatus, st structure, blocks []InputBloc
 		}
 	}
 	slices.Sort(hints)
-	input := struct {
-		DocumentType string          `json:"document_type"`
-		Sections     []section       `json:"sections"`
-		Schema       json.RawMessage `json:"active"`
-		Document     string          `json:"document"`
-		Revision     int             `json:"revision"`
-		Hints        []string        `json:"draft_hints,omitempty"`
-		Blocks       []InputBlock    `json:"blocks"`
-	}{st.DocumentType, sections, j.scanCatalog, doc.ID, doc.Revision, slices.Compact(hints), blocks}
-	i := len(j.proposed)
-	j.proposed = append(j.proposed, scanResult{})
-	j.batches = append(j.batches, workflowBatch{input: input, adaptive: true, apply: func(data []byte) error {
+	input := scanInput{DocumentType: st.DocumentType, Sections: sections, Schema: j.scanCatalog, Document: doc.ID,
+		Revision: doc.Revision, Hints: slices.Compact(hints), Blocks: blocks}
+	results := map[string]scanResult{}
+	j.proposed = append(j.proposed, results)
+	j.batches = append(j.batches, j.scanBatch(input, "", doc, settings, results))
+}
+
+// Each root is processed by one worker. A retry of the left half can finish
+// after its right sibling. Keep successful leaves by path for ordered replay.
+func (j *schemaJob) scanBatch(input scanInput, path string, doc DocumentStatus, settings Settings, results map[string]scanResult) workflowBatch {
+	blocks := input.Blocks
+	b := workflowBatch{input: input, adaptive: true, partID: path, apply: func(data []byte) error {
 		var response struct {
 			Proposals   []schemaCandidate
 			Occurrences []TypeOccurrence
 		}
-		if err := json.Unmarshal(data, &response); err != nil {
+		if err := wire.Decode(data, &response); err != nil {
 			return err
 		}
 		if err := validateCandidates(blocks, response.Proposals); err != nil {
 			return err
 		}
-		j.proposed[i] = scanResult{doc.ID, j.proposals(doc, settings, response.Proposals),
+		results[path] = scanResult{doc.ID, j.proposals(doc, settings, response.Proposals),
 			scanOccurrences(blocks, response.Occurrences, response.Proposals)}
 		return nil
-	}})
+	}}
+	// Bound recovery to at most four leaves. Preserve the parent catalog
+	// and outline, but only accept evidence from the assigned child blocks.
+	if len(blocks) > 1 && len(path) < 2 {
+		b.split = func() (workflowBatch, workflowBatch) {
+			left, right := input, input
+			mid := len(blocks) / 2
+			left.Blocks, right.Blocks = blocks[:mid:mid], blocks[mid:]
+			return j.scanBatch(left, path+"L", doc, settings, results), j.scanBatch(right, path+"R", doc, settings, results)
+		}
+	}
+	return b
 }
 
 func (j *schemaJob) proposals(doc DocumentStatus, settings Settings, items []schemaCandidate) []SchemaProposal {
@@ -189,11 +235,8 @@ func (j *schemaJob) prepareScan(dir *os.Root, inv *inventory, settings Settings)
 			hints := j.state.novel(d, inv.graph.Artifacts)
 			for _, e := range d.Evidence {
 				if h := hints[e.ID]; len(h) > 0 {
-					for _, b := range src.blocks {
-						if b.Fragment == e.Fragment && e.Start >= b.Start && e.End <= b.End {
-							novel[b.ID] = append(novel[b.ID], h...)
-							break
-						}
+					if block := src.evidenceBlock(e); block > 0 {
+						novel[block] = append(novel[block], h...)
 					}
 				}
 			}
@@ -210,7 +253,7 @@ func (j *schemaJob) prepareScan(dir *os.Root, inv *inventory, settings Settings)
 			}
 			if scan && st.Run.DomainSHA == j.state.Hash {
 				for _, part := range st.Scans {
-					j.proposed = append(j.proposed, scanResult{doc.ID, j.proposals(doc, st.Run.Settings, part.Candidates), part.Occurrences})
+					j.proposed = append(j.proposed, map[string]scanResult{"": {doc.ID, j.proposals(doc, st.Run.Settings, part.Candidates), part.Occurrences}})
 					for i := part.First; i <= part.Last; i++ {
 						covered[i] = true
 					}
@@ -245,29 +288,74 @@ func (j *schemaJob) collect() {
 		seen[p.ID] = i
 	}
 	touched := map[string]bool{}
-	for _, batch := range j.proposed {
-		if len(batch.occurrences) > 0 {
-			if s.Occurrences == nil {
-				s.Occurrences = map[string][]TypeOccurrence{}
-			}
-			touched[batch.document] = true
-			s.Occurrences[batch.document] = append(s.Occurrences[batch.document], batch.occurrences...)
-		}
-		for _, p := range batch.proposals {
-			if i, ok := seen[p.ID]; ok {
-				prev := &s.Proposals[i]
-				if !slices.Contains(prev.Proofs, p.Proofs[0]) {
-					prev.Proofs = append(prev.Proofs, p.Proofs[0])
+	for _, leaves := range j.proposed {
+		for _, path := range slices.Sorted(maps.Keys(leaves)) {
+			batch := leaves[path]
+			if len(batch.occurrences) > 0 {
+				if s.Occurrences == nil {
+					s.Occurrences = map[string][]TypeOccurrence{}
 				}
-				continue
+				touched[batch.document] = true
+				s.Occurrences[batch.document] = append(s.Occurrences[batch.document], batch.occurrences...)
 			}
-			seen[p.ID] = len(s.Proposals)
-			s.Proposals = append(s.Proposals, p)
+			for _, p := range batch.proposals {
+				if i, ok := seen[p.ID]; ok {
+					prev := &s.Proposals[i]
+					if !slices.Contains(prev.Proofs, p.Proofs[0]) {
+						prev.Proofs = append(prev.Proofs, p.Proofs[0])
+					}
+					continue
+				}
+				seen[p.ID] = len(s.Proposals)
+				s.Proposals = append(s.Proposals, p)
+			}
 		}
 	}
 	for doc := range touched {
 		s.Occurrences[doc] = mergeOccurrences(s.Occurrences[doc])
 	}
+}
+
+type schemaReviewInput struct {
+	Active    SchemaBundle     `json:"active"`
+	Proposals []SchemaProposal `json:"proposals"`
+}
+
+type schemaReviewReply struct {
+	Decisions []struct{ ID, Decision, Target, Reason string }
+}
+
+// Only shorten transport IDs in a standalone provider batch. Targets are
+// canonical type names, not proposal IDs. Resolve each answer by its local
+// ID, then check completeness and uniqueness against the original proposals.
+func (in schemaReviewInput) compact(b workflowBatch) workflowBatch {
+	in.Proposals = slices.Clone(in.Proposals)
+	ids := make(map[string]string, len(in.Proposals))
+	for i := range in.Proposals {
+		id := fmt.Sprintf("P%d", i+1)
+		ids[id], in.Proposals[i].ID = in.Proposals[i].ID, id
+	}
+	apply := b.apply
+	b.input = in
+	b.apply = func(raw []byte) error {
+		var reply schemaReviewReply
+		if err := wire.Decode(raw, &reply); err != nil {
+			return err
+		}
+		for i, d := range reply.Decisions {
+			id, ok := ids[d.ID]
+			if !ok {
+				return errors.New("use only the proposal IDs in this batch, including the P prefix")
+			}
+			reply.Decisions[i].ID = id
+		}
+		data, err := wire.Marshal(reply)
+		if err != nil {
+			return err
+		}
+		return apply(data)
+	}
+	return b
 }
 
 func (j *schemaJob) prepareReview(inv *inventory, settings Settings) {
@@ -286,15 +374,10 @@ func (j *schemaJob) prepareReview(inv *inventory, settings Settings) {
 	j.decisions = make([]SchemaDecision, len(pending))
 	for start := 0; start < len(pending); start += 20 {
 		part := pending[start:min(start+20, len(pending))]
-		input := struct {
-			Active    SchemaBundle     `json:"active"`
-			Proposals []SchemaProposal `json:"proposals"`
-		}{j.state.Active, part}
+		input := schemaReviewInput{j.state.Active, part}
 		j.batches = append(j.batches, workflowBatch{input: input, adaptive: true, apply: func(data []byte) error {
-			var response struct {
-				Decisions []struct{ ID, Decision, Target, Reason string }
-			}
-			if err := json.Unmarshal(data, &response); err != nil {
+			var response schemaReviewReply
+			if err := wire.Decode(data, &response); err != nil {
 				return err
 			}
 			if len(response.Decisions) != len(part) {
@@ -375,7 +458,11 @@ func runSchema(ctx context.Context, root, action string, opt WorkflowOptions, ge
 		if action != next.Action {
 			return fmt.Errorf("next schema step is %s", next.Action)
 		}
-		j = schemaJob{state: s, before: s.files(), snapshot: schemaStamp(s, inv), document: next.ID}
+		stamp, err := schemaStamp(s, inv)
+		if err != nil {
+			return err
+		}
+		j = schemaJob{state: s, before: s.files(), snapshot: stamp, document: next.ID}
 		switch action {
 		case "schema.discover":
 			return j.prepareScan(dir, inv, opt.Settings)
@@ -433,7 +520,11 @@ func runSchema(ctx context.Context, root, action string, opt WorkflowOptions, ge
 		if err != nil {
 			return err
 		}
-		if j.snapshot != schemaStamp(latest, inv) {
+		stamp, err := schemaStamp(latest, inv)
+		if err != nil {
+			return err
+		}
+		if j.snapshot != stamp {
 			return errors.New("schema or documents changed during analysis, prepare again")
 		}
 		switch action {
@@ -444,7 +535,7 @@ func runSchema(ctx context.Context, root, action string, opt WorkflowOptions, ge
 				return err
 			}
 		}
-		if err := j.state.save(lock, j.before, inv, action, j.files); err != nil {
+		if err := j.state.save(ctx, dir, lock, j.before, inv, action, j.files); err != nil {
 			return err
 		}
 		out = j.state.result()

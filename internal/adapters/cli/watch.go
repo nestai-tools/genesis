@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -34,6 +33,10 @@ func batches(done, total int) string {
 
 func progressLine(p *analysis.Progress) string {
 	parts := []string{printable(p.Phase), printable(p.Stage)}
+	if p.PlanningBatches {
+		parts = append(parts, "batch plan · "+watchui.BatchPlanSummary(p))
+		return strings.Join(parts, " · ")
+	}
 	if p.ReviewTotal > 0 {
 		parts = append(parts, fmt.Sprintf("review %d/%d", p.ReviewNumber, p.ReviewTotal))
 	}
@@ -46,9 +49,6 @@ func progressLine(p *analysis.Progress) string {
 	}
 	if x := p.IndexBuild(); x != nil {
 		parts = append(parts, watchui.IndexPhase(x.Phase))
-		if x.Phase == "embedding" && p.Tasks[0].Total > 0 {
-			parts = append(parts, batches(p.Tasks[0].Done, p.Tasks[0].Total))
-		}
 		parts = append(parts, watchui.IndexDetails(*x)...)
 		return strings.Join(parts, " · ")
 	}
@@ -203,9 +203,12 @@ func watchReader(root string) watchui.Reader {
 			p = state.Progress
 		}
 		if refreshed.IsZero() || refreshInventory(state.Progress, p, time.Since(refreshed)) {
-			next, err := analysis.Status(ctx, root)
-			if err != nil {
-				return state, false, err
+			next, ok := analysis.WatchPlan(root, p)
+			if !ok {
+				next, err = analysis.Status(ctx, root)
+				if err != nil {
+					return state, false, err
+				}
 			}
 			changed := refreshed.IsZero() || !reflect.DeepEqual(state, next)
 			state = next
@@ -255,7 +258,7 @@ func watchStatus(ctx context.Context, root string, out, stderr io.Writer, view w
 		}
 		if changed {
 			if view.json {
-				if err := json.NewEncoder(out).Encode(state); err != nil {
+				if err := writeValue(out, state, false); err != nil {
 					return err
 				}
 			} else {

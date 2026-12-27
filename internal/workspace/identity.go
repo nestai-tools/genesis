@@ -11,9 +11,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nestai-tools/genesis/internal/platform"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
-const markerFile = ".genesis/instance.json"
+const markerFile = ".genesis/instance.gfb"
 
 type marker struct {
 	Project string `json:"workspace_id"`
@@ -32,14 +33,14 @@ func readMarker(root string) (marker, error) {
 		return m, err
 	}
 	defer dir.Close()
-	data, err := dir.ReadFile(markerFile)
+	data, err := wire.Read(dir, markerFile)
 	if os.IsNotExist(err) {
 		return m, nil
 	}
 	if err != nil {
 		return m, err
 	}
-	if json.Unmarshal(data, &m) != nil || !validUUID(m.Project) || !validUUID(m.ID) {
+	if wire.Decode(data, &m) != nil || !validUUID(m.Project) || !validUUID(m.ID) {
 		return marker{}, fmt.Errorf("invalid %s in %s", markerFile, root)
 	}
 	return m, nil
@@ -57,11 +58,11 @@ func saveMarker(root string, m marker) error {
 	if err := Publish(dir, ".genesis/.gitignore", []byte("*\n"), true); err != nil && !os.IsExist(err) {
 		return err
 	}
-	data, err := json.MarshalIndent(m, "", "  ")
+	data, err := wire.Marshal(m)
 	if err != nil {
 		return err
 	}
-	return Publish(dir, markerFile, append(data, '\n'), false)
+	return Publish(dir, markerFile, data, false)
 }
 
 // Called under the repository publication lock. Preserve unknown settings,

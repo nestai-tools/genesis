@@ -65,7 +65,7 @@ func TestTemporalDiscoveryRetryBlocked(t *testing.T) {
 	if task.Done != 1 || task.Total != 2 || task.Splits != 2 || task.Blocked[0].Part != "LL" || !strings.Contains(task.Blocked[0].Detail, "ambiguous or reject") {
 		t.Fatal(task)
 	}
-	progress := filepath.Join(root, ".genesis", "progress.json")
+	progress := filepath.Join(root, ".genesis", "progress.gfb")
 	before := read(t, progress)
 	opt.RetryRun = p.RunID
 	opt.Plan = true
@@ -93,7 +93,7 @@ func TestTemporalDiscoveryRetryBlocked(t *testing.T) {
 	if _, err = analysis.TemporalDiscovery(ctx, root, wrong, fix); err == nil {
 		t.Fatal("changed the original model")
 	}
-	file := filepath.Join(root, ".genesis", "analysis", proposal+".json")
+	file := filepath.Join(root, ".genesis", "analysis", proposal+".gfb")
 	saved := read(t, file)
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)

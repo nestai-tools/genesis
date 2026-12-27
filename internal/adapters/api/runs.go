@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const maxActive = 8
@@ -26,7 +27,7 @@ type runView struct {
 	Finished  time.Time          `json:"finished_at,omitzero"`
 	Progress  *analysis.Progress `json:"progress,omitempty"`
 	Error     string             `json:"error,omitempty"`
-	Result    json.RawMessage    `json:"result,omitempty"`
+	Result    any                `json:"result,omitempty"`
 }
 type job struct {
 	root    string
@@ -65,7 +66,7 @@ func (j *job) observe(p analysis.Progress) {
 	j.view.Progress = &p
 	j.notify()
 }
-func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root string, run func(context.Context) (any, error)) {
+func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root string, claim bool, run func(context.Context) (any, error)) {
 	s.mu.Lock()
 	active := 0
 	oldest := -1
@@ -82,7 +83,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root stri
 		problem(w, 503, "job limit reached or server stopping")
 		return
 	}
-	if exclusive(c.Action) && s.busy[root] {
+	if claim && s.busy[root] {
 		s.mu.Unlock()
 		problem(w, 409, "workspace busy")
 		return
@@ -91,7 +92,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root stri
 		delete(s.jobs, s.order[oldest])
 		s.order = slices.Delete(s.order, oldest, oldest+1)
 	}
-	if exclusive(c.Action) {
+	if claim {
 		s.busy[root] = true
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
@@ -104,7 +105,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root stri
 	go func() {
 		defer s.tasks.Done()
 		defer cancel()
-		var result json.RawMessage
+		var result any
 		var err error
 		defer func() {
 			if p := recover(); p != nil {
@@ -112,7 +113,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root stri
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if exclusive(c.Action) {
+			if claim {
 				delete(s.busy, root)
 			}
 			j.mu.Lock()
@@ -135,18 +136,22 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c call, root stri
 		var value any
 		value, err = run(analysis.WithProgress(ctx, j.observe))
 		if value != nil {
-			data, marshalErr := json.Marshal(value)
+			data, marshalErr := wire.Marshal(value)
 			if len(data) > 16<<20 {
 				marshalErr = errors.New("result exceeds 16 MiB, use a synchronous request or pagination")
 			}
 			if marshalErr == nil {
-				result = data
+				result = value
 			} else if err == nil {
 				err = marshalErr
 			}
 		}
 	}()
-	w.Header().Set("Location", "/v1/runs/"+v.ID)
+	version := "/v1/"
+	if isBinary(w) {
+		version = "/v2/"
+	}
+	w.Header().Set("Location", version+"runs/"+v.ID)
 	respond(w, 202, v)
 }
 
@@ -235,14 +240,28 @@ func (s *Server) stream(w http.ResponseWriter) bool {
 		problem(w, 429, "too many event streams")
 		return false
 	}
-	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	if isBinary(w) {
+		w.Header().Set("Content-Type", wire.MediaType)
+	} else {
+		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	}
 	w.Header().Set("X-Accel-Buffering", "no")
 	return true
 }
 func event(w http.ResponseWriter, name string, value any) error {
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Now().Add(20 * time.Second))
-	if name == "" {
+	if isBinary(w) {
+		if name == "" {
+			name = "heartbeat"
+		}
+		if err := wire.Write(w, struct {
+			Event string `json:"event"`
+			Data  any    `json:"data,omitempty"`
+		}{name, value}); err != nil {
+			return err
+		}
+	} else if name == "" {
 		if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
 			return err
 		}

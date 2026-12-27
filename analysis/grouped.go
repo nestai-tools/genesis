@@ -9,7 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const groupedInstructions = `
@@ -22,7 +23,14 @@ func expandEvidence(raw []byte) ([]byte, error) {
 }
 
 func (values batchLiterals) expandEvidence(raw []byte) ([]byte, error) {
-	var data map[string][]map[string]json.RawMessage
+	if !wire.IsFrame(raw) {
+		frame, err := wire.FromJSON(raw)
+		if err != nil {
+			return nil, knowledgeSchemaIssue(raw, err)
+		}
+		raw = frame
+	}
+	var data map[string][]map[string]any
 	if err := validate("knowledge-batch.response", raw, &data); err != nil {
 		// Older host callbacks return fully expanded, inline citations.
 		// Require the entire legacy contract and the same source checks.
@@ -38,15 +46,15 @@ func (values batchLiterals) expandEvidence(raw []byte) ([]byte, error) {
 	delete(data, "evidence")
 	for _, kind := range []string{"mentions", "assertions", "relations"} {
 		for i, row := range data[kind] {
-			var index int
-			if err := json.Unmarshal(row["evidence"], &index); err != nil || index < 0 || index >= len(citations) {
+			index, ok := literalIndex(row["evidence"])
+			if !ok || index < 0 || index >= len(citations) {
 				return nil, knowledgeIssue(kind, i, "invalid zero-based evidence index, dictionary length %d", len(citations))
 			}
 			delete(row, "evidence")
 			row["block"], row["quote"] = citations[index]["block"], citations[index]["quote"]
 		}
 	}
-	expanded, err := json.Marshal(data)
+	expanded, err := wire.Marshal(data)
 	if err != nil {
 		return nil, err
 	}
@@ -105,21 +113,21 @@ func (s *session) previousSkill(skill string) *session {
 	return &previous
 }
 
-func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptions, generate Generate, skill string) error {
+func (s *session) planGrouped(ctx context.Context, opt Options, process ProcessOptions, known []artifact) ([]span, error) {
 	// Reconstruct the exact legacy ticket chain up to its first miss, without
 	// issuing a call, changing its IDs or publishing intermediate counters.
 	quiet := context.WithValue(ctx, taskKey{}, struct{}{})
-	previous := s.previousSkill(skill)
+	previous := s.previousSkill(s.skill)
 	if s.run.DomainSHA != "" {
 		previous = nil
 	}
-	pending, err := s.sequential(quiet, opt, nil)
+	pending, err := s.sequential(quiet, opt, nil, known)
 	if err == nil && pending != nil && len(s.run.Batches) == 0 && previous != nil {
-		pending, err = previous.sequential(quiet, opt, nil)
+		pending, err = previous.sequential(quiet, opt, nil, known)
 		s.run.Batches = previous.run.Batches
 	}
-	if err != nil {
-		return err
+	if err != nil || pending == nil {
+		return nil, err
 	}
 	legacy := len(s.run.Batches)
 	start := 0
@@ -132,23 +140,34 @@ func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptio
 			break
 		}
 	}
-	legacy = len(s.run.Batches)
-	groups := s.ranges(start, process)
-	if legacy > 0 {
-		reportExtracted(ctx, s.delta, Counts{})
+	return s.ranges(start, process), nil
+}
+
+func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptions, generate Generate) error {
+	plan := process.batchPlan
+	if plan == nil {
+		// A single document needs no separate pass over its source.
+		known, err := loadArtifacts(s.dir)
+		if err != nil {
+			return err
+		}
+		plan, err = s.planKnowledge(ctx, opt, process, known)
+		if err != nil {
+			return err
+		}
 	}
-	reportTask(ctx, func(p *TaskProgress) {
-		p.Total, p.Done, p.Reused = legacy+len(groups), legacy, legacy
-		p.Cells = strings.Repeat("c", legacy) + strings.Repeat("q", len(groups))
-	})
-	if pending == nil {
+	groups := plan.groups
+	s.delta, s.run.Batches = plan.prefix, plan.legacy
+	legacy := len(plan.legacy)
+	if len(groups) == 0 {
 		return nil
 	}
-	known, err := loadArtifacts(s.dir)
-	if err != nil {
-		return err
+	var previous *session
+	if s.run.DomainSHA == "" {
+		previous = s.previousSkill(s.skill)
 	}
-	known = append(known, s.delta.Artifacts...)
+	known := append(plan.known, s.delta.Artifacts...)
+	var err error
 	s.schema, err = schemas.Response("knowledge-batch")
 	if err != nil {
 		return err
@@ -166,7 +185,7 @@ func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptio
 	// after all its siblings. Results become visible only after validation.
 	results := make([][]*delta, len(groups))
 	ex := extractor{session: s, previous: previous, runner: batchRunner{s.dir, generate}, known: known,
-		simple: process.knowledgeSimple, fallback: process.knowledgeFallback}
+		simple: process.knowledgeSimple, fallback: process.knowledgeFallback, prior: process.knowledgePrior}
 	err = runBatches(ctx, len(groups), process.Workers, legacy, func(ctx context.Context, i int) (bool, error) {
 		cached, err := ex.extract(ctx, groups[i], nil, &results[i])
 		if err != nil {
@@ -183,6 +202,7 @@ func (s *session) grouped(ctx context.Context, opt Options, process ProcessOptio
 			s.run.Batches = append(s.run.Batches, part.Run.Batches...)
 			recordModel(&s.run.Simple, part.Run.Simple, len(s.run.Batches))
 			recordModel(&s.run.Fallback, part.Run.Fallback, len(s.run.Batches))
+			recordModel(&s.run.ReusedFrom, part.Run.ReusedFrom, len(s.run.Batches))
 		}
 	}
 	return nil
@@ -213,6 +233,7 @@ type extractor struct {
 	known    []artifact
 	simple   *StageProvider
 	fallback *StageProvider
+	prior    *Settings
 }
 
 func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst *[]*delta) (bool, error) {
@@ -249,7 +270,7 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 	for _, b := range in.Blocks {
 		text.WriteString(b.Text)
 	}
-	in.Known = s.rankedCandidates(s.known, text.String(), in.Blocks)
+	in.Known = candidates(s.known, text.String())
 	values := findLiterals(in.Blocks)
 	in.Values = values.values
 	instructions := s.knowledgeInstructions(in.input, sections)
@@ -290,12 +311,12 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 			return false, err
 		}
 		base := ".genesis/analysis/" + old.Ticket
-		if _, err := s.dir.Stat(base + ".json"); err == nil {
+		if _, err := wire.Stat(s.dir, base+".gfb"); err == nil {
 			task = old
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return false, err
 		} else if canSplit {
-			if _, err := s.dir.Stat(base + ".split"); err == nil {
+			if _, err := wire.Stat(s.dir, base+".split"); err == nil {
 				force = true
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return false, err
@@ -303,7 +324,7 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 		}
 	}
 	if force {
-		if _, err := s.dir.Stat(".genesis/analysis/" + task.Ticket + ".json"); errors.Is(err, fs.ErrNotExist) {
+		if _, err := wire.Stat(s.dir, ".genesis/analysis/"+task.Ticket+".gfb"); errors.Is(err, fs.ErrNotExist) {
 			reportTask(ctx, func(p *TaskProgress) { p.Splits++ })
 			return s.split(ctx, group, sections, rows, dst)
 		} else if err != nil {
@@ -311,6 +332,24 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 		}
 	}
 	recovery := &batchRecovery{stage: "analyze.knowledge", document: s.id, model: r.Model}
+	alternate := func() error {
+		if canSplit || s.fallback == nil || s.fallback.Settings.Model == r.Model {
+			return nil
+		}
+		recovery.fallback = s.fallback
+		alt := *s.run
+		alt.Settings = s.fallback.Settings
+		repair := s.instructions
+		if len(in.Values) > 0 {
+			repair += valueInstructions
+		}
+		recovery.alternate, err = makeTask(in, alt, s.schema, repair+"\n"+knowledgeRepairInstructions, s.delta.StructureSHA)
+		recovery.alternate = withPages(recovery.alternate, s.pageOptions(in.Blocks))
+		return err
+	}
+	if err := alternate(); err != nil {
+		return false, err
+	}
 	recovery.reuse = revisionKey(r, task)
 	// A page image can change independently of its text. Only text-only
 	// responses are eligible for reuse in a different revision.
@@ -329,22 +368,21 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 			return generate(ctx, t)
 		}
 	}
-	if !canSplit && s.fallback != nil && s.fallback.Settings.Model != r.Model {
-		recovery.fallback = s.fallback
-		alt := *s.run
-		alt.Settings = s.fallback.Settings
-		repair := s.instructions
-		if len(in.Values) > 0 {
-			repair += valueInstructions
-		}
-		recovery.alternate, err = makeTask(in, alt, s.schema, repair+"\n"+knowledgeRepairInstructions, s.delta.StructureSHA)
-		recovery.alternate = withPages(recovery.alternate, s.pageOptions(in.Blocks))
+	// Reconstruct the prior ticket from the final input, including the
+	// context, schema and page references. Never relabel a response as coming
+	// from the new provider profile or call the old model on a cache miss.
+	var prior []string
+	if s.prior != nil && *s.prior != r.Settings {
+		old := r
+		old.Settings = *s.prior
+		t, err := makeTask(in, old, s.schema, instructions, s.delta.StructureSHA)
 		if err != nil {
 			return false, err
 		}
+		prior = []string{withPages(t, task.Pages).Ticket}
 	}
 	draft := new(delta)
-	cached, err := runner.runRecoverable(ctx, task, nil, canSplit, func(ticket string, raw []byte) error {
+	cached, err := runner.runRecoverable(ctx, task, prior, canSplit, func(ticket string, raw []byte) error {
 		data, err := values.expandEvidence(raw)
 		if err != nil {
 			return err
@@ -354,7 +392,9 @@ func (s extractor) extract(ctx context.Context, group span, rows *rowRange, dst 
 			return err
 		}
 		result.Run.Batches = []string{digest(append([]byte(ticket), raw...))}
-		if ticket != task.Ticket {
+		if len(prior) != 0 && ticket == prior[0] {
+			result.Run.ReusedFrom = &extractionModel{Settings: *s.prior}
+		} else if ticket != task.Ticket {
 			result.Run.Fallback = &extractionModel{Settings: s.fallback.Settings}
 		} else if simple {
 			result.Run.Simple = &extractionModel{Settings: r.Settings}

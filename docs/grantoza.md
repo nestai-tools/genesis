@@ -1,5 +1,7 @@
 # Grantoza i Genesis · od naboru do formularza
 
+Integracja naborów korzysta z [binarnego protokołu Genesis](flatbuffers.md) i [lokalnej projekcji Markdown](markdown.md). Po publikacji struktury Grantoza sprawdza skład paczki, sekcje oraz pokrycie źródeł. Pytanie do dokumentów uruchamia `ask --markdown --expect-sources <sha256> --flatbuffers`. Ekstrakcja wiedzy i chronologia pracują na zweryfikowanych blokach.
+
 [Praca z instancją](korzystanie-z-wiedzy.md) wyjaśnia, jak ocenić skutki zmiany limitu i jak udostępnić wspólne źródło przepisów kilku naborom.
 
 [Instancje projekcji](instances.md) obsługują już osobne wnioski, powtarzalne zadania, analizę wpływu zmiany pola i ocenę spójności. [Przykład lokalny](examples/grants/instance.json) pokazuje mechanizm na uproszczonym formularzu.

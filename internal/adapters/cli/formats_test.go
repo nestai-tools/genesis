@@ -79,7 +79,7 @@ func TestImportOfficeAndTextFormats(t *testing.T) {
 				t.Fatalf("import: %+v", result)
 			}
 			var document workspace.Document
-			readJSON(t, filepath.Join("sources", test.format, "metadata.json"), &document)
+			readRecord(t, filepath.Join("sources", test.format, "metadata.gfb"), &document)
 			revision := document.Revision
 			if revision.Format != test.format || filepath.Ext(revision.Original) != "."+test.format ||
 				!bytes.Equal(readFile(t, path), readFile(t, revision.Original)) {
@@ -98,7 +98,7 @@ func TestImportOfficeAndTextFormats(t *testing.T) {
 				Format    string                     `json:"format"`
 				Fragments []workspace.SourceFragment `json:"fragments"`
 			}
-			readJSON(t, revision.Extraction, &extraction)
+			readRecord(t, revision.Extraction, &extraction)
 			if extraction.Format != test.format || len(extraction.Fragments) == 0 {
 				t.Fatalf("extraction: %+v", extraction)
 			}
@@ -158,7 +158,7 @@ func TestImportEPUBInSpineOrder(t *testing.T) {
 		t.Fatalf("EPUB import: %+v, repeated: %+v", first, again)
 	}
 	var document workspace.Document
-	readJSON(t, filepath.Join("sources", "book", "metadata.json"), &document)
+	readRecord(t, filepath.Join("sources", "book", "metadata.gfb"), &document)
 	revision := document.Revision
 	if revision.Format != "epub" || !bytes.Equal(readFile(t, filename), readFile(t, revision.Original)) {
 		t.Fatalf("stored source: %+v", revision)
@@ -172,7 +172,7 @@ func TestImportEPUBInSpineOrder(t *testing.T) {
 	var extraction struct {
 		Fragments []workspace.SourceFragment `json:"fragments"`
 	}
-	readJSON(t, revision.Extraction, &extraction)
+	readRecord(t, revision.Extraction, &extraction)
 	if len(extraction.Fragments) != 2 {
 		t.Fatalf("EPUB extraction: %+v", extraction)
 	}

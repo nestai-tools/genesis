@@ -49,7 +49,7 @@ func TestProjectionCommands(t *testing.T) {
 	if err := json.Unmarshal([]byte(run(0, "project", "build", "knowledge", "--workers", "2", "--json")), &rep); err != nil || rep.Status != "published" {
 		t.Fatal(err, rep)
 	}
-	if got := run(0, "project", "read", "knowledge", "index.md"); !strings.Contains(got, "[Artefakty](catalog.json)") {
+	if got := run(0, "project", "read", "knowledge", "index.md"); !strings.Contains(got, "[Artefakty](catalog.gfb)") {
 		t.Fatal(got)
 	}
 	if got := run(0, "project", "status", "knowledge"); !strings.Contains(got, rep.Published.Commit) {

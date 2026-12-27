@@ -1,8 +1,8 @@
 package analysis
 
 import (
+	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -19,6 +20,9 @@ func Project(root, id string) (Result, error) {
 }
 
 func savedStructure(root, id string, validateOnly bool) (Result, error) {
+	return savedView(root, id, validateOnly, nativeViews)
+}
+func savedView(root, id string, validateOnly bool, format viewFormat) (Result, error) {
 	s, err := openSource(root, id)
 	if err != nil {
 		return Result{}, err
@@ -33,19 +37,25 @@ func savedStructure(root, id string, validateOnly bool) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	result := Result{Status: "valid", ID: id, Revision: s.rev.Number, Stage: "structure", Batches: len(st.Run.Batches), Path: s.base + "/structure.json", Validation: report}
+	name := s.base + "/structure.gfb"
+	if file, err := wire.Stat(s.dir, name); err == nil {
+		name = s.base + "/" + file.Name()
+	}
+	result := Result{Status: "valid", ID: id, Revision: s.rev.Number, Stage: "structure", Batches: len(st.Run.Batches), Path: name, Validation: report}
 	if !validateOnly {
 		result.Status = "complete"
-		result.Index, err = s.project(lock, st, report, nil)
+		result.Index, err = s.project(context.Background(), lock, st, report, nil, format)
 	}
 	return result, err
 }
 
+var plainEscaper = strings.NewReplacer("\\", "\\\\", "[", "\\[", "]", "\\]", "<", "&lt;", ">", "&gt;", "*", "\\*", "_", "\\_", "`", "\\`")
+
 func plain(v string) string {
-	return strings.NewReplacer("\\", "\\\\", "[", "\\[", "]", "\\]", "<", "&lt;", ">", "&gt;", "*", "\\*", "_", "\\_", "`", "\\`").Replace(strings.Join(strings.Fields(v), " "))
+	return plainEscaper.Replace(strings.Join(strings.Fields(v), " "))
 }
 
-func (s *source) project(lock *workspace.RevisionLock, st structure, report *Validation, structureData []byte) (string, error) {
+func (s *source) project(ctx context.Context, lock *workspace.RevisionLock, st structure, report *Validation, structureData []byte, format viewFormat) (string, error) {
 	sha := report.StructureSHA
 	base := "documents/" + s.id
 	staging := ".genesis/project-" + rand.Text()
@@ -75,13 +85,19 @@ func (s *source) project(lock *workspace.RevisionLock, st structure, report *Val
 		Files        map[string]string `json:"files"`
 	}{Schema: "genesis.edp/v1", Run: st.Run, StructureSHA: sha, Blocks: s.blocks, Files: files}
 	var index strings.Builder
-	fmt.Fprintf(&index, "# %s · r%d\n\n%s · %s / %s\n\n[Struktura](../../%s/structure.json) · [Manifest](manifest.json) · [Walidacja](validation.json)\n\nLiczba sekcji %d · Liczba bloków %d\n\n", plain(s.id), s.rev.Number, plain(st.DocumentType), plain(st.Run.Provider), plain(st.Run.Model), s.base, report.Sections, report.Blocks)
+	structureName := "structure.gfb"
+	if structureData == nil {
+		if file, err := wire.Stat(s.dir, s.base+"/"+structureName); err == nil {
+			structureName = file.Name()
+		}
+	}
+	fmt.Fprintf(&index, "# %s · r%d\n\n%s · %s / %s\n\n[Struktura](../../%s/%s) · [Manifest](manifest%s) · [Walidacja](validation%s)\n\nLiczba sekcji %d · Liczba bloków %d\n\n", plain(s.id), s.rev.Number, plain(st.DocumentType), plain(st.Run.Provider), plain(st.Run.Model), s.base, structureName, format.ext(), format.ext(), report.Sections, report.Blocks)
 	extraction := s.rev.Extraction
 	if s.rev.Markdown != "" {
 		extraction = s.rev.Markdown
 	}
 	// Each checked-out view carries the exact edition its sections refer to.
-	source, err := s.dir.ReadFile(extraction)
+	source, err := wire.Read(s.dir, extraction)
 	if err != nil {
 		return "", err
 	}
@@ -125,29 +141,32 @@ func (s *source) project(lock *workspace.RevisionLock, st structure, report *Val
 			return "", err
 		}
 	}
-	validation, err := json.MarshalIndent(report, "", "  ")
+	validation, err := format.encode(report)
 	if err != nil {
 		return "", err
 	}
-	if err := write("validation.json", append(validation, '\n')); err != nil {
+	if err := write("validation"+format.ext(), validation); err != nil {
 		return "", err
 	}
 	if err := write("index.md", []byte(index.String())); err != nil {
 		return "", err
 	}
-	data, err := json.MarshalIndent(manifest, "", "  ")
+	data, err := format.encode(manifest)
 	if err != nil {
 		return "", err
 	}
-	if err := write("manifest.json", append(data, '\n')); err != nil {
+	if err := write("manifest"+format.ext(), data); err != nil {
 		return "", err
 	}
 	views, err := editionViews(s.dir, edition{id: s.id, structure: &st})
 	if err != nil {
 		return "", err
 	}
-	if err := lock.PublishProjection(staging, files, s.base+"/structure.json", structureData, views); err != nil {
+	if err := lock.PublishProjection(staging, files, s.base+"/"+structureName, structureData, views); err != nil {
 		return "", err
+	}
+	if err := s.publishSQLite(ctx, st, report, files, views); err != nil {
+		return "", fmt.Errorf("Markdown saved, update SQLite with genesis project sqlite: %w", err)
 	}
 	return base + "/index.md", nil
 }

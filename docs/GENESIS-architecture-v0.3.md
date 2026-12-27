@@ -113,7 +113,7 @@ Genesis ma przekształcać taki materiał w trwałą, identyfikowalną i wersjon
 
 ### 1.2. Czego Genesis nie ma być
 
-Genesis nie jest kolejnym produktem typu chatbot, wyłącznie bazą wektorową, wyłącznie grafem wiedzy ani zamiennikiem dla modelu językowego. RAG jest sposobem pobierania kontekstu i konsumpcji jednej lub kilku projekcji, a nie rdzeniem frameworka.
+Genesis organizuje dowody, wiedzę, decyzje i ich historię w projekcjach dostępnych dla czytelników oraz aplikacji. Wyszukiwanie służy do odszukiwania źródeł i nawigacji między nimi.
 
 Nie zakłada się też, że wszystkie informacje zapisane w repozytorium są prawdziwe. Repozytorium jest kanonicznym zapisem tego, co system pozyskał, przyjął, zakwestionował lub wywnioskował. Wiarygodność twierdzeń jest odrębnym problemem.
 
@@ -212,7 +212,7 @@ Pętla sprzężenia zwrotnego jest pętlą kolejnych transakcji, nie cyklem zale
 
 **Genesis Local:** pliki Markdown/JSON, Git, lokalny katalog zasobów, EDP, nawigacja i opcjonalnie wbudowany indeks SQLite/FTS. Czytanie gotowej projekcji nie wymaga uruchamiania Genesis, LLM serwerowego ani zewnętrznej bazy. Analiza i przyjmowanie zmian wymagają właściwych narzędzi wykonawczych oraz modelu, jeśli zadanie tego potrzebuje.
 
-**Genesis Extended:** ten sam Core, rozszerzony o adaptery PostgreSQL, Neo4j, pgvector, PostGIS, API i rozproszone workery. Nie jest to osobny produkt ani odmienny model wiedzy. Kontrakty, identyfikatory i polityki pozostają wspólne.
+**Genesis Extended** rozszerza ten sam Core o graf Neo4j, API i rozproszone wykonanie. Kontrakty, identyfikatory i polityki pozostają wspólne.
 
 ## 4. Repozytorium i struktura projektu
 
@@ -253,7 +253,6 @@ genesis-workspace/
 ├── projections/
 │   ├── graph/
 │   ├── temporal/
-│   ├── semantic/
 │   └── custom/
 ├── migrations/
 ├── tests/
@@ -702,7 +701,7 @@ W przypadku funkcji deterministycznej identyczne wejście powinno prowadzić do 
 | Provenance | Ścieżka pochodzenia wyniku do wejść i źródeł. |
 | Execution policy | Tryb wykonania, timeout, limity, uprawnienia, retry. |
 
-Proponuje się rozdzielenie czystej transformacji od materializacji do konkretnego silnika. Projekcja grafowa może wyprodukować logiczny zbiór węzłów i krawędzi, a adapter materializować go do Neo4j, PostgreSQL lub pliku. Złożone projekcje mogą jednak wymagać wyspecjalizowanego adaptera i deklarować taką zależność.
+Proponuje się rozdzielenie czystej transformacji od materializacji do konkretnego silnika. Projekcja grafowa może wyprodukować logiczny zbiór węzłów i krawędzi, a adapter materializować go do Neo4j lub pliku. Złożone projekcje mogą jednak wymagać wyspecjalizowanego adaptera i deklarować taką zależność.
 
 ### 9.3. Deklaratywna definicja
 
@@ -725,7 +724,7 @@ Przykład proponowanego pliku `projections/requirement-impact/projection.json` (
     "incremental": true,
     "deterministic": true
   },
-  "materializer": "postgresql",
+  "materializer": "sqlite",
   "invalidation": "tracked-inputs-and-selectors"
 }
 ```
@@ -756,7 +755,7 @@ Definicja projekcji jest wersjonowanym zasobem. Może również mieć własną r
 }
 ```
 
-Projekcja grupuje zaakceptowane twierdzenia źródłowe i ich dowody, a nie generuje relacji genealogicznych przez LLM. Może przechowywać oddzielnie rodzicielstwo i pozycję w genealogii, ponieważ lista przodków nie musi reprezentować wszystkich biologicznych pokoleń. `incremental: true` oznacza deklarację możliwości implementacji, którą trzeba zweryfikować testami. Neo4j można zastąpić PostgreSQL lub eksportem JSON, jeśli materializatory zapewniają odpowiednią semantykę.
+Projekcja grupuje zaakceptowane twierdzenia źródłowe i ich dowody, a nie generuje relacji genealogicznych przez LLM. Może przechowywać oddzielnie rodzicielstwo i pozycję w genealogii, ponieważ lista przodków nie musi reprezentować wszystkich biologicznych pokoleń. `incremental: true` oznacza deklarację możliwości implementacji, którą trzeba zweryfikować testami. Neo4j można zastąpić eksportem plikowym, jeśli materializatory zapewniają odpowiednią semantykę.
 
 ### 9.4. Projection SDK
 
@@ -778,13 +777,12 @@ Materializator powinien mieć osobny kontrakt obejmujący przygotowanie docelowe
 
 | Projekcja | Przykładowy wynik | Możliwy silnik |
 |---|---|---|
-| Entity | Katalog encji, aliasy, klasyfikacja | PostgreSQL, pliki |
-| Graph | Węzły, relacje i ścieżki zależności | Neo4j, PostgreSQL |
-| Temporal | Zdarzenia, okresy ważności, stan na dzień | PostgreSQL |
+| Entity | Katalog encji, aliasy, klasyfikacja | SQLite, pliki |
+| Graph | Węzły, relacje i ścieżki zależności | Neo4j, pliki |
+| Temporal | Zdarzenia, okresy ważności, stan na dzień | SQLite |
 | Spatial | Lokalizacje, regiony, relacje przestrzenne | PostGIS |
-| Semantic | Embeddingi artefaktów, twierdzeń i fragmentów | pgvector |
-| Full-text | Wyszukiwanie słów, identyfikatorów i cytatów | PostgreSQL FTS |
-| Hierarchical | Drzewa wymagań, taksonomie, rozdziały | Pliki, PostgreSQL |
+| Full-text | Wyszukiwanie słów, identyfikatorów i cytatów | SQLite FTS5 Trigram, ripgrep |
+| Hierarchical | Drzewa wymagań, taksonomie, rozdziały | Pliki, SQLite |
 | Contradiction | Zestawienia niezgodnych twierdzeń | Reguły, SQL, AI |
 | Impact | Konsekwencje zmiany artefaktu | Graf i reguły |
 | Evidence | Łańcuchy dowodowe i pochodzenie | Graf, SQL |
@@ -1095,7 +1093,7 @@ Należy rozdzielić migracje kanonicznego modelu wiedzy od migracji projekcji i 
 
 ### 11.2. Publikacja i odporność na błędy
 
-Git, PostgreSQL i Neo4j nie oferują automatycznie wspólnej transakcji. Proponowany model wykorzystuje generacje i manifest publikacji:
+Git, SQLite i Neo4j nie oferują automatycznie wspólnej transakcji. Proponowany model wykorzystuje generacje i manifest publikacji:
 
 1. Commit kanonicznej wiedzy zostaje zapisany.
 2. Projekcje budują lub aktualizują przygotowaną generację poza aktywnym widokiem.
@@ -1141,7 +1139,7 @@ Wymagania trwałego usunięcia danych wrażliwych mogą być sprzeczne z niezmie
   },
   "projections": {
     "path": "projections",
-    "enabled": ["entity", "full-text", "semantic", "graph", "temporal"]
+    "enabled": ["entity", "full-text", "graph", "temporal"]
   },
   "runtime": {
     "state_dir": ".genesis",
@@ -1163,7 +1161,7 @@ Konfiguracja ma charakter ilustracyjny. Adresy połączeń i sekrety powinny poc
   "analysis": { "context_policy": "published-snapshot", "max_workers": 20, "review_policy": "risk-based" },
   "projections": {
     "path": "projections",
-    "enabled": ["entity", "full-text", "semantic", "evidence", "biblical-genealogy", "narrative-timeline", "person-occurrences", "theme-occurrences"]
+    "enabled": ["entity", "full-text", "evidence", "biblical-genealogy", "narrative-timeline", "person-occurrences", "theme-occurrences"]
   },
   "runtime": { "state_dir": ".genesis", "publish_policy": "required-projections-ready" }
 }
@@ -1227,7 +1225,6 @@ Delta:
 Projection plan:
   entity               incremental
   full-text            incremental
-  semantic             incremental
   graph                incremental
   temporal             incremental
   spatial              skip
@@ -1351,7 +1348,7 @@ T_LLM     >= max(T_tokens, T_workers, T_rpm)
           ≈ 16 min 40 s (orientacyjna dolna granica)
 ```
 
-Jest to dolna granica dla idealnie rozłożonych zadań o podanych założeniach. Nie obejmuje importu, OCR, embeddingów, ponowień, synchronizacji, walidacji i materializacji. Dostawca może liczyć limity tokenów inaczej; model lokalny wymaga osobnego pomiaru przepustowości wejścia, generacji i batchowania.
+Jest to dolna granica dla idealnie rozłożonych zadań o podanych założeniach. Nie obejmuje importu, OCR, ponowień, synchronizacji, walidacji i materializacji. Dostawca może liczyć limity tokenów inaczej; model lokalny wymaga osobnego pomiaru przepustowości wejścia, generacji i batchowania.
 
 Porównanie teoretyczne przy pozostałych założeniach bez zmian:
 
@@ -1422,7 +1419,7 @@ Przykładowy, hipotetyczny model dla znormalizowanego korpusu (nie zmierzona wie
 | Drugi przebieg tylko dla niejednoznacznych fragmentów | 300 wywołań |
 | Średnie wejście / wyjście drugiego przebiegu | 1 500 / 200 tokenów |
 
-Łącznie: 2 250 000 tokenów wejściowych, 510 000 wyjściowych, 2 760 000 tokenów oraz 1 800 wywołań. Przy 200 000 efektywnych TPM, 300 RPM, 20 workerach i średnio 10 s na wywołanie, orientacyjna dolna granica etapu LLM to `max(13,8 min; 6 min; 15 min) = 15 min`, przy idealnym wykorzystaniu workerów. Oddzielne etapy mogą mieć różne limity i latencje; import, embeddingi, uzgadnianie encji, walidacja i publikacja nie są wliczone. Nie jest to prognoza czasu pracy konkretnego modelu.
+Łącznie: 2 250 000 tokenów wejściowych, 510 000 wyjściowych, 2 760 000 tokenów oraz 1 800 wywołań. Przy 200 000 efektywnych TPM, 300 RPM, 20 workerach i średnio 10 s na wywołanie, orientacyjna dolna granica etapu LLM to `max(13,8 min; 6 min; 15 min) = 15 min`, przy idealnym wykorzystaniu workerów. Oddzielne etapy mogą mieć różne limity i latencje; import, uzgadnianie encji, walidacja i publikacja nie są wliczone. Nie jest to prognoza czasu pracy konkretnego modelu.
 
 Scenariusze pomiarowe:
 
@@ -1719,7 +1716,7 @@ Pełna historia hashy jest sprawdzana deterministycznie. Model otrzymuje ogranic
 | Dłuższy cykl A→B→C→A | Sprawdzenie całej historii, nie tylko ostatniego commitu. |
 | Oscylacja wokół podobnych wariantów | Porównanie semantyczne i historii operacji. |
 
-Normalizacja nie może usuwać negacji, liczb, jednostek, dat, zakresów, kolejności semantycznej ani innych znaczących danych. Embedding lub podobieństwo tekstowe jest tylko filtrem kandydatów; nie dowodzi równoważności. Dla odrzuconych propozycji klucz musi uwzględniać także stan wejścia, dowody i politykę, aby nowy istotny dowód umożliwiał ponowną ocenę. Powrót do wcześniejszej poprawnej wersji może być konieczny w przypadku rzeczywistej korekty; wymaga wtedy jawnego uzasadnienia i niezależnej akceptacji, bez obniżenia watermarku.
+Normalizacja nie może usuwać negacji, liczb, jednostek, dat, zakresów, kolejności semantycznej ani innych znaczących danych. Podobieństwo tekstowe pomaga wybrać kandydatów. Równoważność wymaga osobnego potwierdzenia. Dla odrzuconych propozycji klucz musi uwzględniać także stan wejścia, dowody i politykę, aby nowy istotny dowód umożliwiał ponowną ocenę. Powrót do wcześniejszej poprawnej wersji może być konieczny w przypadku rzeczywistej korekty; wymaga wtedy jawnego uzasadnienia i niezależnej akceptacji, bez obniżenia watermarku.
 
 #### 15.5.2. Information Gain i regresja
 
@@ -1894,7 +1891,6 @@ genesis build
 | Graph | Dodaje węzły i relacje związane z REQ-42. |
 | Temporal | Uzupełnia chronologię twierdzeń, decyzji i terminów. |
 | Full-text | Indeksuje nowe bloki i artefakty. |
-| Semantic | Oblicza embeddingi nowych lub zmienionych jednostek. |
 | Spatial | Bez zmian, jeśli delta nie zawiera danych przestrzennych. |
 | Impact | Unieważnia wynik zależny od REQ-42; może przeliczyć go na żądanie. |
 
@@ -2034,14 +2030,13 @@ Krawędzie `narrative.before` odnoszą się tutaj do kolejności opowieści w wy
 
 | ID projekcji | Wejście | Przykładowy wynik | Materializacja |
 |---|---|---|---|
-| `entity` | Artefakty i aliasy | Katalog osób i miejsc | PostgreSQL |
-| `person-occurrences` | Wzmianki i adresy | Wersety, formy imion, role | PostgreSQL / JSON |
+| `entity` | Artefakty i aliasy | Katalog osób i miejsc | SQLite |
+| `person-occurrences` | Wzmianki i adresy | Wersety, formy imion, role | SQLite / pliki |
 | `biblical-genealogy` | Twierdzenia genealogiczne | Węzły, krawędzie, dowody | Neo4j |
-| `narrative-timeline` | Zdarzenia, wiek, relacje kolejności | Oś względna lub graf porządku częściowego | PostgreSQL |
+| `narrative-timeline` | Zdarzenia, wiek, relacje kolejności | Oś względna lub graf porządku częściowego | SQLite |
 | `journeys` | Zdarzenia i miejsca | Kolejne opisane etapy podróży | JSON / PostGIS |
-| `theme-occurrences` | Adnotacje tematyczne | Rozkład tematów między księgami | PostgreSQL |
-| `semantic` | Fragmenty i artefakty | Indeks podobieństwa | pgvector |
-| `full-text` | Tekst źródłowy | Wyszukiwanie literalne | PostgreSQL FTS |
+| `theme-occurrences` | Adnotacje tematyczne | Rozkład tematów między księgami | SQLite |
+| `full-text` | Tekst źródłowy | Wyszukiwanie literalne | SQLite FTS5 Trigram, ripgrep |
 | `person-context` | Wystąpienia, genealogia, czas, dowody, tematy | Złożony kontekst wybranej osoby | Pamięć / JSON |
 
 Nie trzeba budować wszystkich projekcji. Na potrzeby MVP wystarczą katalog osób, wystąpienia, genealogia oraz złożona projekcja kontekstu postaci; pozostałe są naturalnym rozszerzeniem.
@@ -2157,7 +2152,7 @@ Po akceptacji powstaje commit B2. Genesis nie potrzebuje ponownie wysyłać do L
 | `narrative-timeline` | Sama wzmianka genealogiczna nie tworzy nowego zdarzenia z życia Abrahama. |
 | `journeys` | Brak wpływu w rozpatrywanym wycinku delty. |
 | `theme-occurrences` | Aktualizuje adnotacje dotyczące nowego źródła, jeśli zostały zaakceptowane. |
-| `semantic`, `full-text` | Indeksują nowe fragmenty oraz zmienione reprezentacje. |
+| `full-text` | Indeksuje nowe fragmenty oraz zmienione reprezentacje. |
 | `person-context` | Unieważnia instancje obejmujące nową księgę; instancja ograniczona do Rdz może zostać ponownie wykorzystana, jeśli jej kontrakt na to pozwala. |
 
 Cała księga może oczywiście zmienić również inne projekcje, np. czas i przestrzeń innych postaci. Planner nie powinien traktować tej tabeli jako planu całego importu. Dokładny zakres wynika z pełnej delty. Kolejne księgi są importowane analogicznie, aż wszystkie pozycje z manifestu zostaną zaakceptowane i opublikowane w B-full.
@@ -2269,7 +2264,7 @@ Przykład nie dotyczy rzeczywistej specyfikacji bezpieczeństwa. Wyjątek musi b
 
 #### 16.3.3. Wspólne kryteria akceptacyjne
 
-- Oba scenariusze działają na tym samym Core, Projection SDK, Decision Model SDK i polityce guarda, bez wymogu Neo4j lub pgvector.
+- Oba scenariusze działają na tym samym Core, Projection SDK, Decision Model SDK i polityce guarda, bez wymogu Neo4j.
 - Agent z dostępem read-only do opublikowanych plików potrafi znaleźć dowody, korzystając z indeksów Markdown.
 - Liczniki tokenów są sprawdzalne dla konkretnego tokenizera i przeliczane po zmianie zasobu.
 - Słabszy lub równy model nie modyfikuje chronionego zasobu; może pozostawić audytowalne odkrycie.
@@ -2290,11 +2285,10 @@ Jeżeli ten sam runtime spełni te kryteria w domenie inżynierskiej i literacki
 | API | Echo lub standardowy HTTP |
 | Dostęp do relacyjnego magazynu | GORM lub jawne SQL dla operacji masowych |
 | Repozytorium | Git + Markdown + JSON/YAML |
-| Stan operacyjny i pierwsze projekcje | Pliki / lokalny SQLite (opcjonalny); PostgreSQL jako adapter rozszerzony |
-| Semantyka | pgvector |
-| Pełny tekst | Lokalny indeks / SQLite FTS; opcjonalnie PostgreSQL FTS |
+| Stan operacyjny i pierwsze projekcje | Pliki i lokalny SQLite |
+| Pełny tekst | SQLite FTS5 Trigram i ripgrep |
 | Przestrzeń | PostGIS |
-| Graf | Lokalny JSON/Markdown w MVP; PostgreSQL i Neo4j jako opcjonalne adaptery |
+| Graf | Lokalne pliki, opcjonalna publikacja w Neo4j |
 | Oryginały i duże obiekty | Lokalny CAS / magazyn obiektowy |
 | Analiza dokumentów i LLM | Wymienne adaptery, ewentualnie osobny worker konwersji |
 | Interfejs agentów | Lokalny Markdown, CLI, opcjonalnie API i MCP |
@@ -2302,7 +2296,7 @@ Jeżeli ten sam runtime spełni te kryteria w domenie inżynierskiej i literacki
 | Governance | Deterministyczny Policy Engine, historia rewizji i niezależna ocena semantyczna |
 | Tokenizacja | Wersjonowane adaptery tokenizerów i cache pomiarów |
 
-Wybór Go, PostgreSQL oraz architektury heksagonalnej jest propozycją implementacyjną, nie warunkiem zgodności z koncepcją Genesis. Kluczowe jest oddzielenie portów domenowych od adapterów infrastrukturalnych.
+Wybór Go, SQLite oraz architektury heksagonalnej jest propozycją implementacyjną, nie warunkiem zgodności z koncepcją Genesis. Kluczowe jest oddzielenie portów domenowych od adapterów infrastrukturalnych.
 
 ### 17.2. Moduły Go
 
@@ -2338,7 +2332,7 @@ internal/
     benchmarkregistry/
   adapters/
     git/
-    postgres/
+    sqlite/
     neo4j/
     llm/
     basal/
@@ -2428,7 +2422,7 @@ Poniższe decyzje są propozycjami do zatwierdzenia przez autora koncepcji.
 | D-07 | Runtime wspiera DAG, invalidację i opcjonalne ApplyDelta. | Do potwierdzenia |
 | D-08 | Nowe dokumenty aktualizują projekcje; migracje dotyczą kontraktów i schematów. | Do potwierdzenia |
 | D-09 | Wymagane projekcje publikują spójny zestaw generacji. | Do potwierdzenia |
-| D-10 | Pierwsze MVP działa lokalnie na plikach i Git; Go proponowany jako język, PostgreSQL opcjonalny. | Zaktualizowana propozycja v0.3 |
+| D-10 | Pierwsze MVP działa lokalnie na plikach i Git. Go jest proponowanym językiem, a SQLite lokalnym indeksem. | Zaktualizowana propozycja v0.3 |
 | D-11 | Wyniki zaakceptowanej pracy niedeterministycznej są trwale przechowywane. | Do potwierdzenia |
 | D-12 | Własny język DSL i dynamiczne pluginy nie są wymagane w MVP. | Do potwierdzenia |
 | D-13 | EDP Markdown jest obowiązkową projekcją lokalną, niezależną od serwera. | Zgodne z założeniem |
@@ -2482,7 +2476,6 @@ Poniższe decyzje są propozycjami do zatwierdzenia przez autora koncepcji.
 ## 20. Manifest
 
 > Knowledge is not a database.  
-> Knowledge is not a vector index.  
 > Knowledge is not a graph.  
 > These are representations of knowledge.
 >

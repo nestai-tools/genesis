@@ -2,19 +2,27 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 func indexBlock(doc string, b int) string { return fmt.Sprintf("block:%s:%d", doc, b) }
+
+func artifactIndexText(label, kind, desc string, aliases []string) string {
+	return strings.Join([]string{label, kind, strings.Join(aliases, ", "), desc}, "\n")
+}
+
+func sectionIndexText(sec section) string {
+	return sec.Title + "\n" + sec.Summary + "\n" + strings.Join(sec.Topics, ", ")
+}
 
 // Draft objects use extraction IDs until identity resolution publishes the
 // canonical graph. Always attach facts to original blocks, never to an LLM summary.
@@ -51,7 +59,7 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 		if draft {
 			path = "knowledge/reviews/" + review + "/artifacts/" + id + ".md"
 		}
-		text := strings.Join([]string{label, kind, strings.Join(aliases, ", "), desc}, "\n")
+		text := artifactIndexText(label, kind, desc, aliases)
 		add(indexes.Node{ID: id, Kind: "artifact", Label: label, Text: text, Path: path, Draft: draft, Type: kind, Names: aliases, Tokens: projection.Tokens(text)})
 		for _, name := range aliases {
 			connect(id, "alias", name, draft)
@@ -124,9 +132,9 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 		for _, tag := range d.Tags {
 			connect(doc, "tag", tag, draft)
 		}
-		if raw, err := dir.ReadFile(base + "media/manifest.json"); err == nil {
+		if raw, err := wire.Read(dir, base+"media/manifest.gfb"); err == nil {
 			var media workspace.MediaManifest
-			if json.Unmarshal(raw, &media) != nil || media.ID != d.ID || media.Revision != d.Revision || media.SourceSHA != d.SHA {
+			if wire.Decode(raw, &media) != nil || media.ID != d.ID || media.Revision != d.Revision || media.SourceSHA != d.SHA {
 				return nil, fmt.Errorf("invalid media manifest for %s", d.ID)
 			}
 			for _, image := range media.Images {
@@ -157,7 +165,7 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 		for i, sec := range st.Sections {
 			id := fmt.Sprintf("section:%s:%d", d.ID, i+1)
 			path := fmt.Sprintf("documents/%s/sections/%04d.md", d.ID, i+1)
-			add(indexes.Node{ID: id, Kind: "section", Doc: d.ID, Revision: d.Revision, Block: sec.First, Path: path, Label: sec.Title, Text: sec.Title + "\n" + sec.Summary + "\n" + strings.Join(sec.Topics, ", "), Names: sec.Topics, Tokens: projection.Tokens(sec.Summary), Draft: draft})
+			add(indexes.Node{ID: id, Kind: "section", Doc: d.ID, Revision: d.Revision, Block: sec.First, Path: path, Label: sec.Title, Text: sectionIndexText(sec), Names: sec.Topics, Tokens: projection.Tokens(sec.Summary), Draft: draft})
 			edge(revision, id, "section", "", "")
 			for _, topic := range sec.Topics {
 				connect(id, "topic", topic, draft)
@@ -168,7 +176,7 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 				add(indexes.Node{ID: key, Kind: "block", Doc: d.ID, Block: b.ID, Revision: d.Revision, Path: path, Text: s.text(b), Tokens: projection.Tokens(s.text(b)), Draft: draft})
 				edge(id, key, "contains", "", "")
 				// Hints only. Never expose a type occurrence as an assertion, a
-				// canonical card, an embedding input or a citation.
+				// canonical card or a citation.
 				for _, name := range types[b.ID] {
 					typeID := "schema_type:" + name
 					if !schemaNodes[typeID] {
@@ -181,21 +189,13 @@ func indexData(ctx context.Context, dir *os.Root, inv *inventory, v *View) (*ind
 		}
 		for _, change := range d.Changes {
 			delta := inv.pending[change]
-			positions := map[int][]block{}
-			for _, b := range s.blocks {
-				positions[b.Fragment] = append(positions[b.Fragment], b)
-			}
-			qs := map[string]*Citation{}
+			qs := make(map[string]*Citation, len(delta.Evidence))
 			for _, e := range delta.Evidence {
-				for _, b := range positions[e.Fragment] {
-					if e.Start >= b.Start && e.End <= b.End {
-						qs[e.ID] = &Citation{evidence: e, Block: b.ID, Path: blockPaths[b.ID]}
-						break
-					}
-				}
-				if qs[e.ID] == nil {
+				id := s.evidenceBlock(e)
+				if id == 0 {
 					return nil, fmt.Errorf("cannot locate draft evidence %s", e.ID)
 				}
+				qs[e.ID] = &Citation{evidence: e, Block: id, Path: blockPaths[id]}
 			}
 			for _, m := range delta.Mentions {
 				fact(Fact{ID: m.ID, Kind: "mention", Subject: m.Artifact, Value: m.Name, Source: qs[m.Evidence]}, true)

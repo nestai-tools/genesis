@@ -27,6 +27,61 @@ func syntheticProposals(b SchemaBundle, n int) []SchemaProposal {
 func globalAnswer(b SchemaBundle, ops ...SchemaOperation) []byte {
 	return schemaJSON(map[string]any{"reviewed_types": slices.Sorted(maps.Keys(b.Types)), "summary": "Global comparison", "operations": append([]SchemaOperation{}, ops...)})
 }
+
+func TestSchemaReviewShortIDsAndResume(t *testing.T) {
+	b, _ := domainBundle([]string{"grants"})
+	inv := &inventory{current: map[string]*DocumentStatus{"sample": {Revision: 1, SHA: digest([]byte("source")), StructureSHA: digest([]byte("structure"))}}}
+	j := schemaJob{state: SchemaState{Active: b, Hash: b.fingerprint(), Proposals: syntheticProposals(b, 23)}}
+	opt := WorkflowOptions{Workers: 1, Settings: Settings{Provider: "codex", Model: "review", Language: "pl"}}
+	j.prepareReview(inv, opt.Settings)
+	root := t.TempDir()
+	var calls int
+	model := func(_ context.Context, task Task) (json.RawMessage, error) {
+		calls++
+		_, payload, _ := strings.Cut(task.Prompt, "Input JSON\n")
+		var in schemaReviewInput
+		if err := json.Unmarshal([]byte(payload), &in); err != nil {
+			return nil, err
+		}
+		var ds []map[string]string
+		for i, p := range in.Proposals {
+			if (calls == 1 && len(p.ID) != 64) || (calls == 2 && p.ID != fmt.Sprintf("P%d", i+1)) || calls > 2 {
+				return nil, fmt.Errorf("wrong transport ID or unexpected call %d", calls)
+			}
+			ds = append(ds, map[string]string{"id": p.ID, "decision": "accept", "target": "", "reason": p.Definition.Name})
+		}
+		slices.Reverse(ds)
+		return json.Marshal(map[string]any{"decisions": ds})
+	}
+	// Generate a checkpoint using the old wire shape for the first 20.
+	legacy := j.batches[0]
+	legacy.input = struct {
+		Active    SchemaBundle     `json:"active"`
+		Proposals []SchemaProposal `json:"proposals"`
+	}{b, j.state.Proposals[:20]}
+	for _, batches := range [][]workflowBatch{{legacy}, j.batches, j.batches} {
+		clear(j.decisions)
+		if _, err := exchanges(t.Context(), root, "schema-review", "snapshot", opt, model, batches); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 2 {
+		t.Fatal(calls)
+	}
+	for i, p := range j.state.Proposals {
+		if len(p.ID) != 64 || j.decisions[i].Reason != p.Definition.Name {
+			t.Fatal("wrong proposal for decision", i)
+		}
+	}
+	batch := j.batches[1].input.(schemaReviewInput).compact(j.batches[1])
+	for _, bad := range []string{"P4", "P1", j.state.Proposals[22].ID} {
+		reply := fmt.Sprintf(`{"decisions":[{"id":"P1","decision":"accept","target":"","reason":"a"},{"id":"P2","decision":"accept","target":"","reason":"b"},{"id":%q,"decision":"reject","target":"","reason":"c"}]}`, bad)
+		if batch.apply([]byte(reply)) == nil {
+			t.Fatal("accepted duplicate or unknown proposal reference")
+		}
+	}
+}
+
 func TestSchemaGlobalAcrossThirteenBatches(t *testing.T) {
 	b, _ := domainBundle([]string{"grants"})
 	inv := &inventory{current: map[string]*DocumentStatus{"sample": {Revision: 1, SHA: digest([]byte("source")), StructureSHA: digest([]byte("structure"))}}}
@@ -107,7 +162,7 @@ func TestSchemaGlobalLegacyWorkspace(t *testing.T) {
 			}
 			s.Proposals[i].History = []SchemaDecision{{Actor: "ai", Reason: "Previously reviewed", Decision: choice}}
 		}
-		return s.save(l, prev, inv, "legacy review", nil)
+		return s.save(ctx, dir, l, prev, inv, "legacy review", nil)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +193,7 @@ func TestSchemaGlobalLegacyWorkspace(t *testing.T) {
 	if err != nil || again.Status != "up_to_date" || calls != 1 {
 		t.Fatal(again, err, calls)
 	}
-	for _, path := range []string{"schemas/global-reviews/0001.json", "schemas/versions/" + before.Hash + ".json", "schemas/versions/" + r.Hash + ".json"} {
+	for _, path := range []string{"schemas/global-reviews/0001.gfb", "schemas/versions/" + before.Hash + ".gfb", "schemas/versions/" + r.Hash + ".gfb"} {
 		if _, err = os.Stat(root + "/" + path); err != nil {
 			t.Fatal(err)
 		}

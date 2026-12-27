@@ -104,7 +104,7 @@ genesis project status grants.fields
 2. Pełny `process` po zatwierdzeniu wiedzy i standardowych widokach planuje `project.build` dla aktywnych definicji `auto`. W `watch` zobaczysz etap `Projections`. `--next` wykonuje jeden krok. Po serii recenzji nowy krok może pozostać w kolejce.
 3. Samodzielne zatwierdzenie przez akcję CLI, ukończone odkrywanie relacji, chronologia i uzgodnienia odświeżają automatyczne projekcje deterministyczne. Pełny proces obsługuje również dozwolone projekcje semantyczne. Po ręcznej zmianie w Git wykonaj `genesis process` lub `project build`. Mechanizm działa podczas wykonywania poleceń, bez stale działającego serwisu.
 4. Zmiana HEAD może uruchomić kontrolę także po niezwiązanym commicie. Runtime porównuje skróty wejść, zależności i konfiguracji. Niezmienione kroki zwracają `reuse`. Przy zmianie danych projekcja semantyczna zachowuje adnotacje dla identycznych wierszy wejściowych. Usunięty wiersz znika, a nowe i zmienione wiersze trafiają do AI. Zmiana wersji, modelu lub `--rebuild` może wymagać pełnego przeliczenia.
-5. Odbiorca czyta `projections/runtime/<id>/current.json` albo używa `project read`. Publikacja następuje po walidacji wszystkich plików i skonfigurowanych indeksów. Błąd w jednym celu zachowuje jego poprzednią poprawną generację. Osobne cele mają niezależne publikacje. Dla wspólnego przełączenia użyj jednego celu z zależnościami.
+5. Odbiorca czyta `projections/runtime/<id>/current.gfb` albo używa `project read`. Publikacja następuje po walidacji wszystkich plików i skonfigurowanych indeksów. Błąd w jednym celu zachowuje jego poprzednią poprawną generację. Osobne cele mają niezależne publikacje. Dla wspólnego przełączenia użyj jednego celu z zależnościami.
 
 ## AI przy budowaniu wyniku
 

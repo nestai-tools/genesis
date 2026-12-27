@@ -42,11 +42,12 @@ const projectUsage = `Usage: genesis project markdown <id> [--workspace <name>] 
        genesis project design <name> --prompt <goal> [--profile <profile>] [--version x.y.z] [--base id@x.y.z] [--auto] [--apply]
        genesis project review <name> [--prompt <goal>] [--workers N]
        genesis project enhance <name> --version x.y.z [--prompt <goal>]
-       genesis project build <name> [--plan] [--rebuild] [--workers N] [--backend none|neo4j|pgvector|both] [--ai] [--workspace <name>] [--json]
+       genesis project build <name> [--plan] [--rebuild] [--workers N] [--backend none|neo4j] [--ai] [--workspace <name>] [--json]
        genesis project status <name> [--workspace <name>] [--json]
        genesis project read <name> <file> [--workspace <name>] [--json]
        genesis project read <name> --query <query> [--limit N] [--workspace <name>] [--json]
-       genesis project indexes [--status | --disable | --rebuild] [--workspace <name>] [--json]
+       genesis project indexes [--backend neo4j] [--status | --disable | --rebuild] [--workspace <name>] [--json]
+       genesis project sqlite [--status | --rebuild] [--workspace <name>] [--json]
        genesis project validate [--commit <sha>]... [--indexes] [--query <query>]... [--limit N] [--workspace <name>] [--json]
 Use --workspace and --json on each command. Design, review and enhance support --prepare or --submit <file> --ticket <hash> for agent mode. Provider mode sends task data to AI. Use build --ai for semantic outputs.`
 const aiUsage = `Usage:
@@ -228,6 +229,9 @@ func processProviders(root string, flags, defaults analysis.Settings) (map[strin
 		}
 		choices[stage] = analysis.StageProvider{Settings: settings, Generate: generate}
 	}
+	if prior, ok := models.PriorKnowledge(choices["analyze.knowledge"].Settings); ok {
+		choices["analyze.knowledge.reuse"] = analysis.StageProvider{Settings: prior}
+	}
 	return choices, nil
 }
 
@@ -264,7 +268,7 @@ func runAnalysis(command string, args []string, stdout, stderr io.Writer) int {
 		flags.BoolVar(&prepare, "prepare", false, "Prepare next task.")
 		flags.BoolVar(&opt.Parallel, "parallel", false, "Exchange all analysis parts with the coordinating agent.")
 		flags.BoolVar(&opt.ValidateOnly, "validate-only", false, "Check saved structure or a parallel submission.")
-		flags.StringVar(&submit, "submit", "", "JSON response file.")
+		flags.StringVar(&submit, "submit", "", "GNS1 or JSON response file.")
 		flags.StringVar(&opt.Ticket, "ticket", "", "Task ticket.")
 	}
 	if err := flags.Parse(args); err != nil {

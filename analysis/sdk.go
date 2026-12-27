@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 	"github.com/nestai-tools/genesis/projection/indexes"
@@ -23,12 +23,12 @@ import (
 func BuiltinProjections() []projection.Definition {
 	export := func(id, selector, filename string) projection.Definition {
 		return projection.Definition{
-			ShareKey: "builtin-export/v1", Descriptor: projection.Descriptor{ID: id, Version: "1", Inputs: []string{selector}, Outputs: []string{filename}},
+			ShareKey: "builtin-export/v2", Descriptor: projection.Descriptor{ID: id, Version: "2", Inputs: []string{selector}, Outputs: []string{filename}},
 			Build: func(_ context.Context, in projection.Input) (projection.Files, error) {
-				return projection.Files{filename: in.Values[selector] + "\n"}, nil
+				return projection.Files{filename: in.Values[selector]}, nil
 			},
 			Validate: func(_ context.Context, in projection.Input, out projection.Files) error {
-				if out[filename] != in.Values[selector]+"\n" {
+				if out[filename] != in.Values[selector] {
 					return errors.New("export differs from approved records")
 				}
 				return nil
@@ -36,17 +36,17 @@ func BuiltinProjections() []projection.Definition {
 		}
 	}
 	return []projection.Definition{
-		export("catalog", "entities", "catalog.json"),
-		export("relations", "relations", "relations.json"),
+		export("catalog", "entities", "catalog.gfb"),
+		export("relations", "relations", "relations.gfb"),
 		{
-			ShareKey: "builtin-knowledge/v1", Descriptor: projection.Descriptor{ID: "knowledge", Version: "1", Depends: []string{"catalog", "relations"}, Outputs: []string{"index.md"}},
+			ShareKey: "builtin-knowledge/v2", Descriptor: projection.Descriptor{ID: "knowledge", Version: "2", Depends: []string{"catalog", "relations"}, Outputs: []string{"index.md"}},
 			Build: func(ctx context.Context, in projection.Input) (projection.Files, error) {
 				var entities []Entity
 				var links []Fact
-				if err := json.Unmarshal([]byte(in.Dependencies["catalog"]["catalog.json"]), &entities); err != nil {
+				if err := wire.Unmarshal([]byte(in.Dependencies["catalog"]["catalog.gfb"]), &entities); err != nil {
 					return nil, err
 				}
-				if err := json.Unmarshal([]byte(in.Dependencies["relations"]["relations.json"]), &links); err != nil {
+				if err := wire.Unmarshal([]byte(in.Dependencies["relations"]["relations.gfb"]), &links); err != nil {
 					return nil, err
 				}
 				types := map[string]int{}
@@ -65,14 +65,14 @@ func BuiltinProjections() []projection.Definition {
 					}
 				}
 				var b strings.Builder
-				fmt.Fprintf(&b, "# Zatwierdzona wiedza\n\n[Artefakty](catalog.json) · %d\n\n[Relacje](relations.json) · %d bezpośrednich · %d wnioskowanych\n\n## Typy artefaktów\n\n", len(entities), len(links)-inferred, inferred)
+				fmt.Fprintf(&b, "# Zatwierdzona wiedza\n\n[Artefakty](catalog.gfb) · %d\n\n[Relacje](relations.gfb) · %d bezpośrednich · %d wnioskowanych\n\n## Typy artefaktów\n\n", len(entities), len(links)-inferred, inferred)
 				for _, k := range slices.Sorted(maps.Keys(types)) {
 					fmt.Fprintf(&b, "- %s · %d\n", plain(k), types[k])
 				}
 				return projection.Files{"index.md": b.String()}, ctx.Err()
 			},
 			Validate: func(_ context.Context, _ projection.Input, out projection.Files) error {
-				for _, p := range []string{"catalog.json", "relations.json"} {
+				for _, p := range []string{"catalog.gfb", "relations.gfb"} {
 					if !strings.Contains(out["index.md"], "]("+p+")") {
 						return fmt.Errorf("missing link to %s", p)
 					}
@@ -83,7 +83,7 @@ func BuiltinProjections() []projection.Definition {
 	}
 }
 
-// ProjectionValues returns immutable JSON inputs. Separate selectors keep
+// ProjectionValues returns immutable GNS1 tables. Separate selectors keep
 // unrelated edits from invalidating projections with narrower dependencies.
 func (v *View) ProjectionValues(selectors []string) (map[string]string, error) {
 	return v.refined().projectionValues(selectors, nil)
@@ -143,7 +143,7 @@ func (v *View) projectionValues(selectors []string, filters map[string][]project
 				return nil, fmt.Errorf("unknown knowledge selector %q", name)
 			}
 		}
-		data, err := json.Marshal(value)
+		data, err := wire.Marshal(value)
 		if err != nil {
 			return nil, err
 		}
@@ -164,14 +164,8 @@ func PublishedAdapters(root, target string) (backend, generation string, err err
 	if err != nil && !errors.Is(err, projection.ErrUnpublished) {
 		return "", "", err
 	}
-	for _, id := range []string{"neo4j", "pgvector"} {
-		if _, ok := old.Adapters[id]; ok {
-			if backend == "" {
-				backend = id
-			} else {
-				backend = "both"
-			}
-		}
+	if _, ok := old.Adapters[indexes.Backend]; ok {
+		backend = indexes.Backend
 	}
 	return backend, old.Generation, nil
 }
@@ -183,8 +177,8 @@ func BuildProjections(ctx context.Context, root string, r projection.Runtime, op
 }
 func buildProjections(ctx context.Context, root string, r projection.Runtime, opt projection.Options, backend string, expected *projection.Bundle, project string) (projection.Report, error) {
 	var empty projection.Report
-	if backend != "" && backend != "none" && backend != "neo4j" && backend != "pgvector" && backend != "both" {
-		return empty, errors.New("backend must be none, neo4j, pgvector or both")
+	if backend != "" && backend != "none" && backend != indexes.Backend {
+		return empty, errors.New("backend must be none or neo4j")
 	}
 	if _, err := r.Describe(); err != nil {
 		return empty, err
@@ -262,7 +256,7 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 			if err != nil {
 				return err
 			}
-			v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+			v, err := inv.view(ctx, dir)
 			if err != nil {
 				return err
 			}
@@ -295,7 +289,7 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 				if err != nil {
 					return err
 				}
-				state = indexes.State{Format: indexes.Format, Space: space, Accepted: snap.ID, Head: trees, Model: indexes.Model, Phase: "accepted"}
+				state = indexes.State{Format: indexes.Format, Space: space, Accepted: snap.ID, Head: trees, Phase: "accepted"}
 			}
 			data.Rebuild = opt.Rebuild
 			if old, e := projection.ReadRelease(dir, opt.Target); e == nil {
@@ -311,19 +305,17 @@ func buildProjections(ctx context.Context, root string, r projection.Runtime, op
 		r.Root = root
 	}
 	r.Materializers = slices.Clone(r.Materializers)
-	for _, id := range []string{"pgvector", "neo4j"} {
-		if backend == id || backend == "both" {
-			adapterState := state
-			if data != nil {
-				adapterState.Snapshot = datasetKey(id, data)
-				if id == "neo4j" {
-					adapterState.Pool = "sdk/" + opt.Target
-				}
+	if backend == indexes.Backend {
+		if data != nil {
+			state.Snapshot, err = datasetKey(data)
+			if err != nil {
+				return empty, err
 			}
-			adapter, closeDB := releaseIndex(id, adapterState, data)
-			defer closeDB()
-			r.Materializers = append(r.Materializers, adapter)
+			state.Pool = "sdk/" + opt.Target
 		}
+		adapter, closeDB := releaseIndex(state, data)
+		defer closeDB()
+		r.Materializers = append(r.Materializers, adapter)
 	}
 	if r.Guard != nil {
 		return empty, errors.New("BuildProjections owns the workspace guard")

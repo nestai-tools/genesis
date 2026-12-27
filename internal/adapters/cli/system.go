@@ -32,7 +32,7 @@ func runSystem(command string, args []string, out, stderr io.Writer) int {
 	var show, start, auto bool
 	switch command {
 	case "services":
-		usage = "Usage: genesis services start|stop|restart|status|sync|logs [pgvector|neo4j|embeddings] [--tail N] [--json]"
+		usage = "Usage: genesis services start|stop|restart|status|sync|logs [neo4j] [--tail N] [--json]"
 		if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 			fmt.Fprintln(out, usage)
 			return 0
@@ -54,8 +54,8 @@ func runSystem(command string, args []string, out, stderr io.Writer) int {
 		f.StringVar(&provider, "provider", "", "Default provider for new workspaces.")
 		f.StringVar(&language, "language", "", "Default AI language for new workspaces.")
 		f.BoolVar(&show, "show", false, "Read the current configuration.")
-		f.BoolVar(&start, "start", false, "Start local services after saving Full mode.")
-		f.BoolVar(&auto, "auto-start", false, "Start missing services on demand in Full mode.")
+		f.BoolVar(&start, "start", false, "Start Neo4j after saving Full mode.")
+		f.BoolVar(&auto, "auto-start", false, "Start Neo4j on demand in Full mode.")
 	}
 	f.Usage = func() { fmt.Fprintln(stderr, usage); f.PrintDefaults() }
 	if err := f.Parse(args); err != nil {
@@ -78,7 +78,7 @@ func runSystem(command string, args []string, out, stderr io.Writer) int {
 			return writeResultJSON(out, stderr, command, d)
 		}
 		fmt.Fprintf(out, "GENESIS · %s · %s · %s\n%s\n", d.Platform, d.Config.Mode, d.Config.Provider, d.Path)
-		for _, key := range []string{"git", "pdftotext", "pdfimages", "wvWare", "codex", "codex_login", "claude", "claude_login", "docker", "compose", "docker_engine", "pgvector", "pg_search", "neo4j", "qwen3"} {
+		for _, key := range []string{"git", "pdftotext", "pdfimages", "wvWare", "codex", "codex_login", "claude", "claude_login", "docker", "compose", "docker_engine", "neo4j"} {
 			state := "missing or unavailable"
 			if d.Checks[key] {
 				state = "OK"
@@ -92,7 +92,7 @@ func runSystem(command string, args []string, out, stderr io.Writer) int {
 		return 0
 	case "services":
 		if !*asJSON && (action == "start" || action == "restart") {
-			fmt.Fprintln(stderr, "Starting local services. The first build downloads images and the Qwen3 model.")
+			fmt.Fprintln(stderr, "Starting Neo4j. The first start downloads its Docker image.")
 		}
 		r, err := genesis.Services(ctx, action, service, tail)
 		if err != nil {
@@ -175,7 +175,7 @@ func runSystem(command string, args []string, out, stderr io.Writer) int {
 	}
 	if start {
 		if !*asJSON {
-			fmt.Fprintln(stderr, "Starting services. First start downloads images and the Qwen3 model.")
+			fmt.Fprintln(stderr, "Starting Neo4j. The first start downloads its Docker image.")
 		}
 		r, err := genesis.Services(ctx, "start", "", 0)
 		if err != nil {
@@ -212,7 +212,7 @@ func printServices(out io.Writer, r genesis.ServiceReport) {
 }
 func capabilities(d genesis.Diagnosis) string {
 	var ready []string
-	for _, key := range []string{"core", "pdf", "doc", "ai", "services", "rag", "graph", "full"} {
+	for _, key := range []string{"core", "pdf", "doc", "ai", "sqlite", "ripgrep", "services", "graph", "full"} {
 		if d.Capabilities[key] {
 			ready = append(ready, key)
 		}
@@ -278,7 +278,7 @@ func (m *installer) View() tea.View {
 	var b strings.Builder
 	fmt.Fprintln(&b, accent.Render("◆ GENESIS   /   SETUP")+"   "+m.diagnosis.Platform)
 	fmt.Fprintln(&b, "Available · "+capabilities(m.diagnosis))
-	for i, line := range []string{"Core   Files, Git, Markdown and local search", "AI     Core + Codex or Claude analysis", "Full   AI + Neo4j, pgvector and Qwen3 for new workspaces"} {
+	for i, line := range []string{"Core   Files, Git, Markdown and local search", "AI     Core + Codex or Claude analysis", "Full   AI + optional Neo4j graph publication"} {
 		label := fmt.Sprintf("%d   %s", i+1, line)
 		if m.cfg.Mode == modes[i] {
 			label = accent.Render("› " + label)
@@ -290,7 +290,7 @@ func (m *installer) View() tea.View {
 	fmt.Fprintf(&b, "\n[p] Provider · %s   Language · %s\n", m.cfg.Provider, m.cfg.Language)
 	if m.cfg.Mode == "full" {
 		fmt.Fprintf(&b, "[s] Start now · %t     [a] Start on demand · %t\n", m.start, m.cfg.AutoStart)
-		fmt.Fprintln(&b, "First start downloads Docker images and Qwen3, then syncs pending indexes.")
+		fmt.Fprintln(&b, "First start downloads Neo4j, then syncs pending graphs.")
 	}
 	for _, s := range m.diagnosis.Suggestions {
 		fmt.Fprintln(&b, "  - "+s)

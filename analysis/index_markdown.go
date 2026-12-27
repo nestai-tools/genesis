@@ -38,7 +38,7 @@ func markdownBlock(page string, number int) (string, error) {
 }
 
 // Only accept a known card or an addressed section, never an arbitrary path
-// returned by an adapter. Read the actual Markdown, even on a vector hit.
+// returned by an adapter. Verify all matches using the current Markdown.
 func hydrate(dir *os.Root, hits []indexes.Hit, draft bool) error {
 	pages := map[string]string{}
 	if err := readMarkdownHits(dir, hits, draft, pages); err != nil {
@@ -103,7 +103,8 @@ func readMarkdownHits(dir *os.Root, hits []indexes.Hit, draft bool, pages map[st
 			}
 			h.Text = strings.TrimSpace(h.Text)
 		case "artifact":
-			h.Text, _, _ = strings.Cut(page, "\n[Artefakt JSON]")
+			h.Text, _, _ = strings.Cut(page, "\n[Artefakt FlatBuffers]")
+			h.Text, _, _ = strings.Cut(h.Text, "\n[Artefakt JSON]")
 			h.Text, _, _ = strings.Cut(h.Text, "\n## ")
 			_, body, ok := strings.Cut(h.Text, "\n`"+h.ID+"`\n")
 			if !ok {
@@ -209,14 +210,6 @@ func fastSearch(ctx context.Context, root, q string, limit int, draft bool) (Ret
 func searchGeneration(ctx context.Context, s indexes.State, q string, limit int, draft bool) ([]indexes.Hit, string, error) {
 	backend := s.Backend
 	r, err := indexes.Open(ctx, backend)
-	if err != nil && s.Backend == "both" {
-		for _, backend = range []string{"neo4j", "pgvector"} {
-			r, err = indexes.Open(ctx, backend)
-			if err == nil || ctx.Err() != nil {
-				break
-			}
-		}
-	}
 	if err != nil {
 		return nil, "", err
 	}
@@ -244,6 +237,9 @@ func indexedPacket(hits []indexes.Hit, budget int) *Packet {
 			prefix := ""
 			if len(h.Statements) > 0 {
 				prefix = strings.Join(h.Statements, "\n") + "\n"
+			}
+			if h.Draft {
+				prefix += "[DRAFT] "
 			}
 			blocks = append(blocks, fmt.Sprintf("%s- [%s · r%d · blok %d](%s)\n\n    %s\n\n", prefix, plain(h.Doc), h.Revision, h.Block, h.Path, strings.ReplaceAll(h.Text, "\n", "\n    ")))
 		} else {

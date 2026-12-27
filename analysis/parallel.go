@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Workers only draft. The host reconciles boundaries and submits one ordered
@@ -52,7 +54,7 @@ func (s *session) parallel(ctx context.Context, opt Options) (*Task, error) {
 	}
 	// ExtractionSHA binds every input byte. Hash the ranges without copying
 	// the entire source into a prompt or requiring it again in the reply.
-	key, err := json.Marshal(struct {
+	key, err := wire.Marshal(struct {
 		Run          run
 		Parts        []Part
 		StructureSHA string     `json:",omitempty"`
@@ -77,9 +79,9 @@ func (s *session) parallel(ctx context.Context, opt Options) (*Task, error) {
 	if opt.Ticket != ticket {
 		return nil, errors.New("stale ticket, prepare again")
 	}
-	var replies []json.RawMessage
-	if err := json.Unmarshal(opt.Answer, &replies); err != nil {
-		return nil, fmt.Errorf("expected a JSON array of part responses: %w", err)
+	replies, err := wire.Parts(opt.Answer)
+	if err != nil {
+		return nil, fmt.Errorf("expected an array of part responses: %w", err)
 	}
 	if len(replies) != len(parts) {
 		return nil, fmt.Errorf("expected %d part responses in source order, got %d", len(parts), len(replies))

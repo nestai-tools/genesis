@@ -10,7 +10,7 @@ Pierwsza sekcja kolejnej partii może mieć `continues=true`. Wtedy Genesis zach
 
 W tekście preformatowanym Genesis rozpoznaje też przerwy zapisane jako puste wiersze z czterema spacjami. Pozwala to odseparować piosenki i strofy bez usuwania bajtów. W zapisanych wcześniej rewizjach Genesis zachowuje poprzednią numerację, jeśli mapa bloków jest zgodna z wynikiem wcześniejszego algorytmu.
 
-Ostatni kompletny wynik trafia do `projection-inputs/enhanced-document/<id>/r<N>/structure.json`. Warianty przechowuje Git. Zmiana rewizji wymaga własnej struktury.
+Ostatni kompletny wynik trafia do `projection-inputs/enhanced-document/<id>/r<N>/structure.gfb`. Warianty przechowuje Git. Zmiana rewizji wymaga własnej struktury.
 
 ## Wspólny odczyt struktury i schematu
 
@@ -42,4 +42,4 @@ Jeśli scena zaczyna się w blokach 38–41 i trwa w blokach 42–49 kolejnej cz
 
 Genesis sprawdza zgodność ze schematem, rewizją, skrótami źródła i ekstrakcji oraz odtworzoną mapą bloków. Zakresy sekcji mają pokrywać kolejne bloki od pierwszego do ostatniego bez luk i powtórzeń. Kontrola odbywa się przed zapisem i przy ponownym odczycie, także przed analizą wiedzy.
 
-Raport `validation` zawiera `structure_sha256`, liczbę fragmentów, bloków i sekcji oraz liczbę bajtów tekstu po ekstrakcji (`source_bytes`) i objętych sekcjami (`covered_bytes`). Rozmiar dotyczy tekstu fragmentów, bez narzutu formatu pliku. Indeks Markdown odsyła do `validation.json`. [Instrukcja dla agenta](../../agents.md#podział-pracy-i-kontrola-struktury) opisuje kontrolę szkicu i zapisanego wyniku.
+Raport `validation` zawiera `structure_sha256`, liczbę fragmentów, bloków i sekcji oraz liczbę bajtów tekstu po ekstrakcji (`source_bytes`) i objętych sekcjami (`covered_bytes`). Rozmiar dotyczy tekstu fragmentów, bez narzutu formatu pliku. Indeks Markdown odsyła do `validation.gfb`. [Instrukcja dla agenta](../../agents.md#podział-pracy-i-kontrola-struktury) opisuje kontrolę szkicu i zapisanego wyniku.

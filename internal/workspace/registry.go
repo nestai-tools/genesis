@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nestai-tools/genesis/internal/platform"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const registryVersion = 2
@@ -32,12 +32,12 @@ type RegisterOptions struct{ Move, Copy bool }
 type RegisteredWorkspace struct {
 	Registration
 	Available    bool      `json:"available"`
+	SQLite       bool      `json:"sqlite"`
 	Status       string    `json:"status"`
 	LastSeen     time.Time `json:"last_seen,omitzero"`
 	MissingSince time.Time `json:"missing_since,omitzero"`
 	Generation   string    `json:"generation,omitempty"`
 	Nodes        int       `json:"nodes"`
-	Entries      int       `json:"search_entries"`
 }
 
 type registryEntry struct {
@@ -284,7 +284,7 @@ func register(directory, name string, opt RegisterOptions, detached bool) (Regis
 	e.observe(time.Now().UTC(), false)
 	delete(entries.Workspaces, previous)
 	entries.put(e)
-	if err := writeJSON(path, entries); err != nil {
+	if err := writeRecord(path, entries); err != nil {
 		return zero, err
 	}
 	return e.Registration, nil
@@ -309,7 +309,7 @@ func Unregister(name string) error {
 		e.Name = ""
 		entries.put(e)
 	}
-	return writeJSON(path, entries)
+	return writeRecord(path, entries)
 }
 
 func ListRegistered(includeUnavailable bool) ([]RegisteredWorkspace, error) {
@@ -329,7 +329,7 @@ func ListRegistered(includeUnavailable bool) ([]RegisteredWorkspace, error) {
 		prev := entries.Workspaces[name]
 		e := prev
 		e.observe(now, true)
-		if e.Status != prev.Status || e.Generation != prev.Generation || !e.MissingSince.Equal(prev.MissingSince) || e.LastSeen.Sub(prev.LastSeen) > time.Minute {
+		if e.SQLite != prev.SQLite || e.Status != prev.Status || e.Generation != prev.Generation || !e.MissingSince.Equal(prev.MissingSince) || e.LastSeen.Sub(prev.LastSeen) > time.Minute {
 			entries.put(e)
 			changed = true
 		}
@@ -338,7 +338,7 @@ func ListRegistered(includeUnavailable bool) ([]RegisteredWorkspace, error) {
 		}
 	}
 	if changed && lockErr == nil {
-		if err := writeJSON(path, entries); err != nil && !os.IsPermission(err) {
+		if err := writeRecord(path, entries); err != nil && !os.IsPermission(err) {
 			return nil, err
 		}
 	}
@@ -383,7 +383,7 @@ func findRoot() (string, error) {
 
 func registryPath() (string, error) {
 	dir, err := platform.DataDir()
-	return filepath.Join(dir, "workspaces.json"), err
+	return filepath.Join(dir, "workspaces.gfb"), err
 }
 
 func lockRegistry() (string, *os.File, error) {
@@ -409,7 +409,7 @@ func loadRegistry() (registry, error) {
 
 func readRegistry(path string) (registry, error) {
 	entries := registry{Version: registryVersion, Workspaces: map[string]registryEntry{}}
-	data, err := os.ReadFile(path)
+	data, err := wire.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return entries, nil
 	}
@@ -417,13 +417,13 @@ func readRegistry(path string) (registry, error) {
 		return registry{}, err
 	}
 	var header struct{ Version int }
-	if err := json.Unmarshal(data, &header); err != nil {
+	if err := wire.Decode(data, &header); err != nil {
 		return registry{}, err
 	}
 	switch header.Version {
 	case 1:
 		var old struct{ Workspaces map[string]string }
-		if err := json.Unmarshal(data, &old); err != nil || old.Workspaces == nil {
+		if err := wire.Decode(data, &old); err != nil || old.Workspaces == nil {
 			return registry{}, fmt.Errorf("%s: invalid legacy registry", path)
 		}
 		for name, dir := range old.Workspaces {
@@ -435,7 +435,7 @@ func readRegistry(path string) (registry, error) {
 			entries.put(e)
 		}
 	case registryVersion:
-		if err := json.Unmarshal(data, &entries); err != nil || entries.Workspaces == nil {
+		if err := wire.Decode(data, &entries); err != nil || entries.Workspaces == nil {
 			return registry{}, fmt.Errorf("%s: invalid registry", path)
 		}
 	default:

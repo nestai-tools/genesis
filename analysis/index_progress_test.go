@@ -23,24 +23,20 @@ func TestIndexBuildProgress(t *testing.T) {
 			parent.stage([]Step{{Action: "project.indexes"}})
 			ctx = parent.task(ctx, 0)
 		}
-		s := &indexes.State{Backend: "both", Entries: 7, Reused: 2}
+		s := &indexes.State{Backend: "neo4j"}
 		d := &indexes.Dataset{Nodes: make([]indexes.Node, 11), Edges: make([]indexes.Edge, 15)}
 		ctx, finish, err := trackIndexBuild(ctx, root, s, d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		d.Progress(0, 2)
-		s.Embedded = 3
-		d.Progress(1, 2)
 		p, err := ReadProgress(root)
-		if err != nil || p.IndexBuild() == nil || p.IndexBuild().Phase != "embedding" || p.Tasks[0].Cells != "dr" || p.IndexBuild().Embedded != 3 || p.IndexBuild().Reused != 2 || p.Tasks[0].Reused != 0 {
+		if err != nil || p.IndexBuild() == nil || p.IndexBuild().Phase != "preparing" || p.IndexBuild().TotalNodes != 11 || p.IndexBuild().TotalEdges != 15 {
 			t.Fatal(p, err)
 		}
-		s.Embedded = 5
-		d.Progress(2, 2)
+		s.ReusedNodes, s.ReusedEdges = 5, 8
 		d.GraphProgress(11, 10)
 		p, err = ReadProgress(root)
-		if err != nil || p.IndexBuild() == nil || p.IndexBuild().Nodes != 11 || p.IndexBuild().Edges != 10 || p.IndexBuild().TotalEdges != 15 || p.Tasks[0].Cells != "dd" {
+		if err != nil || p.IndexBuild() == nil || p.IndexBuild().Nodes != 11 || p.IndexBuild().Edges != 10 || p.IndexBuild().TotalEdges != 15 || p.Tasks[0].Cells != "" || p.IndexBuild().ReusedNodes != 5 || p.IndexBuild().ReusedEdges != 8 {
 			t.Fatal(p, err)
 		}
 		d.GraphProgress(11, 15)
@@ -74,11 +70,11 @@ func TestIndexBuildInterrupted(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		d := new(indexes.Dataset)
-		_, finish, err := trackIndexBuild(ctx, root, &indexes.State{Backend: "pgvector", Entries: 4}, d)
+		_, finish, err := trackIndexBuild(ctx, root, &indexes.State{Backend: "neo4j"}, d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		d.Progress(0, 2)
+		d.GraphProgress(0, 0)
 		want := "failed"
 		if cancelled {
 			cancel()
@@ -87,8 +83,22 @@ func TestIndexBuildInterrupted(t *testing.T) {
 		finish(false)
 		cancel()
 		p, err := ReadProgress(root)
-		if err != nil || p.IndexBuild() == nil || p.Phase != want || p.Tasks[0].Cells != "qq" || p.Tasks[0].Finished {
+		if err != nil || p.IndexBuild() == nil || p.Phase != want || p.IndexBuild().Phase != "graph" || p.Tasks[0].Cells != "" || p.Tasks[0].Finished {
 			t.Fatal(p, err)
 		}
+	}
+}
+
+func TestReadProgressIgnoresRetiredPublication(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".genesis"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"stage":"project.indexes","phase":"complete","tasks":[{"indexing":{"backend":"both","phase":"published","entries":47}}]}`
+	if err := os.WriteFile(filepath.Join(root, ".genesis", "progress.json"), []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if progress, err := ReadProgress(root); err != nil || progress != nil {
+		t.Fatal(progress, err)
 	}
 }

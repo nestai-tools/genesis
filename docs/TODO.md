@@ -9,7 +9,7 @@ Proponowana kolejność na podstawie [planu etapu 1](roadmap.md#odbiór-etapu-1)
 - [ ] **Etap 1, pkt 2** — dodać dwa rzeczywiście różne wydania dużej instrukcji. Sprawdzić oryginały, idempotencję i historyczny cytat prowadzący do strony pierwszego wydania.
 - [ ] **Etap 1, pkt 3 i 6** — porównać analizę identycznego PDF-u przez Codex CLI i Claude Code w osobnych projektach. Powtórzyć na PDF-ie z drugiej domeny i zweryfikować drogę od indeksu do cytatu. Porównywać pokrycie i poprawność adresów, dopuszczając różne opisy.
 - [x] **MVP-10** — [walidacja projekcji](validation.md) z historii Git, porównanie plików, manifestów, indeksów i wyszukiwania.
-- [x] **MVP-10** — [wektory Qwen3 niezależne od partii](indexes.md#qwen3-i-niezależność-od-partii), nowa wersja klucza pamięci i pomiar kosztu. W próbie porównawczej potwierdzono zgodność 529 par wektorów i 18 wyników wyszukiwania.
+- [x] **MVP-10** — [walidacja grafu](validation.md) porównuje publikację przyrostową i pełną odbudowę.
 - [ ] **MVP-10** — uzupełnić [próbę przyrostową](roadmap.md#próba-przyrostowa) o pomiar od importu przez ekstrakcję i akceptację. Historia Git pozwala już sprawdzić, jak zmieniała się karta wspólna dla kilku dokumentów.
 - [ ] **Profile dziedzinowe** — porównać wyniki [fikcyjnego regulaminu](profiles.md) z większym zbiorem po uzyskaniu zgody na analizę. Sprawdzić wyjątki od reguł, liczbę podobnych definicji, zgodność cytatów i koszt uzupełniania wcześniejszych dokumentów.
 - [ ] **Temporal** — rozszerzyć próbę na pełnych tomach o przypadki oznaczone jako niejednoznaczne. Sprawdzono adresy cytatów i rozróżnienie roku wydania od oznaczenia dwóch roczników. Pozostaje weryfikacja dat samych badań.
@@ -69,7 +69,7 @@ Aktualny etap można sprawdzić w swoim workspace przez `genesis status --watch`
 - [x] [Instancje projekcji A–G](instances.md) z historią, kontekstem, zależnościami, walidacją lokalną, przyrostową ekstrakcją deklaracji i oceną semantyczną.
 
 - [x] [Lekkie projekcje Markdown](indexes.md) z automatycznym odświeżaniem po imporcie, odczytem cytatów z plików i selekcją sekcji w Cross-check. Porównano lokalnie E5 i BGE-M3.
-- [x] [Pierwsza wersja runtime projekcji](indexes.md) z adapterami pgvector i Neo4j, lokalnym modelem, walidacją i selektywnym Cross-check.
+- [x] [Publikacja grafu](indexes.md) z adapterem Neo4j, lokalnym wyszukiwaniem w SQLite i niezależnym audytem Cross-check.
 - [x] Pozostawić [Cross-check jako opcjonalny audyt](crosscheck-cost.md) i sprawdzić, czy Discovery działa niezależnie od niego.
 
 ## Sprzężenie zwrotne podczas pracy z dokumentami

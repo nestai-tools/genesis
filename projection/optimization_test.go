@@ -138,15 +138,15 @@ func TestSDKAdapterFileDependencies(t *testing.T) {
 	count := 0
 	r.Materializers = []p.Materializer{{
 		ID: "graph", Version: "1", Key: "namespace", Inputs: []string{"text.md"},
-		Prepare: func(_ context.Context, f p.Files) (json.RawMessage, error) {
+		Prepare: func(_ context.Context, f p.Files) ([]byte, error) {
 			if len(f) != 1 || f["text.md"] == "" {
 				return nil, fmt.Errorf("adapter got undeclared data %v", f)
 			}
 			count++
 			return json.Marshal(f["text.md"])
 		},
-		Validate: func(context.Context, json.RawMessage) error { return nil },
-		Discard:  func(context.Context, json.RawMessage) error { return nil },
+		Validate: func(context.Context, []byte) error { return nil },
+		Discard:  func(context.Context, []byte) error { return nil },
 	}}
 	run := func(text, title string) string {
 		t.Helper()

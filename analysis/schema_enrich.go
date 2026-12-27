@@ -7,27 +7,66 @@ import (
 	"strings"
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/skills"
 )
 
-// Indexed hits and lexical matches nominate sections. Only the current
-// source blocks may become evidence. Never call retrieval under the lock.
+// Only current citations and words in the approved document select sections.
+// This also works with no search projection and no configured services.
+func (s *source) affectedBlocks(g delta, terms []string) map[int]bool {
+	changed := map[string]bool{}
+	for _, t := range terms {
+		changed[t] = true
+	}
+	entities := map[string]bool{}
+	for _, a := range g.Artifacts {
+		if changed[a.Type] {
+			entities[a.ID] = true
+		}
+	}
+	proofs := map[string]bool{}
+	for _, m := range g.Mentions {
+		if entities[m.Artifact] {
+			proofs[m.Evidence] = true
+		}
+	}
+	for _, a := range g.Assertions {
+		if entities[a.Subject] {
+			proofs[a.Evidence] = true
+		}
+	}
+	for _, r := range g.Relations {
+		if entities[r.Subject] || entities[r.Target] {
+			proofs[r.Evidence] = true
+		}
+	}
+	selected := map[int]bool{}
+	for _, e := range g.Evidence {
+		if proofs[e.ID] && e.DocumentID == s.id && e.Revision == s.rev.Number && e.SourceSHA == s.rev.SHA256 {
+			if id := s.evidenceBlock(e); id > 0 {
+				selected[id] = true
+			}
+		}
+	}
+	return selected
+}
+
 func (j *schemaJob) prepareEnrichment(ctx context.Context, root string) error {
 	terms := j.state.Backfill[j.document]
 	if len(terms) == 0 {
 		return nil
-	}
-	hits, err := Retrieve(ctx, root, strings.Join(terms[:min(len(terms), 20)], " "), 32, false)
-	if err != nil {
-		return err
 	}
 	return inspect(ctx, root, func(dir *os.Root, _ *workspace.RevisionLock, inv *inventory) error {
 		s, err := readSchema(dir)
 		if err != nil {
 			return err
 		}
-		if schemaStamp(s, inv) != j.snapshot {
+		stamp, err := schemaStamp(s, inv)
+		if err != nil {
+			return err
+		}
+		if stamp != j.snapshot {
 			return fmt.Errorf("stale enrichment snapshot")
 		}
 		src, err := openSource(root, j.document)
@@ -40,12 +79,7 @@ func (j *schemaJob) prepareEnrichment(ctx context.Context, root string) error {
 			return err
 		}
 		src.domain = s.Active
-		selected := map[int]bool{}
-		for _, h := range hits.Hits {
-			if h.Doc == src.id && h.Revision == src.rev.Number && h.Block > 0 {
-				selected[h.Block] = true
-			}
-		}
+		selected := src.affectedBlocks(inv.graph, terms)
 		for _, sec := range st.Sections {
 			match := false
 			var text strings.Builder
@@ -64,10 +98,10 @@ func (j *schemaJob) prepareEnrichment(ctx context.Context, root string) error {
 			if !match {
 				continue
 			}
+			known := candidates(inv.graph.Artifacts, text.String())
 			for start := sec.First - 1; start < sec.Last; {
 				batch := src.batch(start, sec.Last, false)
 				start += len(batch)
-				known := candidates(inv.graph.Artifacts, text.String())
 				input := struct {
 					Document string       `json:"document"`
 					Active   SchemaBundle `json:"active"`
@@ -78,7 +112,10 @@ func (j *schemaJob) prepareEnrichment(ctx context.Context, root string) error {
 				}{src.id, s.Active, terms, sec, src.inputBlocks(batch), known}
 				i := len(j.additions)
 				j.additions = append(j.additions, nil)
-				key := digest(schemaJSON([]any{j.snapshot, i, input}))
+				key, err := wire.Digest([]any{j.snapshot, i, input})
+				if err != nil {
+					return err
+				}
 				j.batches = append(j.batches, workflowBatch{input: input, adaptive: true, apply: func(raw []byte) error {
 					d := &delta{}
 					if err := d.extend(src, batch, known, key, raw, nil); err != nil {
@@ -126,7 +163,7 @@ func (j *schemaJob) publishEnrichment(dir *os.Root, inv *inventory, settings Set
 		j.files = files
 		for path := range files {
 			if id, ok := strings.CutPrefix(path, "knowledge/changes/"); ok {
-				j.state.Observed[strings.TrimSuffix(id, ".json")] = true
+				j.state.Observed[strings.TrimSuffix(id, ".gfb")] = true
 			}
 		}
 		return nil

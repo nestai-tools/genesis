@@ -83,8 +83,16 @@ func TestPDFImagesAndTextlessScan(t *testing.T) {
 	imagePDF(t, "../scan.pdf", jpg, false)
 	add := runJSON[genesis.AddResult](t, "add", "../scan.pdf", "--id", "scan", "--json")
 	const base = "documents/scan/media/"
+	assertMediaIndex := func(heading string) {
+		t.Helper()
+		view, err := analysis.MarkdownOutline(t.Context(), ".", base+"index.md")
+		if err != nil || len(view.Headings) != 1 || view.Headings[0].Title != heading {
+			t.Fatal("media outline after publication", view, err)
+		}
+	}
+	assertMediaIndex("Obrazy · scan · r1")
 	var m workspace.MediaManifest
-	readJSON(t, base+"manifest.json", &m)
+	readRecord(t, base+"manifest.gfb", &m)
 	if add.Images != 1 || add.MediaIndex != base+"index.md" || len(m.Images) != 1 || len(m.Occurrences) != 2 || m.Occurrences[0].Page != 1 || m.Occurrences[1].Page != 2 || m.Images[0].MIME != "image/jpeg" {
 		t.Fatalf("%+v %+v", add, m)
 	}
@@ -107,7 +115,8 @@ func TestPDFImagesAndTextlessScan(t *testing.T) {
 	}
 	imagePDF(t, "../mixed.pdf", jpg, true)
 	newer := runJSON[genesis.AddResult](t, "add", "../mixed.pdf", "--id", "scan", "--json")
-	readJSON(t, base+"manifest.json", &m)
+	assertMediaIndex("Obrazy · scan · r2")
+	readRecord(t, base+"manifest.gfb", &m)
 	if newer.Images != 2 || newer.Revision != 2 || m.Revision != 2 || len(m.Occurrences) != 3 || m.Images[1].MIME != "image/png" || m.Occurrences[2].Page != 2 {
 		t.Fatalf("%+v %+v", newer, m)
 	}
@@ -119,10 +128,11 @@ func TestPDFImagesAndTextlessScan(t *testing.T) {
 	if older.Revision != 1 || older.Commit != "" || older.MediaIndex != "" {
 		t.Fatal(older)
 	}
-	readJSON(t, base+"manifest.json", &m)
+	readRecord(t, base+"manifest.gfb", &m)
 	if m.Revision != 2 {
 		t.Fatal("historical import replaced current images")
 	}
+	assertMediaIndex("Obrazy · scan · r2")
 }
 
 func bookImages(t *testing.T, name string, image []byte, body string) {
@@ -143,7 +153,7 @@ func TestMediaProvenanceAndAnalysis(t *testing.T) {
 	add := runJSON[genesis.AddResult](t, "add", "../book.epub", "--id", "book", "--json")
 	const base = "documents/book/media/"
 	var m workspace.MediaManifest
-	readJSON(t, base+"manifest.json", &m)
+	readRecord(t, base+"manifest.gfb", &m)
 	sha := fmt.Sprintf("%x", sha256.Sum256(jpg))
 	if len(m.Images) != 1 || len(m.Occurrences) != 3 || m.Images[0].SHA256 != sha || m.Occurrences[0].After != "Crocodile" || m.Occurrences[1].Before != "Crocodile" || m.Occurrences[2].Chapter != "" || m.Occurrences[0].Alt != "Little crocodile" {
 		t.Fatalf("%+v %+v", add, m)
@@ -151,7 +161,7 @@ func TestMediaProvenanceAndAnalysis(t *testing.T) {
 	if entries, err := os.ReadDir(base); err != nil || len(entries) != 3 {
 		t.Fatal(entries, err)
 	}
-	src := readFile(t, "sources/book/extraction.json")
+	src := readFile(t, "sources/book/extraction.gfb")
 	again, err := genesis.Invoke(t.Context(), "project.media", genesis.Input{Root: ".", ID: "book"}, nil)
 	if err != nil || again.(genesis.MediaResult).Commit != "" {
 		t.Fatal(again, err)
@@ -170,7 +180,7 @@ func TestMediaProvenanceAndAnalysis(t *testing.T) {
 	mediaFailure(t, "expected an explained", args...)
 	write(answer)
 	done := runJSON[analysis.Result](t, args...)
-	if done.Status != "complete" || !strings.Contains(string(readFile(t, done.Index)), "**Crocodile**") || !bytes.Equal(src, readFile(t, "sources/book/extraction.json")) {
+	if done.Status != "complete" || !strings.Contains(string(readFile(t, done.Index)), "**Crocodile**") || !bytes.Equal(src, readFile(t, "sources/book/extraction.gfb")) {
 		t.Fatal(done)
 	}
 	before := mediaGit(t, "rev-parse", "HEAD")
@@ -178,6 +188,7 @@ func TestMediaProvenanceAndAnalysis(t *testing.T) {
 	if done.Path != repeat.Path || !bytes.Equal(before, mediaGit(t, "rev-parse", "HEAD")) {
 		t.Fatal(repeat)
 	}
+	checkLegacyImageUpgrade(t, base)
 	note := base + "note.md"
 	if err := os.WriteFile(note, []byte("private"), 0600); err != nil {
 		t.Fatal(err)
@@ -204,8 +215,72 @@ func TestMediaProvenanceAndAnalysis(t *testing.T) {
 			t.Fatalf("stale context %s", name)
 		}
 	}
-	if _, err := os.Stat(base + "manifest.json"); !os.IsNotExist(err) || string(readFile(t, note)) != "private" || !bytes.Equal(jpg, mediaGit(t, "show", add.Commit+":"+base+sha+".jpg")) {
+	if _, err := os.Stat(base + "manifest.gfb"); !os.IsNotExist(err) || string(readFile(t, note)) != "private" || !bytes.Equal(jpg, mediaGit(t, "show", add.Commit+":"+base+sha+".jpg")) {
 		t.Fatal("bad revision cleanup", err)
+	}
+}
+
+// Exercise the v1 filenames, links and receipt hashes together. Rebuilding
+// the same media must not invalidate previously checked text matches.
+func checkLegacyImageUpgrade(t *testing.T, base string) {
+	t.Helper()
+	hash := func(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+	var oldManifest, oldContext []byte
+	for _, file := range []struct{ record, page string }{{"manifest", "index"}, {"context", "context"}} {
+		var data map[string]any
+		readRecord(t, base+file.record+".gfb", &data)
+		page := base + file.page + ".md"
+		md := bytes.Replace(readFile(t, page), []byte(file.record+".gfb"), []byte(file.record+".json"), 1)
+		data["index_sha256"] = hash(md)
+		if file.record == "context" {
+			data["manifest_sha256"] = hash(oldManifest)
+		}
+		raw, err := json.MarshalIndent(data, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if file.record == "manifest" {
+			oldManifest = raw
+		} else {
+			oldContext = raw
+		}
+		if err = os.WriteFile(page, md, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(base+file.record+".json", raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Remove(base + file.record + ".gfb"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mediaGit(t, "add", "-A", "--", base)
+	mediaGit(t, "-c", "user.name=Genesis", "-c", "user.email=genesis@example.invalid", "commit", "-m", "v1 media")
+	if _, err := analysis.ProjectSQLite(t.Context(), ".", false); err != nil {
+		t.Fatal(err)
+	}
+	result, err := genesis.ProjectMedia(".", "book")
+	if err != nil || result.Commit == "" {
+		t.Fatal(result, err)
+	}
+	if !bytes.Equal(oldContext, mediaGit(t, "show", "HEAD^:"+base+"context.json")) {
+		t.Fatal("lost original text matches")
+	}
+	for _, file := range []string{"context.json", "manifest.json"} {
+		if _, err := os.Stat(base + file); !os.IsNotExist(err) {
+			t.Fatalf("unexpected live legacy record %s", file)
+		}
+	}
+	var data map[string]any
+	readRecord(t, base+"context.gfb", &data)
+	md := readFile(t, base+"context.md")
+	if data["manifest_sha256"] != hash(readFile(t, base+"manifest.gfb")) || data["index_sha256"] != hash(md) ||
+		!bytes.Contains(md, []byte("(context.gfb)")) || !bytes.Contains(md, []byte("**Crocodile**")) {
+		t.Fatal("incorrect migrated image context")
+	}
+	hits, err := analysis.FindMarkdown(t.Context(), ".", "(context.gfb)", "sqlite", 10)
+	if err != nil || len(hits.Matches) != 1 || hits.Matches[0].Path != base+"context.md" {
+		t.Fatal("stale index after media migration", hits, err)
 	}
 }
 
@@ -233,7 +308,7 @@ func TestMediaPackageSafety(t *testing.T) {
 		writeArchiveFixture(t, "../office.docx", map[string]string{"word/document.xml": "<document><p><t>Hello</t></p></document>", test.path: test.data})
 		if test.msg != "" {
 			mediaFailure(t, test.msg, "add", "../office.docx", "--id", "office")
-			if _, err := os.Stat("sources/office/metadata.json"); !os.IsNotExist(err) {
+			if _, err := os.Stat("sources/office/metadata.gfb"); !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
 		} else if out := runJSON[genesis.AddResult](t, "add", "../office.docx", "--id", "office", "--json"); out.Images != 1 || out.Revision != 1 {

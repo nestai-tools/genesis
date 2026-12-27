@@ -22,7 +22,7 @@ Genesis zarejestruje nową lokalizację i odświeży zainstalowane skille. Nie m
 
 Jeżeli pod dotychczasową ścieżką znajduje się zupełnie inny projekt, sprawdź wpis przez `genesis list --workspaces --all`. Po potwierdzeniu zamiany wyrejestruj stary alias poleceniem `genesis workspace unregister <alias>` i wykonaj `genesis init` w nowym projekcie. Stary wpis pozostaje chroniony przez okres przewidziany dla brakującego folderu.
 
-Współdzielenie indeksu działa w obrębie lokalnej instalacji korzystającej z tego samego rejestru i tych samych usług. Zarejestruj kopię przed dalszą pracą w oryginale. Genesis może chronić tylko kopie, o których wie. Na innym komputerze indeksy można odtworzyć z plików poleceniem `genesis project indexes`. Po skopiowaniu folderu bazy danych nadal działają poza nim.
+Współdzielenie grafu działa w obrębie lokalnej instalacji korzystającej z tego samego rejestru i Neo4j. Zarejestruj kopię przed dalszą pracą w oryginale. Genesis może chronić tylko kopie, o których wie. Na innym komputerze lokalną bazę Markdown odtworzysz przez `genesis project sqlite`. Opcjonalny graf opublikujesz przez `genesis project indexes`.
 
 Przy kopiowaniu między dyskami i usunięciu oryginału lokalny identyfikator może być ten sam, choć katalog ma już inny numer. Genesis zgłosi niejednoznaczność. Wybierz wtedy **jedną** z poniższych operacji.
 
@@ -55,26 +55,26 @@ genesis workspace unlink prawo --workspace nabor
 ## Co identyfikuje projekt
 
 - `genesis.init.json` zawiera `workspace.id`, trwały UUID projektu wersjonowany w Git. `workspace.name` to nazwa w projekcie. Lokalny alias wybierany przez `--name` może być inny.
-- `.genesis/instance.json` zawiera UUID projektu i lokalnej instancji. Plik jest wyłączony z Git. Gdy system skopiuje też ten plik, Genesis sprawdza poprzednią ścieżkę przy rejestracji.
-- `${XDG_DATA_HOME:-~/.local/share}/genesis/workspaces.json` przechowuje rejestr wersji 2. Pole `index_space` wskazuje klucz używany w Neo4j i pgvector. Nowy projekt otrzymuje go od pierwszej instancji w danym rejestrze. Klucz zachowuje wartość także po odłączeniu tej instancji. Każda instancja może wskazywać inną generację w tej samej przestrzeni. Przy wyszukiwaniu obowiązują oba klucze.
-- `.genesis/indexes.json` wskazuje opublikowaną generację. Ze względu na zgodność ze starszymi instalacjami pole `workspace_id` **w tym pliku oraz w wyniku `project indexes --status`** oznacza techniczny klucz bazy. Pole `workspace_id` w `list --workspaces --json` i `status --json` oznacza UUID projektu. Identyfikatory służą do wyboru danych. Dostęp do całej bazy mają użytkownicy znający jej dane logowania.
+- `.genesis/instance.gfb` zawiera UUID projektu i lokalnej instancji. Plik jest wyłączony z Git. Gdy system skopiuje też ten plik, Genesis sprawdza poprzednią ścieżkę przy rejestracji.
+- `${XDG_DATA_HOME:-~/.local/share}/genesis/workspaces.gfb` przechowuje rejestr wersji 2. Pole `index_space` wskazuje klucz używany w Neo4j. Nowy projekt otrzymuje go od pierwszej instancji w danym rejestrze. Klucz zachowuje wartość także po odłączeniu tej instancji. Każda instancja może wskazywać inną generację w tej samej przestrzeni. Przy wyszukiwaniu obowiązują oba klucze.
+- `.genesis/indexes.gfb` wskazuje opublikowaną generację. Ze względu na zgodność ze starszymi instalacjami pole `workspace_id` **w tym pliku oraz w wyniku `project indexes --status`** oznacza techniczny klucz bazy. Pole `workspace_id` w `list --workspaces --json` i `status --json` oznacza UUID projektu. Identyfikatory służą do wyboru danych. Dostęp do całej bazy mają użytkownicy znający jej dane logowania.
 
 ### Migracja
 
-Uruchom `genesis init <directory>` jeszcze w dotychczasowej lokalizacji. Program nada UUID, przeniesie rejestr wersji 1 i zachowa istniejący klucz SHA-256, jeśli pasuje do wcześniejszej ścieżki oraz zapisanego indeksu. Zachowuje obce pola konfiguracji. W trybie automatycznym zapisuje zmianę czystej konfiguracji w lokalnym Git. Przy własnych zmianach konfiguracji lub w trybie ręcznym sprawdź różnice i zapisz plik samodzielnie. Migracja nie wymaga wywołania AI ani obliczania nowych embeddingów. Jeżeli poprzedni proces nadal używa starszego programu, zarządzanie współdzielonymi generacjami zacznie dla niego działać po ponownym uruchomieniu.
+Uruchom `genesis init <directory>` jeszcze w dotychczasowej lokalizacji. Program nada UUID, przeniesie rejestr wersji 1 i zachowa istniejący klucz SHA-256, jeśli pasuje do wcześniejszej ścieżki oraz zapisanego indeksu. Zachowuje obce pola konfiguracji. W trybie automatycznym zapisuje zmianę czystej konfiguracji w lokalnym Git. Przy własnych zmianach konfiguracji lub w trybie ręcznym sprawdź różnice i zapisz plik samodzielnie. Migracja nie wymaga wywołania AI. Jeżeli poprzedni proces nadal używa starszego programu, zarządzanie współdzielonymi generacjami zacznie dla niego działać po ponownym uruchomieniu.
 
 ## Diagnostyka
 
-`genesis list --workspaces --all --json` podaje aliasy, ścieżki, identyfikatory, czas ostatniej obserwacji, generację, liczbę węzłów i wpisów wyszukiwania. `READY` oznacza zgodność lokalnego wskaźnika z drzewami Git, `PROCESSING` aktywny proces, `STALE` zmienione wejścia, `UNINDEXED` brak podłączonego indeksu, `MISSING` brak katalogu lub konfiguracji, a `CONFLICT` niespójną tożsamość lub nieczytelne dane. Pełny test baz wykonuje `genesis project indexes --status --workspace projekt --json`.
+`genesis list --workspaces --all --json` podaje aliasy, ścieżki, identyfikatory, czas ostatniej obserwacji, generację, liczbę węzłów i wpisów wyszukiwania. Pole `sqlite` sygnalizuje obecność pliku lokalnej bazy. Stan `LOCAL` oznacza taki plik bez podłączonej generacji zewnętrznej. Zweryfikuj skład dokumentów i liczby bloków przez `genesis project sqlite --status --workspace projekt --flatbuffers`. Stan `READY` oznacza zgodność wskaźnika generacji zewnętrznej z drzewami Git, `PROCESSING` aktywny proces, `STALE` zmienione wejścia, `UNINDEXED` brak podłączonego indeksu, `MISSING` brak katalogu lub konfiguracji, a `CONFLICT` niespójną tożsamość lub nieczytelne dane. Test usług zewnętrznych wykonuje `genesis project indexes --status --workspace projekt --json`.
 
 ## Sprzątanie
 
-`genesis gc` oraz `genesis gc --json` sprawdzają obie lokalne bazy i odnotowują czas pierwszej obserwacji w rejestrze. Raport nie usuwa danych. `genesis gc --apply` ponownie sprawdza stan przed usunięciem kwalifikujących się projekcji. Wymaga dostępności obu adapterów. Szacowane bajty dotyczą danych PostgreSQL i nie obejmują rozmiaru grafu ani narzutu indeksów.
+`genesis gc` oraz `genesis gc --json` sprawdzają generacje Neo4j i odnotowują czas pierwszej obserwacji w rejestrze. Raport nie usuwa danych. `genesis gc --apply` ponownie sprawdza stan przed usunięciem kwalifikujących się generacji. Operacja wymaga dostępu do Neo4j. Lokalne pliki, historia Git i baza SQLite pozostają w projekcie.
 
 | Dane | Zasada |
 |---|---|
 | Wersja zastąpiona przez nową publikację | Sprzątana przy publikacji po sprawdzeniu innych zarejestrowanych i odłączonych kopii. |
-| Pozostała generacja bez odwołań lub nieużywane wektory w znanej przestrzeni | Po 24 godzinach od pierwszego wykrycia przez `gc`. |
+| Pozostała generacja bez odwołań w znanej przestrzeni | Po 24 godzinach od pierwszego wykrycia przez `gc`. |
 | Niedostępny katalog | Co najmniej 30 dni od zaobserwowania braku. Powrót katalogu chroni jego aktywną generację. |
 | `ORPHANED`, brak powiązania z lokalnym rejestrem | Wyłącznie raport. Inna instalacja może nadal korzystać z tych danych. |
 | Konflikt tożsamości, aktywny przebieg lub zapis | Ochrona przed usunięciem. |

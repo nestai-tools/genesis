@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 )
@@ -58,15 +59,24 @@ func reviewBatches(pub projection.Published, b projection.Bundle, v *View, promp
 		rows  []json.RawMessage
 	}
 	var parts []part
-	// JSON is canonical. Markdown mirrors those same rows and is already
+	// The table is canonical. Markdown mirrors those same rows and is already
 	// compared byte-for-byte by the recipe validator.
 	for _, name := range slices.Sorted(maps.Keys(pub.Files)) {
-		if !strings.HasSuffix(name, ".json") {
+		if !strings.HasSuffix(name, ".json") && !strings.HasSuffix(name, wire.Extension) {
 			continue
 		}
-		var rows []json.RawMessage
-		if err := json.Unmarshal([]byte(pub.Files[name]), &rows); err != nil {
+		items, err := wire.Rows([]byte(pub.Files[name]))
+		if err != nil {
 			return nil, err
+		}
+		// The provider requires textual rows and a byte budget.
+		rows := make([]json.RawMessage, len(items))
+		for i, r := range items {
+			text, err := r.Text()
+			if err != nil {
+				return nil, err
+			}
+			rows[i] = []byte(text)
 		}
 		for first := 0; first < len(rows) || first == 0; {
 			end, size := first, 0
@@ -101,7 +111,7 @@ func reviewBatches(pub projection.Published, b projection.Bundle, v *View, promp
 			var id struct {
 				ID string `json:"id"`
 			}
-			if json.Unmarshal(raw, &id) != nil || v.ByID[id.ID].ID == "" {
+			if wire.Decode(raw, &id) != nil || v.ByID[id.ID].ID == "" {
 				continue
 			}
 			data := map[string]any{"entity": v.ByID[id.ID], "facts": v.Rows[id.ID][:min(3, len(v.Rows[id.ID]))]}
@@ -113,10 +123,11 @@ func reviewBatches(pub projection.Published, b projection.Bundle, v *View, promp
 		}
 		input["evidence_sample"] = evidence
 		batches = append(batches, workflowBatch{input: input, apply: func(raw []byte) error {
-			r := ProjectionPart{Path: p.path, Start: p.start, Count: len(p.rows)}
-			if err := json.Unmarshal(raw, &r); err != nil {
+			var r ProjectionPart
+			if err := wire.Decode(raw, &r); err != nil {
 				return err
 			}
+			r.Path, r.Start, r.Count = p.path, p.start, len(p.rows)
 			if blank(r.Summary) {
 				return errors.New("review needs a summary")
 			}
@@ -179,7 +190,7 @@ func ProjectionAI(ctx context.Context, root, stage string, opt DesignerOptions, 
 			return err
 		}
 		profiles = slices.Sorted(maps.Keys(schema.Active.Profiles))
-		v, err = makeView(ctx, dir, inv.graph, nil, edition{}, nil)
+		v, err = inv.view(ctx, dir)
 		return err
 	})
 	if err != nil {
@@ -237,11 +248,11 @@ func ProjectionAI(ctx context.Context, root, stage string, opt DesignerOptions, 
 			if err != nil {
 				return out, err
 			}
-			raw, err := dir.ReadFile("projections/runtime/" + opt.Name + "/feedback/review-" + pub.Generation + ".json")
+			raw, err := wire.Read(dir, "projections/runtime/"+opt.Name+"/feedback/review-"+pub.Generation+".gfb")
 			dir.Close()
 			if err == nil {
 				var prior ProjectionAudit
-				if json.Unmarshal(raw, &prior) != nil || prior.Generation != pub.Generation || prior.SHA != base.SHA {
+				if wire.Decode(raw, &prior) != nil || prior.Generation != pub.Generation || prior.SHA != base.SHA {
 					return out, errors.New("invalid or stale projection review")
 				}
 				input["review"] = prior
@@ -259,7 +270,7 @@ func ProjectionAI(ctx context.Context, root, stage string, opt DesignerOptions, 
 				Graph       *projection.GraphScope    `json:"graph"`
 				Outputs     []projection.RecipeOutput `json:"outputs"`
 			}
-			if err := json.Unmarshal(raw, &reply); err != nil {
+			if err := wire.Decode(raw, &reply); err != nil {
 				return err
 			}
 			if blank(reply.Rationale) || len(reply.Outputs) == 0 {
@@ -321,11 +332,11 @@ func ProjectionAI(ctx context.Context, root, stage string, opt DesignerOptions, 
 		value = out.Proposal
 		filename = "proposal-" + out.Proposal.SHA
 	}
-	raw, err := json.MarshalIndent(value, "", "  ")
+	raw, err := wire.Marshal(value)
 	if err != nil {
 		return out, err
 	}
-	out.Path, err = projection.SaveFeedback(root, opt.Name, filename, append(raw, '\n'))
+	out.Path, err = projection.SaveFeedback(root, opt.Name, filename, raw)
 	if err != nil {
 		return out, err
 	}

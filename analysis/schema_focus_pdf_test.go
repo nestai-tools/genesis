@@ -15,6 +15,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Assemble a reproducible 10-page PDF from the two public quick-start kits.
@@ -143,7 +144,7 @@ func checkTenPages(t *testing.T, pdf, next string, opt analysis.ProcessOptions, 
 	}
 	check := func(rev int) {
 		t.Helper()
-		changes, err := filepath.Glob(filepath.Join(root, "knowledge", "changes", "*.json"))
+		changes, err := filepath.Glob(filepath.Join(root, "knowledge", "changes", "*.gfb"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -152,7 +153,7 @@ func checkTenPages(t *testing.T, pdf, next string, opt analysis.ProcessOptions, 
 				Run      struct{ Revision int }
 				Evidence []struct{ Fragment, Revision int }
 			}
-			if err := json.Unmarshal(read(t, path), &result); err != nil {
+			if err := wire.Unmarshal(read(t, path), &result); err != nil {
 				t.Fatal(err)
 			}
 			if result.Run.Revision != rev {

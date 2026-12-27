@@ -21,7 +21,7 @@ Oba zadania u dostawcy AI zachowują pełną listę elementów, również chroni
 1. W `structural-global-review` model widzi reguły profilu, identyfikatory, etykiety, przypisania, źródła i wybrane cytaty. Może poprosić o obrazy dostępnych stron. W [odpowiedzi](response.schema.json) zwraca podsumowanie i listę zmian. Pusta lista kończy analizę.
 2. Genesis sprawdza każdą propozycję i nadaje jej stabilny identyfikator. Zmiany mogą dotyczyć ścieżek z lokalnych decyzji `accept` lub `ambiguous`. Bezpośrednie fakty katalogu, odrzucenia i ręczne decyzje są chronione.
 3. Osobne wywołanie `structural-global-verify` ocenia zmiany w kontekście wyjściowej hierarchii. Dla każdej zwraca [werdykt](../temporal-review/response.schema.json). Automatyczne przyjęcie wymaga `high` oraz `accept`. Genesis sprawdza cytaty, typy, wydanie, kolejność bloków, konflikty i cykle przed publikacją.
-4. Raport i widoki Markdown trafiają do wspólnej transakcji Git. Poprzednie ścieżki pozostają w `findings`. Wyniki obu globalnych wywołań są w `global_review` w [raporcie](../structural-discovery/schema.json). Zatwierdzone powiązania trafiają do widoków i włączonych indeksów jako `inferred`.
+4. Raport i widoki Markdown trafiają do wspólnej transakcji Git. Poprzednie ścieżki pozostają w `findings`. Wyniki obu globalnych wywołań są w `global_review` w [raporcie](../structural-discovery/schema.json). Zatwierdzone powiązania trafiają do widoków jako `inferred`. Zewnętrzne indeksy można odświeżyć poleceniem `genesis project indexes`.
 
 | Operacja | Znaczenie |
 | --- | --- |

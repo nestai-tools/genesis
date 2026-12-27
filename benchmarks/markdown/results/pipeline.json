@@ -1,0 +1,2361 @@
+{
+  "offline": true,
+  "schema": "grants",
+  "median_seconds": {
+    "before": 1.1748,
+    "after": 1.4204
+  },
+  "upgrade": {
+    "archived_quotes": 41,
+    "git_replay_v1": "passed",
+    "git_replay_mixed": "passed",
+    "views_reused": 137,
+    "historical_records": "unchanged",
+    "replaced_revision_removed_from_search": true
+  },
+  "runs": [
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1945,
+        "schema": 0.0703,
+        "add": 0.1271,
+        "structure": 0.1513,
+        "early": 0.0387,
+        "ask-early": 0.012,
+        "plan": 0.0289,
+        "full": 1.2343,
+        "final": 0.078,
+        "search": 0.0838,
+        "build": 1.3856
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.2335,
+        "schema": 0.0666,
+        "add": 0.1182,
+        "structure": 0.2151,
+        "index": 0.014,
+        "early": 0.0205,
+        "ask-early": 0.0193,
+        "ask-submit": 0.0397,
+        "plan": 0.0323,
+        "full": 1.2208,
+        "final": 0.0618,
+        "search": 0.0687,
+        "build": 1.4359,
+        "sync": 0.0452
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1781,
+        "schema": 0.0643,
+        "add": 0.118,
+        "structure": 0.1943,
+        "index": 0.0144,
+        "early": 0.0217,
+        "ask-early": 0.0199,
+        "ask-submit": 0.0389,
+        "plan": 0.0328,
+        "full": 1.1727,
+        "final": 0.0526,
+        "search": 0.0635,
+        "build": 1.367,
+        "sync": 0.0423
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1766,
+        "schema": 0.0646,
+        "add": 0.1158,
+        "structure": 0.1451,
+        "early": 0.0425,
+        "ask-early": 0.016,
+        "plan": 0.0331,
+        "full": 1.0697,
+        "final": 0.0621,
+        "search": 0.0866,
+        "build": 1.2148
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1996,
+        "schema": 0.0631,
+        "add": 0.1235,
+        "structure": 0.1829,
+        "early": 0.043,
+        "ask-early": 0.0178,
+        "plan": 0.0306,
+        "full": 1.0518,
+        "final": 0.0656,
+        "search": 0.0662,
+        "build": 1.2347
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1804,
+        "schema": 0.0638,
+        "add": 0.1166,
+        "structure": 0.2158,
+        "index": 0.0154,
+        "early": 0.0183,
+        "ask-early": 0.0193,
+        "ask-submit": 0.0354,
+        "plan": 0.0271,
+        "full": 1.2433,
+        "final": 0.0571,
+        "search": 0.0603,
+        "build": 1.4591,
+        "sync": 0.0391
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1755,
+        "schema": 0.0681,
+        "add": 0.1192,
+        "structure": 0.1989,
+        "index": 0.0157,
+        "early": 0.0187,
+        "ask-early": 0.0224,
+        "ask-submit": 0.0529,
+        "plan": 0.0426,
+        "full": 1.2258,
+        "final": 0.054,
+        "search": 0.0611,
+        "build": 1.4247,
+        "sync": 0.0418
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1792,
+        "schema": 0.0634,
+        "add": 0.1204,
+        "structure": 0.1493,
+        "early": 0.0387,
+        "ask-early": 0.012,
+        "plan": 0.0282,
+        "full": 1.0119,
+        "final": 0.0572,
+        "search": 0.0672,
+        "build": 1.1612
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1892,
+        "schema": 0.067,
+        "add": 0.1175,
+        "structure": 0.1446,
+        "early": 0.0416,
+        "ask-early": 0.0129,
+        "plan": 0.0302,
+        "full": 1.0169,
+        "final": 0.0713,
+        "search": 0.0982,
+        "build": 1.1615
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.2048,
+        "schema": 0.0693,
+        "add": 0.1451,
+        "structure": 0.2158,
+        "index": 0.0151,
+        "early": 0.0208,
+        "ask-early": 0.0249,
+        "ask-submit": 0.0434,
+        "plan": 0.0353,
+        "full": 1.1703,
+        "final": 0.0733,
+        "search": 0.0709,
+        "build": 1.3861,
+        "sync": 0.0409
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1828,
+        "schema": 0.0646,
+        "add": 0.1132,
+        "structure": 0.1872,
+        "index": 0.015,
+        "early": 0.0195,
+        "ask-early": 0.0207,
+        "ask-submit": 0.0479,
+        "plan": 0.0295,
+        "full": 1.1635,
+        "final": 0.0561,
+        "search": 0.0643,
+        "build": 1.3507,
+        "sync": 0.0416
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.174,
+        "schema": 0.0619,
+        "add": 0.1151,
+        "structure": 0.1477,
+        "early": 0.0403,
+        "ask-early": 0.0117,
+        "plan": 0.0279,
+        "full": 1.0248,
+        "final": 0.0602,
+        "search": 0.0686,
+        "build": 1.1725
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1814,
+        "schema": 0.0698,
+        "add": 0.1155,
+        "structure": 0.1423,
+        "early": 0.0391,
+        "ask-early": 0.0119,
+        "plan": 0.0274,
+        "full": 1.0143,
+        "final": 0.0611,
+        "search": 0.0687,
+        "build": 1.1566
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1795,
+        "schema": 0.0648,
+        "add": 0.1252,
+        "structure": 0.356,
+        "index": 0.015,
+        "early": 0.0165,
+        "ask-early": 0.0194,
+        "ask-submit": 0.0349,
+        "plan": 0.0288,
+        "full": 1.1772,
+        "final": 0.0545,
+        "search": 0.0641,
+        "build": 1.5332,
+        "sync": 0.052
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1932,
+        "schema": 0.0639,
+        "add": 0.1245,
+        "structure": 0.23,
+        "index": 0.0165,
+        "early": 0.0196,
+        "ask-early": 0.0194,
+        "ask-submit": 0.0366,
+        "plan": 0.0325,
+        "full": 1.219,
+        "final": 0.0538,
+        "search": 0.0778,
+        "build": 1.449,
+        "sync": 0.0426
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1809,
+        "schema": 0.0636,
+        "add": 0.1191,
+        "structure": 0.1601,
+        "early": 0.0439,
+        "ask-early": 0.0135,
+        "plan": 0.0284,
+        "full": 1.0147,
+        "final": 0.0607,
+        "search": 0.0651,
+        "build": 1.1748
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1757,
+        "schema": 0.0635,
+        "add": 0.1138,
+        "structure": 0.1504,
+        "early": 0.0404,
+        "ask-early": 0.0135,
+        "plan": 0.031,
+        "full": 1.0159,
+        "final": 0.066,
+        "search": 0.0687,
+        "build": 1.1663
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1967,
+        "schema": 0.0752,
+        "add": 0.1288,
+        "structure": 0.2049,
+        "index": 0.0164,
+        "early": 0.0195,
+        "ask-early": 0.0196,
+        "ask-submit": 0.0367,
+        "plan": 0.032,
+        "full": 1.1776,
+        "final": 0.0539,
+        "search": 0.066,
+        "build": 1.3825,
+        "sync": 0.04
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1827,
+        "schema": 0.0687,
+        "add": 0.1217,
+        "structure": 0.1929,
+        "index": 0.0148,
+        "early": 0.0171,
+        "ask-early": 0.02,
+        "ask-submit": 0.0375,
+        "plan": 0.0331,
+        "full": 1.1455,
+        "final": 0.053,
+        "search": 0.0617,
+        "build": 1.3384,
+        "sync": 0.0447
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.2124,
+        "schema": 0.0742,
+        "add": 0.1121,
+        "structure": 0.1564,
+        "early": 0.0503,
+        "ask-early": 0.0144,
+        "plan": 0.0318,
+        "full": 1.1052,
+        "final": 0.0566,
+        "search": 0.0632,
+        "build": 1.2616
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "before",
+      "seconds": {
+        "init": 0.1891,
+        "schema": 0.0648,
+        "add": 0.1276,
+        "structure": 0.1676,
+        "early": 0.0493,
+        "ask-early": 0.0137,
+        "plan": 0.0305,
+        "full": 1.0841,
+        "final": 0.0593,
+        "search": 0.0648,
+        "build": 1.2517
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "92f90cc72fd558786404a26df36def545d9f640673577c16797f4ae59e776823",
+      "proposal_sha256": "8eb148df00635af6b3d2750b3a02866e7143f552f7b1233976322183b8fe1650",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "no_current_knowledge",
+      "early_blocks": [
+        38,
+        36,
+        37,
+        39,
+        40,
+        41,
+        42,
+        43
+      ]
+    },
+    {
+      "variant": "after",
+      "seconds": {
+        "init": 0.1819,
+        "schema": 0.0621,
+        "add": 0.1266,
+        "structure": 0.2216,
+        "index": 0.0197,
+        "early": 0.0205,
+        "ask-early": 0.02,
+        "ask-submit": 0.038,
+        "plan": 0.0312,
+        "full": 1.1988,
+        "final": 0.0585,
+        "search": 0.0635,
+        "build": 1.4204,
+        "sync": 0.0417
+      },
+      "queue": [
+        "schema.discover",
+        "analyze.knowledge",
+        "knowledge.review",
+        "project.knowledge"
+      ],
+      "stages": [
+        "schema.discover",
+        "analyze.knowledge",
+        "schema.discover",
+        "knowledge.review",
+        "knowledge.temporal"
+      ],
+      "text_bytes": 2783,
+      "blocks": 43,
+      "sections": [
+        [
+          1,
+          8,
+          "section"
+        ],
+        [
+          9,
+          11,
+          "section"
+        ],
+        [
+          12,
+          23,
+          "table"
+        ],
+        [
+          24,
+          27,
+          "section"
+        ],
+        [
+          28,
+          35,
+          "section"
+        ],
+        [
+          36,
+          43,
+          "section"
+        ]
+      ],
+      "layout_items": [
+        0,
+        0,
+        13,
+        0,
+        4,
+        0
+      ],
+      "projection_pages": 138,
+      "structure_sha256": "8f36c36c71fd25d41bab014d037ebc4908e8fceb9b536cd5adfa6f3f3501175c",
+      "proposal_sha256": "8002d5db0ce72a477087d31f072b19160d0580abf5fbda3baabf250cf391598a",
+      "text_sha256": "d70f4fd41994b83405e5390404d84e7d376a956163df200873e32f5cb472b683",
+      "semantic_sha256": "198dcf9a004d8512a47fa37281046c9c68f1a81f6469beb70e1be2beb00ebccd",
+      "counts": {
+        "artifacts": 34,
+        "mentions": 42,
+        "assertions": 40,
+        "relations": 26,
+        "evidence": 41
+      },
+      "verified_quotes": 41,
+      "events": 10,
+      "links": 3,
+      "values_found": 14,
+      "missing_values": [],
+      "early_ask": "ask",
+      "early_blocks": [
+        38,
+        5,
+        11,
+        4,
+        41,
+        31,
+        30
+      ],
+      "early_citation": {
+        "block": 38,
+        "fragment": 4,
+        "page": 4,
+        "draft": true
+      },
+      "index": {
+        "documents": 1,
+        "blocks": 43,
+        "sections": 6,
+        "files": 219,
+        "links": 1480
+      }
+    }
+  ]
+}

@@ -4,6 +4,31 @@
 
 Domyślnie pytanie dotyczy wiedzy jednego workspace. Opcja [`--with-links`](workspaces.md#połączenia-workspace) rozszerza zakres o bezpośrednio podłączone projekty. Oddzielny wariant [`--instance ID`](instances.md#pytania-do-grafu-instancji) korzysta z grafu przypiętej publikacji i wybranych dodatków. W obu wariantach można przygotować zadanie lokalnie przez `--prepare`.
 
+Aby pytać już po publikacji struktury, użyj [`genesis ask "Kiedy złożyć raport?" --markdown`](markdown.md). Genesis wybiera bloki lokalnie. Jawne wywołanie dostawcy zleca mu jedno zadanie odpowiedzi. `--prepare` zwraca zadanie bez wysłania go do dostawcy.
+
+Wyniki mogą zawierać materiał przed zatwierdzeniem. Sprawdź `draft`, `sources[].document_id`, `revision`, `block` i numer strony `page` dla PDF. [`--expect-sources`](markdown.md#kontrola-wydania) wiąże pytanie z wybraną paczką dokumentów.
+
+## Pytanie z planem i grafem
+
+W Grantozie przycisk **Zapytaj o dokumenty** korzysta z `--hybrid`. Tryb działa od chwili przygotowania struktury, również podczas dalszej analizy.
+
+```bash
+genesis ask --hybrid --language pl -- "Kto składa wniosek w OSF i jak logują się cudzoziemcy?"
+```
+
+1. W pierwszym zadaniu AI dostaje całe pytanie, rozpoznane kody języków, liczbę dokumentów i budżet. Rozdziela warunki i wyjątki na zapytania w językach dokumentów. Treść dokumentów trafia dopiero do zadania odpowiedzi.
+2. Genesis sprawdza [plan](GenesisSchemas/ask-hybrid-plan/response.schema.json). Wyszukuje w SQLite FTS5 do ośmiu zapytań i do sześciu dosłownych fraz. Do sześciu nazw i aliasów oraz adresy trafień prowadzą do kart w aktualnym, zatwierdzonym grafie. Przejście obejmuje jeden lub dwa kroki po bezpośrednich relacjach. Model przekazuje dane. Zapytania SQL i Cypher są zdefiniowane w programie.
+3. Genesis wraca do dokumentów po identyfikatorze, rewizji i numerze bloku. Uwzględnia sąsiednie fragmenty tej samej sekcji oraz wartości z tabel. Sprawdza źródła i układa fragmenty w granicach budżetu. Graf dostarcza odsyłacze. Tekst do cytowania pochodzi z dokumentów.
+4. Model ocenia zebrane fragmenty i odpowiada z cytatami. Genesis sprawdza zgodność wydania, tekstu i pozycji cytatu. Brak trafień kończy zadanie bez drugiego wywołania. Poprawny adres cytatu nadal wymaga oceny, czy uzasadnia wniosek.
+
+`retrieval=hybrid` i `graph_status=used` oznaczają, że co najmniej jeden wskazany przez graf blok trafił do zadania odpowiedzi. `graph_blocks` uwzględnia także trafienia wspólne z SQLite. Przy braku grafu, starszej generacji lub przerwie w działaniu Neo4j Genesis używa lokalnego indeksu i Markdown. Planowanie i odpowiedź nadal wymagają modelu. Samo pytanie nie uruchamia Dockera ani przebudowy grafu.
+
+W pracy z agentem użyj `--hybrid` na każdym z [trzech wywołań](#praca-w-bieżącej-sesji). W ostatnim prześlij przez `--queries` cały niezmieniony plan, łącznie z `graph_terms`, `depth`, `markdown_terms` i `neighbors`. W interfejsie akcji ustaw `hybrid=true` i przy ostatniej odpowiedzi dodaj obiekt `hybrid_plan`. Dołączenie `--expect-sources` wymaga pełnej paczki. Ten tryb obejmuje jeden workspace. `--with-links`, `--instance`, `--refine` oraz `--markdown` są odrębnymi wariantami.
+
+[Pomiar na 39 dokumentach](../benchmarks/hybrid/README.md) rozdziela planowanie, lokalne wyszukiwanie i odpowiedź.
+
+## Pytania do zatwierdzonej wiedzy
+
 Opcjonalne `--refine` dodaje do [kolejki etapu H](refinement.md) adresy bloków z potwierdzonych cytatów. Pytanie i odpowiedź pozostają poza kolejką.
 
 Po analizie i [zatwierdzeniu wiedzy](knowledge.md) uruchom polecenia w katalogu workspace lub podaj jego alias przez `--workspace NAZWA`. Dobierz pytanie do własnych dokumentów.
@@ -13,7 +38,7 @@ genesis ask "Kiedy należy złożyć raport?"
 genesis ask "Jakie załączniki są wymagane do raportu?" --json
 ```
 
-Przy aktualnych [lokalnych projekcjach](indexes.md) `ask` szuka nazw i aliasów w grafie. Przy pytaniu opisowym łączy dopasowanie słów i podobieństwo znaczeniowe kart, sekcji, twierdzeń i bloków. Dla `--with-links` każdy workspace wyszukuje oddzielnie. Genesis przeplata wyniki we wspólnym budżecie i zachowuje oznaczenie źródła. Przed przekazaniem fragmentów modelowi weryfikuje dokument, wydanie, blok, ścieżkę oraz treść Markdown względem zapisanej ekstrakcji. Pole `retrieval` w JSON wskazuje użyty adapter lub powód użycia wyszukiwania plikowego (`offline`, `stale`). Do podglądu bez generowania odpowiedzi służy `genesis retrieve "raport"`.
+Przy aktualnych [lokalnych projekcjach](indexes.md) `ask` szuka nazw i aliasów w grafie. Przy pytaniu opisowym uwzględnia słowa, nazwy i powiązania kart, sekcji, twierdzeń i bloków. Dla `--with-links` każdy workspace wyszukuje oddzielnie. Genesis przeplata wyniki we wspólnym budżecie i zachowuje oznaczenie źródła. Przed przekazaniem fragmentów modelowi weryfikuje dokument, wydanie, blok, ścieżkę oraz treść Markdown względem zapisanej ekstrakcji. Pole `retrieval` w JSON wskazuje użyty adapter lub powód użycia wyszukiwania plikowego (`offline`, `stale`). Do podglądu bez generowania odpowiedzi służy `genesis retrieve "raport"`.
 
 Domyślnie Genesis używa ustawień `ai` z `genesis.init.json` i lokalnego logowania do CLI dostawcy. Na czas jednego pytania można wybrać `--provider codex` lub `--provider claude`, `--model`, `--effort` i `--language`. Do dostawcy trafiają pytanie, część katalogu, a następnie wybrane oryginalne fragmenty i powiązane wpisy wiedzy. Te wywołania mogą zużywać limit konta. Genesis nie zapisuje pytań ani odpowiedzi w repozytorium.
 

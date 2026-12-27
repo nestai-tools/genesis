@@ -1,9 +1,15 @@
 package analysis
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Equal records share one ID only if both the meaning and source address
@@ -114,40 +120,93 @@ func (g *delta) merge(d delta, decisions map[string]string) error {
 	return g.references(nil)
 }
 
+// Build immutable rows in parallel and update the publication map only
+// after every row in the collection passed its schema.
+func encodeCollection[T interface{ recordID() string }](files map[string][]byte, kind, folder string, rows []T) error {
+	data := make([][]byte, len(rows))
+	err := readOrdered(len(rows), 256, func(i int) error {
+		raw, err := encode(kind, rows[i])
+		data[i] = raw
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for i, r := range rows {
+		files["knowledge/"+folder+"/"+r.recordID()+wire.Extension] = data[i]
+	}
+	return nil
+}
 func canonicalFiles(g delta) (map[string][]byte, error) {
-	files := map[string][]byte{}
-	put := func(kind, folder, id string, record any) error {
-		raw, err := encode(kind, record)
-		if err != nil {
-			return err
-		}
-		files["knowledge/"+folder+"/"+id+".json"] = raw
-		return nil
+	files := make(map[string][]byte, len(g.Artifacts)+len(g.Mentions)+len(g.Assertions)+len(g.Relations)+len(g.Evidence))
+	if err := encodeCollection(files, "artifact", "artifacts", g.Artifacts); err != nil {
+		return nil, err
 	}
-	for _, a := range g.Artifacts {
-		if err := put("artifact", "artifacts", a.ID, a); err != nil {
-			return nil, err
-		}
+	if err := encodeCollection(files, "mention", "mentions", g.Mentions); err != nil {
+		return nil, err
 	}
-	for _, m := range g.Mentions {
-		if err := put("mention", "mentions", m.ID, m); err != nil {
-			return nil, err
-		}
+	if err := encodeCollection(files, "assertion", "assertions", g.Assertions); err != nil {
+		return nil, err
 	}
-	for _, a := range g.Assertions {
-		if err := put("assertion", "assertions", a.ID, a); err != nil {
-			return nil, err
-		}
+	if err := encodeCollection(files, "relation", "relations", g.Relations); err != nil {
+		return nil, err
 	}
-	for _, r := range g.Relations {
-		if err := put("relation", "relations", r.ID, r); err != nil {
-			return nil, err
-		}
-	}
-	for _, e := range g.Evidence {
-		if err := put("evidence", "evidence", e.ID, e); err != nil {
-			return nil, err
-		}
+	if err := encodeCollection(files, "evidence", "evidence", g.Evidence); err != nil {
+		return nil, err
 	}
 	return files, nil
+}
+
+// priorCatalog maps only the versioned records already verified by catalog
+// under this lock. The Git transaction checks the original files again and
+// retires a v1 name only together with its replacement or approved removal.
+func priorCatalog(dir *os.Root, g delta, next, prior map[string][]byte) (map[string][]byte, error) {
+	override := prior != nil
+	for _, folder := range []string{"artifacts", "mentions", "assertions", "evidence", "relations"} {
+		names, err := fs.Glob(dir.FS(), "knowledge/"+folder+"/*.json")
+		if err != nil {
+			return nil, err
+		}
+		for _, old := range names {
+			canonical := strings.TrimSuffix(old, ".json") + wire.Extension
+			if _, managed := prior[canonical]; !managed && next[canonical] == nil {
+				continue
+			}
+			// A second, unrelated file with the same stem is not a fallback.
+			if _, err := dir.Lstat(canonical); !errors.Is(err, fs.ErrNotExist) {
+				if err != nil {
+					return nil, err
+				}
+				return nil, fmt.Errorf("two active record formats at %s", canonical)
+			}
+			data, err := dir.ReadFile(old)
+			if err != nil {
+				return nil, err
+			}
+			if prior == nil {
+				prior = make(map[string][]byte)
+			}
+			delete(prior, canonical)
+			prior[old] = data
+		}
+	}
+	if prior != nil && !override {
+		// Passing an ownership map disables implicit artifact-card updates.
+		// Confirm their generated headers before including the old versions.
+		for _, a := range g.Artifacts {
+			path := "knowledge/artifacts/" + a.ID + ".md"
+			card, err := dir.ReadFile(path)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			if !bytes.HasPrefix(card, []byte(cardHeader(a, "Baza wiedzy"))) {
+				return nil, fmt.Errorf("unrecognized artifact card %s", path)
+			}
+			prior[path] = card
+		}
+	}
+	return prior, nil
 }

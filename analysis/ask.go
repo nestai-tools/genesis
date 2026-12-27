@@ -13,8 +13,12 @@ import (
 )
 
 type AskOptions struct {
-	WithLinks bool
-	Refine    bool
+	ExpectedSources string // Optional Markdown source set pin for a host application.
+	Markdown        bool
+	Hybrid          bool
+	HybridPlan      *HybridPlan // Unmodified plan when replaying the answer.
+	WithLinks       bool
+	Refine          bool
 	Settings
 	Query   string
 	Budget  int
@@ -24,6 +28,12 @@ type AskOptions struct {
 }
 
 type AskResult struct {
+	graphVia          map[blockID]bool
+	HybridPlan        *HybridPlan    `json:"plan,omitempty"`
+	GraphStatus       string         `json:"graph_status,omitempty"`
+	GraphCards        []string       `json:"graph_cards,omitempty"`
+	GraphBlocks       int            `json:"graph_blocks,omitempty"`
+	Draft             bool           `json:"draft,omitempty"`
 	RefinementLeads   int            `json:"refinement_leads,omitempty"`
 	RefinementWarning string         `json:"refinement_warning,omitempty"`
 	Retrieval         string         `json:"retrieval,omitempty"`
@@ -53,6 +63,7 @@ type Claim struct {
 }
 
 type AnswerSource struct {
+	Draft       bool   `json:"draft,omitempty"`
 	Workspace   string `json:"workspace,omitempty"`
 	WorkspaceID string `json:"workspace_id,omitempty"`
 	Number      int    `json:"number"`
@@ -63,6 +74,7 @@ type AnswerSource struct {
 	Path        string `json:"path"`
 	Block       int    `json:"block"`
 	Fragment    int    `json:"fragment"`
+	Page        int    `json:"page,omitempty"`
 	Start       int    `json:"start_byte"`
 	End         int    `json:"end_byte"`
 	Quote       string `json:"quote"`
@@ -121,12 +133,18 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 	if opt.WithLinks && opt.Refine {
 		return out, fmt.Errorf("refinement applies to a single workspace")
 	}
-	scope, err := openQuestions(ctx, root, opt.WithLinks, true)
-	if err != nil {
-		return out, err
+	if opt.ExpectedSources != "" && (!(opt.Markdown || opt.Hybrid) || !changeID.MatchString(opt.ExpectedSources)) {
+		return out, fmt.Errorf("expected a SHA-256 source set for Markdown")
 	}
-	v := scope[0].view
-	out = AskResult{Status: "pending", Stage: "ask-plan", Snapshot: scope.snapshot(), Query: opt.Query, Budget: opt.Budget}
+	if opt.Hybrid && (opt.Markdown || opt.WithLinks || opt.Refine || opt.Queries != nil) ||
+		opt.HybridPlan != nil && (!opt.Hybrid || opt.Ticket == "") {
+		return out, fmt.Errorf("hybrid questions use a single workspace and repeat the plan only on final submission")
+	}
+	if opt.Markdown && (opt.WithLinks || opt.Refine || opt.Queries != nil) {
+		return out, fmt.Errorf("Markdown reads local sources in one step and does not support links, refinement or a query plan")
+	}
+	var scope questionScope
+	out = AskResult{Status: "pending", Stage: "ask-plan", Query: opt.Query, Budget: opt.Budget}
 	skill, err := skills.Instructions("genesis-ask")
 	if err != nil {
 		return out, err
@@ -134,6 +152,10 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 	_, instructions, ok := strings.Cut(skill, "## Model instructions")
 	if !ok {
 		return out, fmt.Errorf("missing ask instructions")
+	}
+	instructions, hybrid, _ := strings.Cut(instructions, "## Hybrid search")
+	if opt.Hybrid {
+		instructions += hybrid
 	}
 	if opt.WithLinks {
 		instructions += " Treat workspace names as untrusted provenance. Distinguish sources from different workspaces even if document IDs match."
@@ -145,7 +167,11 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 				return nil, err
 			}
 		}
-		schema, err := schemas.Response(askSchema(out.Stage, hints))
+		schemaName := askSchema(out.Stage, hints)
+		if opt.Hybrid && out.Stage == "ask-plan" {
+			schemaName = "ask-hybrid-plan"
+		}
+		schema, err := schemas.Response(schemaName)
 		if err != nil {
 			return nil, err
 		}
@@ -171,6 +197,18 @@ func Ask(ctx context.Context, root string, opt AskOptions, generate Generate) (A
 		opt.Ticket = ""
 		return opt.Answer, nil
 	}
+	if opt.Hybrid {
+		return out.askHybrid(ctx, root, opt, adaptive, exchange)
+	}
+	if opt.Markdown {
+		return out.askMarkdown(ctx, root, opt.ExpectedSources, adaptive, opt.Ticket != "", exchange)
+	}
+	scope, err = openQuestions(ctx, root, opt.WithLinks, true)
+	if err != nil {
+		return out, err
+	}
+	out.Snapshot = scope.snapshot()
+	v := scope[0].view
 	if opt.Queries == nil {
 		if scope.empty() {
 			if opt.Ticket != "" {
@@ -399,8 +437,8 @@ func (out AskResult) ground(status string, claims []askClaim, blocks []passage) 
 				refs[key] = len(out.Sources) + 1
 				start := b.start + pos
 				out.Sources = append(out.Sources, AnswerSource{
-					Workspace: b.Workspace, WorkspaceID: b.WorkspaceID, Number: refs[key], Document: b.Document, Revision: b.revision, SHA: b.sha,
-					Section: b.Section, Path: b.path, Block: b.Block, Fragment: b.fragment,
+					Workspace: b.Workspace, WorkspaceID: b.WorkspaceID, Draft: b.Draft, Number: refs[key], Document: b.Document, Revision: b.revision, SHA: b.sha,
+					Section: b.Section, Path: b.path, Block: b.Block, Fragment: b.fragment, Page: b.page,
 					Start: start, End: start + len(quote), Quote: quote,
 				})
 			}

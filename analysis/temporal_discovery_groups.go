@@ -2,11 +2,12 @@ package analysis
 
 import (
 	"cmp"
-	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Send each citation with its reviewed event. Local group membership is a
@@ -48,8 +49,8 @@ func (v *View) timeDiscoveryKey() string {
 		ids = append(ids, l.ID)
 	}
 	slices.Sort(ids[1:])
-	data, _ := json.Marshal([]any{"temporal-discovery/v1", ids, v.timeProfiles})
-	return digest(data)
+	key, _ := v.snapshotDigest([]any{"temporal-discovery/v1", ids, v.timeProfiles})
+	return key
 }
 
 const timeWindow = 18
@@ -70,7 +71,7 @@ func (v *View) timeGroups() []timeGroup {
 		if len(ids) < 2 {
 			return
 		}
-		key, _ := json.Marshal(slices.Sorted(slices.Values(ids)))
+		key, _ := wire.Marshal(slices.Sorted(slices.Values(ids)))
 		if seen[string(key)] {
 			return
 		}

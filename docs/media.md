@@ -14,9 +14,11 @@ Druga komenda przydaje się przy wcześniejszych importach lub po utracie kopii 
 | Plik w `documents/<id>/media/` | Przeznaczenie |
 | --- | --- |
 | `index.md` | Odsyłacze do plików w kolejności wystąpień |
-| `manifest.json` | [Pochodzenie i SHA-256 obrazów](GenesisSchemas/media/README.md) |
+| `manifest.gfb` | [Pochodzenie i SHA-256 obrazów](GenesisSchemas/media/README.md) |
 | `<sha256>.jpg`, `<sha256>.png` i pozostałe formaty rastrowe | Jedna kopia danego zestawu bajtów w dokumencie |
-| `context.md` i `context.json` | [Opcjonalne przypisania tekstowe](GenesisSchemas/media-context/README.md) i uzasadnienia |
+| `context.md` i `context.gfb` | [Opcjonalne przypisania tekstowe](GenesisSchemas/media-context/README.md) i uzasadnienia |
+
+W starszych projektach `genesis project media` odczytuje także `manifest.json` i `context.json`. Jeśli źródło, obrazy i ich wystąpienia są identyczne, przenosi przypisania do [FlatBuffers](flatbuffers.md) i aktualizuje odsyłacze oraz sumy kontrolne bez wywoływania modelu. Pliki Markdown z katalogu mediów trafiają do [lokalnego indeksu SQLite](markdown.md). Dotyczy to również spisu ze skanu bez warstwy tekstowej.
 
 ## Obsługiwane źródła
 

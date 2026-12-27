@@ -35,6 +35,7 @@ func runNavigation(action string, args []string, stdout, stderr io.Writer) int {
 			flags.StringVar(&in.Type, "type", "", "Restrict artifacts to a type.")
 		}
 		if action == "context" {
+			flags.BoolVar(&in.Markdown, "markdown", false, "Use current source blocks, including drafts. Incompatible with --type.")
 			flags.IntVar(&in.Budget, "budget", 4000, "Maximum estimated tokens of Markdown (four Unicode characters per token).")
 		} else {
 			flags.IntVar(&in.Limit, "limit", 20, "Maximum number of results.")
@@ -74,7 +75,7 @@ func runNavigation(action string, args []string, stdout, stderr io.Writer) int {
 			badYear = true
 		}
 	})
-	if badYear || flags.NArg() != 0 || in.Offset < 0 || !build && action != "context" && in.Limit <= 0 || action == "context" && in.Budget <= 0 || action == "relations" && in.Depth <= 0 {
+	if badYear || flags.NArg() != 0 || in.Offset < 0 || !build && action != "context" && in.Limit <= 0 || action == "context" && in.Budget <= 0 || action == "relations" && in.Depth <= 0 || in.Markdown && in.Type != "" {
 		flags.Usage()
 		return 2
 	}
@@ -119,6 +120,10 @@ func runNavigation(action string, args []string, stdout, stderr io.Writer) int {
 	out := value.(analysis.Navigation)
 	if p := out.Context; p != nil {
 		fmt.Fprint(stdout, p.Content)
+		if in.Markdown {
+			fmt.Fprintf(stderr, "Markdown · Estimated tokens %d/%d · Source blocks %d/%d\n", p.Tokens, p.Budget, p.Evidence, out.Total)
+			return 0
+		}
 		fmt.Fprintf(stderr, "Estimated tokens %d/%d · Artifacts %d/%d · Evidence %d/%d\n", p.Tokens, p.Budget, p.Included, out.Total, p.Evidence, p.Evidence+p.Unread)
 		return 0
 	}
@@ -161,7 +166,7 @@ func runNavigation(action string, args []string, stdout, stderr io.Writer) int {
 		c := f.Source
 		loc := fmt.Sprintf("%s · block %d", c.Path, c.Block)
 		if c.Archived {
-			loc = "archive · knowledge/evidence/" + c.ID + ".json"
+			loc = "archive · knowledge/evidence/" + c.ID + ".gfb"
 		}
 		if f.Depth > 0 {
 			fmt.Fprintf(stdout, "[%d] ", f.Depth)

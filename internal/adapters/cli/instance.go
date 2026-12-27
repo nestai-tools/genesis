@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +14,7 @@ import (
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
 	"github.com/nestai-tools/genesis/instance"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const instanceUsage = `Usage: genesis instance <command> [id] [options]
@@ -35,7 +35,7 @@ const instanceUsage = `Usage: genesis instance <command> [id] [options]
   graph      Extend a projection, read, export or sync its graph.
   migrate    Preview a new publication or apply a reviewed plan.
 
-Commands return JSON by default. Use <command> --help for options.`
+Commands return JSON by default. Use --flatbuffers for binary frames. Use <command> --help for options.`
 
 func graphTargetFlags(f *flag.FlagSet, targets *[]string) {
 	f.Func("target", "Focus on this node and its neighbors. Repeat for multiple nodes.", func(id string) error { *targets = append(*targets, id); return nil })
@@ -88,7 +88,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		f.BoolVar(&in.NoGit, "no-git", false, "Skip Git initialization for this instance.")
 		f.StringVar(&in.Name, "projection", "", "Published projection name (required).")
 	case "update":
-		f.StringVar(&values, "values", "", "Path to JSON object of answers. Use null to clear.")
+		f.StringVar(&values, "values", "", "Path to a GNS1 or JSON object of answers. Use null to clear.")
 		f.StringVar(&inline, "set", "", "Inline JSON object of answers. Prefer --values for sensitive data.")
 		f.BoolVar(&in.Complete, "complete", false, "Signal completion and enqueue on-complete extraction.")
 	case "record":
@@ -112,7 +112,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		graphTargetFlags(f, &in.Targets)
 	}
 	if cmd == "create" || cmd == "migrate" || cmd == "impact" {
-		f.StringVar(&schema, "schema", "", "Instance definition JSON file.")
+		f.StringVar(&schema, "schema", "", "Instance definition in GNS1 or JSON.")
 	}
 	if cmd == "extract" || cmd == "history" {
 		f.IntVar(&in.Limit, "limit", 0, "Maximum batch or page size (1..1000).")
@@ -181,7 +181,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 		var preview struct {
 			Plan *instance.GenerationPlan `json:"generation_plan"`
 		}
-		if err = json.Unmarshal(raw, &preview); err != nil || preview.Plan == nil {
+		if err = wire.Decode(raw, &preview); err != nil || preview.Plan == nil {
 			return invalid("expected generate output with generation_plan")
 		}
 		in.GenerationPlan = preview.Plan
@@ -228,7 +228,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 				return fail(stderr, action, err)
 			}
 		}
-		if json.Unmarshal(raw, &in.Values) != nil || in.Values == nil {
+		if wire.Decode(raw, &in.Values) != nil || in.Values == nil {
 			return invalid("expected an object keyed by field path")
 		}
 	}
@@ -247,10 +247,6 @@ func runInstance(args []string, out, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	encoder := json.NewEncoder(out)
-	if !watch {
-		encoder.SetIndent("", "  ")
-	}
 	for {
 		result, err := genesis.Invoke(ctx, action, in, generate)
 		if ctx.Err() != nil && watch {
@@ -268,7 +264,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 				return 0
 			}
 			if !watch || r.Status != "unchanged" {
-				if err := encoder.Encode(r); err != nil {
+				if err := writeValue(out, r, !watch); err != nil {
 					return fail(stderr, action, err)
 				}
 			}

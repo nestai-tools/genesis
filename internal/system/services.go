@@ -21,9 +21,9 @@ import (
 
 const Project = "genesis-indexes"
 
-var Assets = []string{"compose.yaml", "deploy/postgres/Dockerfile", "deploy/embeddings/Dockerfile", "deploy/embeddings/fetch.py", "deploy/embeddings/service.py"}
-var Names = []string{"pgvector", "neo4j", "embeddings"}
-var keys = []string{"GENESIS_PG_PASSWORD", "GENESIS_NEO_PASSWORD", "GENESIS_EMBED_TOKEN"}
+var Assets = []string{"compose.yaml"}
+var Names = []string{"neo4j"}
+var keys = []string{"GENESIS_NEO_PASSWORD"}
 
 type Services struct{ Files fs.FS }
 type ServiceReport struct {
@@ -56,7 +56,7 @@ func docker(ctx context.Context, args ...string) ([]byte, error) {
 	for _, s := range os.Environ() {
 		k, _, _ := strings.Cut(s, "=")
 		k = strings.ToUpper(k)
-		if !strings.HasPrefix(k, "COMPOSE_") && !slices.Contains(keys, k) {
+		if !strings.HasPrefix(k, "COMPOSE_") && !strings.HasPrefix(k, "GENESIS_") {
 			cmd.Env = append(cmd.Env, s)
 		}
 	}
@@ -76,7 +76,7 @@ func docker(ctx context.Context, args ...string) ([]byte, error) {
 		case errors.Is(err, exec.ErrNotFound):
 			reason = "Docker CLI missing, install Docker Desktop or Docker Engine + Compose"
 		case strings.Contains(lower, "address already in use") || strings.Contains(lower, "port is already allocated"):
-			reason = "local port occupied, check 15432, 17474, 17687 and 18091"
+			reason = "local port occupied, check 17474 and 17687"
 		case strings.Contains(lower, "unhealthy"):
 			reason = "container health check failed, run genesis services logs"
 		case strings.Contains(lower, "failed to solve"):
@@ -186,8 +186,12 @@ func credentials(ctx context.Context, path string) error {
 			continue
 		}
 		name, v, ok := strings.Cut(line, "=")
+		// Older installations may still have the two unused secrets.
+		if (name == "GENESIS_PG_PASSWORD" || name == "GENESIS_EMBED_TOKEN") && ok && !strings.ContainsAny(v, "$'\" \t") {
+			continue
+		}
 		if !ok || !slices.Contains(keys, name) || found[name] || v == "" || strings.ContainsAny(v, "$'\" \t") {
-			return fmt.Errorf("invalid credentials in %s, expected the three Genesis keys", path)
+			return fmt.Errorf("invalid credentials in %s, expected GENESIS_NEO_PASSWORD", path)
 		}
 		found[name] = true
 	}
@@ -203,7 +207,7 @@ func (s Services) Run(ctx context.Context, action, service string, tail int) (Se
 		return r, errors.New("unknown service action")
 	}
 	if service != "" && (action != "logs" || !slices.Contains(Names, service)) {
-		return r, errors.New("select pgvector, neo4j or embeddings for logs")
+		return r, errors.New("select neo4j for logs")
 	}
 	if tail == 0 {
 		tail = 100
@@ -232,8 +236,11 @@ func (s Services) Run(ctx context.Context, action, service string, tail int) (Se
 			if line == "" {
 				continue
 			}
-			r.Containers = append(r.Containers, line)
 			name, _, _ := strings.Cut(line, " ")
+			if !slices.Contains(Names, name) {
+				continue
+			}
+			r.Containers = append(r.Containers, line)
 			if !strings.Contains(line, " Exited ") {
 				stopped = false
 			}
@@ -245,7 +252,7 @@ func (s Services) Run(ctx context.Context, action, service string, tail int) (Se
 		if len(r.Containers) > 0 && stopped {
 			r.State = "stopped"
 		}
-		if healthy["pgvector"] && healthy["neo4j"] && healthy["embeddings"] {
+		if healthy["neo4j"] {
 			r.State = "healthy"
 		}
 		return r, nil
@@ -293,7 +300,7 @@ func (s Services) Run(ctx context.Context, action, service string, tail int) (Se
 	var cmd []string
 	switch action {
 	case "start", "restart":
-		cmd = []string{"up", "-d", "--build", "--wait", "--wait-timeout", "180"}
+		cmd = []string{"up", "-d", "--wait", "--wait-timeout", "180"}
 		if action == "restart" {
 			cmd = append(cmd, "--force-recreate")
 		}
@@ -302,10 +309,7 @@ func (s Services) Run(ctx context.Context, action, service string, tail int) (Se
 		cmd = []string{"stop"}
 		r.State = "stopped"
 	case "logs":
-		cmd = []string{"logs", "--no-color", "--tail", fmt.Sprint(tail)}
-		if service != "" {
-			cmd = append(cmd, service)
-		}
+		cmd = []string{"logs", "--no-color", "--tail", fmt.Sprint(tail), "neo4j"}
 		r.State = "logs"
 	}
 	output, err := docker(ctx, append(args, cmd...)...)

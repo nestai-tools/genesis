@@ -7,10 +7,8 @@ mkdir -p "$(dirname "$file")"
 if [ ! -e "$file" ]; then
   (
     set -C
-    for name in PG_PASSWORD NEO_PASSWORD EMBED_TOKEN; do
-      printf 'GENESIS_%s=%s\n' "$name" "$(openssl rand -hex 32)"
-    done > "$file"
+    printf 'GENESIS_NEO_PASSWORD=%s\n' "$(openssl rand -hex 32)" > "$file"
   )
 fi
-unset GENESIS_PG_PASSWORD GENESIS_NEO_PASSWORD GENESIS_EMBED_TOKEN
-docker compose --env-file "$file" up -d --build --wait --wait-timeout 180
+unset GENESIS_NEO_PASSWORD
+docker compose --env-file "$file" up -d --wait --wait-timeout 180

@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -34,28 +34,28 @@ func (policy reviewPolicy) identityKey(part DecisionLog, links map[string][]rela
 		}
 		values = append(values, hints)
 	}
-	raw, _ := json.Marshal(values)
+	raw, _ := wire.Marshal(values)
 	return digest(raw)
 }
 
 func memoDigest(key string, choice Decision) string {
-	raw, _ := json.Marshal(choice)
+	raw, _ := wire.Marshal(choice)
 	return digest(append([]byte(key), raw...))
 }
 
 func memoChoice(dir *os.Root, key string, part DecisionLog) (Decision, bool) {
 	var saved identityMemo
-	raw, err := dir.ReadFile(".genesis/analysis/" + key + ".identity")
-	if err != nil || json.Unmarshal(raw, &saved) != nil || memoDigest(key, saved.Choice) != saved.Checksum {
+	raw, err := wire.Read(dir, ".genesis/analysis/"+key+".identity")
+	if err != nil || wire.Decode(raw, &saved) != nil || memoDigest(key, saved.Choice) != saved.Checksum {
 		return Decision{}, false
 	}
-	raw, _ = json.Marshal(map[string]any{"decisions": []Decision{saved.Choice}})
+	raw, _ = wire.Marshal(map[string]any{"decisions": []Decision{saved.Choice}})
 	_, err = part.validateChoices(raw)
 	return saved.Choice, err == nil
 }
 
 func saveMemo(dir *os.Root, key string, c Decision) {
-	raw, _ := json.Marshal(identityMemo{c, memoDigest(key, c)})
+	raw, _ := wire.Marshal(identityMemo{c, memoDigest(key, c)})
 	// The normal batch checkpoint remains authoritative on write failure.
 	_ = workspace.Publish(dir, ".genesis/analysis/"+key+".identity", raw, false)
 }
@@ -86,7 +86,7 @@ func (r Review) legacyChoices(dir *os.Root, settings Settings, plan identityPlan
 			return nil, err
 		}
 		for _, ticket := range append([]string{filtered.Ticket}, older...) {
-			raw, err := dir.ReadFile(".genesis/analysis/" + ticket + ".json")
+			raw, err := wire.Read(dir, ".genesis/analysis/"+ticket+".gfb")
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}

@@ -20,7 +20,7 @@ Historią workspace, tagami i gałęziami zarządza Git. Z innego katalogu użyj
 | [Profile dziedzinowe](profiles.md) | Definicje, wersje, cytaty i decyzje w `schemas/`. Uzupełnienia dawnych dokumentów trafiają do przeglądu wiedzy. |
 | Odświeżenie skilli | Zmienione pliki zarządzane przez instalator |
 | `add` z nową zawartością | Oryginał, ekstrakcja, Markdown i metadane aktualnego wydania oraz wycofanie widoku poprzedniej rewizji |
-| `add` z nowymi tagami dla znanej treści | Zmieniony `metadata.json`, przy zachowaniu aktualnego wydania |
+| `add` z nowymi tagami dla znanej treści | Zmieniony `metadata.gfb`, przy zachowaniu aktualnego wydania |
 | Ukończone `analyze --stage structure` | Sprawdzona struktura w `projection-inputs/` oraz widok `documents/<id>/` w tym samym commicie |
 | Ukończone `analyze --stage knowledge` | Propozycja w `knowledge/changes/`, jej podgląd w `knowledge/reviews/` i indeks wiedzy |
 | `knowledge crosscheck --submit` | Sprawdzony raport i odnośnik w indeksie |

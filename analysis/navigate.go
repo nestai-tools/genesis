@@ -13,6 +13,7 @@ import (
 )
 
 type NavigationOptions struct {
+	Markdown                     bool
 	Chronological                bool
 	From, To                     int
 	Query, ID, Type              string
@@ -20,6 +21,7 @@ type NavigationOptions struct {
 }
 
 type Navigation struct {
+	Retrieval        string            `json:"retrieval,omitempty"`
 	Events           []Event           `json:"events,omitempty"`
 	TimeLinks        []TemporalLink    `json:"temporal_links,omitempty"`
 	TemporalFindings []TemporalFinding `json:"temporal_findings,omitempty"`
@@ -52,7 +54,7 @@ type Packet struct {
 	Unread    int    `json:"omitted_evidence"`
 }
 
-// Navigate reads one consistent accepted snapshot. It never writes a projection
+// Navigate reads accepted knowledge by default. It never writes a projection
 // or invokes a generative model. An agent may safely request successive pages by snapshot.
 func Navigate(ctx context.Context, root, action string, opt NavigationOptions) (Navigation, error) {
 	var out Navigation
@@ -70,6 +72,20 @@ func Navigate(ctx context.Context, root, action string, opt NavigationOptions) (
 	}
 	if (action == "search" || action == "context") && blank(opt.Query) {
 		return out, fmt.Errorf("query is required")
+	}
+	if opt.Markdown {
+		if action != "context" || opt.Type != "" {
+			return out, fmt.Errorf("Markdown context selects source blocks and has no artifact type filter")
+		}
+		result, _, err := markdownPassages(ctx, root, opt.Query, 64, "")
+		if err != nil {
+			return out, err
+		}
+		out.Retrieval, out.Snapshot = "markdown", result.Snapshot
+		out.Context = indexedPacket(result.Hits, opt.Budget)
+		out.Total = len(result.Hits)
+		out.More = out.Context.Unread > 0 || out.Total == 64
+		return out, nil
 	}
 	if action == "context" && opt.Type == "" {
 		result, ok, err := fastSearch(ctx, root, opt.Query, 24, false)

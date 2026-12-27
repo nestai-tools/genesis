@@ -61,7 +61,7 @@ Automatyczna akceptacja wymaga `confidence=high` oraz pozytywnej recenzji. Genes
 
 ## Odczyt i korekty
 
-- `knowledge/temporal-discovery/<snapshot_sha256>/index.md` i `report.json` przechowują decyzje, w tym odrzucenia i niejednoznaczności. W Markdownie dostępne są cytaty i odsyłacze do źródeł.
+- `knowledge/temporal-discovery/<snapshot_sha256>/index.md` i `report.gfb` przechowują decyzje, w tym odrzucenia i niejednoznaczności. W Markdownie dostępne są cytaty i odsyłacze do źródeł.
 - `projections/chronology/discovery.md` oraz chronologie artefaktów pokazują przyjęte wnioski. `timeline --chronological --json` dołącza je w `temporal_findings` przy uczestniczących zdarzeniach. Filtry lat nadal dotyczą dat źródłowych.
 - `status --json` podaje ścieżkę `temporal_discovery` i liczniki `temporal_findings`. `ask` i `research` mogą korzystać z wniosków z dowodami. Przy odświeżaniu indeksów graf łączy wnioski ze zdarzeniami i artefaktami. Podstawowe zdarzenia i daty pozostają bez zmian.
 

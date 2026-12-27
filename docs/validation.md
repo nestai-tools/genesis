@@ -24,15 +24,15 @@ genesis project validate --indexes \
   --limit 12 --json > validation-indexes.json
 ```
 
-Pierwsze trzy polecenia wymagają wyłącznie Git i Genesis. Ostatnie wymaga działających [usług lokalnych](indexes.md) z przygotowanym schematem. Może zająć kilka minut, ponieważ dwa niezależne indeksy startują z pustą pamięcią wektorów. Każdy wariant korzysta z gotowej analizy. Nie ma połączeń z Codex CLI ani Claude Code.
+Pierwsze trzy polecenia wymagają wyłącznie Git i Genesis. Ostatnie wymaga działającego [Neo4j](indexes.md) z przygotowanym schematem. Każdy wariant korzysta z gotowej analizy. Nie ma połączeń z Codex CLI ani Claude Code.
 
 ## Co sprawdza algorytm
 
 1. **Ustala historię.** Wybiera commity zmieniające zaakceptowaną wiedzę, odkrycia relacji, chronologię, Temporal Discovery lub Reconcile na linii pierwszych rodziców. Dopisuje `HEAD`, jeśli trzeba. Własne `--commit` zastępują tę listę. Zmiany niezapisane w Git, w tym dodane do indeksu Git, pozostają poza próbą.
 2. **Odtwarza kolejne stany.** W prywatnym katalogu przywraca dane z Git, zostawiając widoki wiedzy wygenerowane przez poprzedni krok. Korzysta z zapisanych widoków dokumentów i wykonuje przyrostowy `project knowledge`. Sprawdza źródła aktywnych cytatów. Liczy identyfikatory, których ubyło od poprzedniego stanu.
 3. **Buduje od zera.** W drugim katalogu z tego samego końcowego commita odtwarza widoki dokumentów z zapisanej struktury oraz wszystkie widoki wiedzy. Zachowuje osadzone media. Liczy skróty SHA-256 plików i manifestów, porównuje ścieżki, zawartość, stan wiedzy i liczbę aktywnych dowodów. Sprawdza też oczekiwane strony `projections/` względem plików zapisanych w końcowym commicie.
-4. **Opcjonalnie sprawdza bazy.** Przy `--indexes` Neo4j tworzy nową generację w każdym kroku. pgvector może użyć wektorów z wcześniejszych kroków tej samej próby. Walidator porównuje węzły, krawędzie z właściwościami, opisy wpisów oraz wektory sparowane po ID i skrócie tekstu. Próg odległości kosinusowej wynosi `0.0001`.
-5. **Powtarza zapytania.** Sprawdza kolejność i treść trafień po uzupełnieniu ich z Markdown. Pomija surowy wynik liczbowy rankingu. Tryb `markdown` działa zawsze. Opcja `--indexes` dodaje `pgvector`, który łączy wektory z dopasowaniem tekstowym, oraz `both`, który wykorzystuje też graf. Każdy tryb jest porównywany z tym samym trybem po pełnej odbudowie.
+4. **Opcjonalnie sprawdza graf.** Przy `--indexes` walidator tworzy prywatne generacje Neo4j. Porównuje skróty węzłów i krawędzi z właściwościami. Po teście usuwa generacje próbne.
+5. **Powtarza zapytania.** Sprawdza kolejność i treść trafień po uzupełnieniu ich z Markdown. Pomija surowy wynik liczbowy rankingu. Tryb `markdown` działa zawsze. Opcja `--indexes` dodaje `neo4j`. Każdy tryb jest porównywany z tym samym trybem po pełnej odbudowie.
 6. **Ponawia publikację wiedzy bez zmian.** Oczekuje zerowej liczby renderowanych stron, identycznych plików i braku commita w testowym repozytorium.
 
 Pierwotny workspace zachowuje swój katalog roboczy, historię, wpis w rejestrze i aktywną generację. Walidator tworzy prywatne katalogi i losowe przestrzenie `validation-…`, które sprząta po zakończeniu, także przy obsłużonym przerwaniu. Awaria zasilania lub `SIGKILL` może pozostawić dane tymczasowe. Stan aktywnej generacji sprawdzaj osobno przez `genesis project indexes --status`.
@@ -45,7 +45,7 @@ Pierwotny workspace zachowuje swój katalog roboczy, historię, wpis w rejestrze
 | `published_views` | `current` oznacza zgodne strony zapisane w Git. `different` powoduje błąd. `absent` pozwala zbadać starszy projekt bez zapisanych widoków. Dodatkowe notatki poza zestawem generowanych stron są pomijane. |
 | `incremental`, `full`, `repeat` | Pomiary kolejnych aktualizacji, odbudowy i ponowienia. `built` liczy renderowania, `changed` faktyczne zmiany plików, `reused` użyte ponownie strony. |
 | `removed_ids` | Ubytki UUID według rodzaju obiektu między kolejnymi stanami. Mogą być skutkiem zamierzonego scalenia lub zmiany wydania. Sam ubytek jest informacją do przeglądu. |
-| `matched_vectors`, `vectors_outside_tolerance` | Liczba sparowanych wpisów i liczba przekroczeń progu. Brak pary lub przekroczenie progu powoduje błąd. |
+| `indexes`, `full_indexes` | W trybie `--indexes` pola `nodes_sha256` i `edges_sha256` opisują odpowiednio węzły i krawędzie przebiegu przyrostowego oraz pełnej odbudowy. |
 | `queries` | `hits` i `first_id` dotyczą budowy przyrostowej. Przy różnicach `ids` i `full_ids` pokazują kolejność w obu wynikach. Pusta lista oznacza brak trafień. |
 | `unchanged_head` | Czy ponowienie pozostawiło ten sam commit w repozytorium testowym. |
 

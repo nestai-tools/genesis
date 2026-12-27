@@ -15,13 +15,14 @@ import (
 
 	"github.com/nestai-tools/genesis/evolution"
 	"github.com/nestai-tools/genesis/internal/platform"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
 const (
-	refinementLedger = "knowledge/refinements/ledger.json"
+	refinementLedger = "knowledge/refinements/ledger.gfb"
 	refinementIndex  = "knowledge/refinements/index.md"
-	refinementQueue  = "refinements.json"
+	refinementQueue  = "refinements.gfb"
 )
 
 type RefinementSource struct {
@@ -98,14 +99,14 @@ type refinementLedgerData struct {
 
 func readLedger(dir *os.Root) (refinementLedgerData, []byte, error) {
 	var l refinementLedgerData
-	data, err := dir.ReadFile(refinementLedger)
+	data, err := wire.Read(dir, refinementLedger)
 	if os.IsNotExist(err) {
 		return l, nil, nil
 	}
 	if err != nil {
 		return l, nil, err
 	}
-	if json.Unmarshal(data, &l) != nil || l.SHA != refinementHash(l.Log) {
+	if wire.Decode(data, &l) != nil || l.SHA != refinementHash(l.Log) {
 		return l, nil, errors.New("invalid refinement ledger checksum")
 	}
 	for _, entry := range l.Log {
@@ -127,7 +128,7 @@ func (l refinementLedgerData) latest() map[string]refinementReceipt {
 
 func (l refinementLedgerData) markdown() []byte {
 	var b strings.Builder
-	b.WriteString("# Historia udoskonaleń wiedzy\n\n[Rejestr decyzji](ledger.json) · [Wiedza](../index.md)\n\n")
+	b.WriteString("# Historia udoskonaleń wiedzy\n\n[Rejestr decyzji](ledger.gfb) · [Wiedza](../index.md)\n\n")
 	for _, e := range l.Log {
 		p := e.Proposal
 		h := p.History[len(p.History)-1]
@@ -145,16 +146,16 @@ func (l refinementLedgerData) markdown() []byte {
 func readRefinementQueue(dir *os.Root, l refinementLedgerData) (refinementQueueData, error) {
 	var q refinementQueueData
 	name := ".genesis/" + refinementQueue
-	if st, err := dir.Lstat(name); err == nil && !st.Mode().IsRegular() {
+	if st, err := wire.Stat(dir, name); err == nil && !st.Mode().IsRegular() {
 		return q, errors.New("unsafe refinement queue")
 	}
-	raw, err := dir.ReadFile(name)
+	raw, err := wire.Read(dir, name)
 	if err == nil {
 		var file struct {
 			Data refinementQueueData `json:"data"`
 			SHA  string              `json:"sha256"`
 		}
-		if json.Unmarshal(raw, &file) != nil || file.SHA != refinementHash(file.Data) {
+		if wire.Decode(raw, &file) != nil || file.SHA != refinementHash(file.Data) {
 			return q, errors.New("invalid refinement queue checksum")
 		}
 		q = file.Data
@@ -183,7 +184,7 @@ func readRefinementQueue(dir *os.Root, l refinementLedgerData) (refinementQueueD
 }
 
 func (q *refinementQueueData) save(dir *os.Root) error {
-	data, err := json.Marshal(map[string]any{"data": q, "sha256": refinementHash(q)})
+	data, err := wire.Marshal(map[string]any{"data": q, "sha256": refinementHash(q)})
 	if err != nil {
 		return err
 	}

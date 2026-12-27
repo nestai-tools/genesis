@@ -59,7 +59,7 @@ func stageName(action string) string {
 	case "knowledge.crosscheck":
 		return "Cross-check"
 	case "project.indexes":
-		return "Local graph and semantic indexes"
+		return "Neo4j graph"
 	case "knowledge.structural-discovery":
 		return "Structural discovery + review"
 	case "knowledge.temporal-discovery":
@@ -97,7 +97,7 @@ func progressStage(p *analysis.Progress) string {
 	if p.ReviewTotal > 0 {
 		label := fmt.Sprintf("Review %d/%d", p.ReviewNumber, p.ReviewTotal)
 		if x := p.IndexBuild(); x != nil {
-			return label + " · Indexes · " + IndexPhase(x.Phase)
+			return label + " · Graph · " + IndexPhase(x.Phase)
 		}
 		if p.MergeReview() != nil {
 			return label + " · Merge checks"
@@ -108,7 +108,7 @@ func progressStage(p *analysis.Progress) string {
 		return label
 	}
 	if x := p.IndexBuild(); x != nil {
-		return "Local indexes · " + IndexPhase(x.Phase)
+		return IndexPhase(x.Phase)
 	}
 	if p.Stage == "knowledge.structural-discovery" && len(p.Tasks) == 1 {
 		d := p.Tasks[0].Synthesis
@@ -192,13 +192,12 @@ func (m *model) progress(width int) []string {
 	summary := fmt.Sprintf("%d documents", len(s.Documents))
 	if p != nil {
 		summary = fmt.Sprintf("%d validated batches", t.Done)
-		if p.Stage == "project.build" {
+		if p.PlanningBatches {
+			summary = "Batch plan · " + BatchPlanSummary(p)
+		} else if p.Stage == "project.build" {
 			summary = fmt.Sprintf("%d / %d stages", t.Done, t.Total)
-		} else if x := p.IndexBuild(); x != nil && x.Phase != "embedding" {
-			summary = clean(x.Backend)
-			if x.Backend == "both" {
-				summary = "pgvector + Neo4j"
-			}
+		} else if x := p.IndexBuild(); x != nil {
+			summary = "Neo4j"
 			if x.Phase == "graph" {
 				done, total := x.Nodes+x.Edges, x.TotalNodes+x.TotalEdges
 				if total > 0 {
@@ -236,14 +235,14 @@ func (m *model) progress(width int) []string {
 	}
 	rows = append(rows, m.timingRows(w)...)
 	updatedRow := len(rows) - 1
-	showBatches := (p == nil || p.Stage != "project.build") && (p.IndexBuild() == nil || p.IndexBuild().Phase == "embedding" || m.batchView)
+	showBatches := (p == nil || p.Stage != "project.build") && (p.IndexBuild() == nil || m.batchView)
 	if p != nil && showBatches && (t.Total > 0 || p.MergeReview() != nil) {
 		batches := m.batchMap(p, w)
 		if p.Workers > 0 && p.IndexBuild() == nil && len(batches) > 0 {
 			updatedRow = len(rows)
 		}
 		rows = append(rows, batches...)
-	} else if m.batchView && p.IndexBuild() == nil {
+	} else if m.batchView && p.IndexBuild() == nil && (p == nil || !p.PlanningBatches) {
 		rows = append(rows, muted.Render("Waiting for a batch plan…"))
 	}
 	if p != nil && m.surface.Root.Density != "compact" && !m.batchView {
@@ -300,7 +299,9 @@ func (m *model) documents(w int) []string {
 		}
 		label := strings.ReplaceAll(clean(doc.Status), "_", " ")
 		task, tracked := tasks[doc.ID]
-		if tracked && !task.Finished && s.Progress.MergeReview() != nil {
+		if tracked && s.Progress.PlanningBatches && task.Total == 0 {
+			label = "awaiting plan"
+		} else if tracked && !task.Finished && s.Progress.MergeReview() != nil {
 			label = "checking merges"
 		} else if tracked && task.Total > 0 && !task.Finished {
 			label = fmt.Sprintf("%d/%d batches", task.Done, task.Total)
@@ -356,7 +357,7 @@ func (m *model) panel(id string, w int) []string {
 	case "progress":
 		rows := m.progress(w)
 		if s.IndexPhase == "deferred" || s.IndexPhase == "offline" {
-			rows = append(rows, amber.Render(cut("Indexes "+s.IndexPhase+" · Markdown available · genesis services start", w)))
+			rows = append(rows, amber.Render(cut("Neo4j "+s.IndexPhase+" · Markdown available · genesis services start", w)))
 		}
 		return rows
 	case "documents":

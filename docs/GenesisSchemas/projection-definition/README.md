@@ -14,7 +14,7 @@ Jedna definicja opisuje sposób uzyskania plików z zatwierdzonej wiedzy. Walida
 | `auto` | Włącza automatyczną przebudowę lokalnego celu. Domyślnie `false`. |
 | `extends` | Dokładna wersja rodzica. Dziecko przejmuje pliki i zależności, definiuje własne profile i automatyzację. |
 | `depends_on` | Dokładne wersje projekcji, których wyniki wchodzą do tego samego zestawu. |
-| `graph` | Opcjonalny zakres indeksów Neo4j i pgvector. Jest dziedziczony, można go zastąpić w całości. |
+| `graph` | Opcjonalny zakres grafu Neo4j. Jest dziedziczony, można go zastąpić w całości. |
 | `outputs` | Do 32 opisów wyników w jednej definicji. Pusta lista wymaga rodzica. |
 
 ### Pojedynczy wynik

@@ -2,8 +2,8 @@ package workspace
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // A file can be reused on many pages or stored under multiple package names.
@@ -131,7 +133,7 @@ func (m *mediaBuilder) finish() (map[string]string, error) {
 		return nil, nil
 	}
 	var index strings.Builder
-	fmt.Fprintf(&index, "# Obrazy · %s · r%d\n\n[Manifest](manifest.json) · Pliki %d · Wystąpienia %d\n\n", m.ID, m.Revision, len(m.Images), len(m.Occurrences))
+	fmt.Fprintf(&index, "# Obrazy · %s · r%d\n\n[Manifest](manifest.gfb) · Pliki %d · Wystąpienia %d\n\n", m.ID, m.Revision, len(m.Images), len(m.Occurrences))
 	for _, o := range m.Occurrences {
 		location := o.Source
 		if o.Page > 0 {
@@ -148,12 +150,12 @@ func (m *mediaBuilder) finish() (map[string]string, error) {
 	if err := os.WriteFile(filepath.Join(m.dir, "index.md"), data, 0600); err != nil {
 		return nil, err
 	}
-	data, err := json.MarshalIndent(m.MediaManifest, "", "  ")
+	data, err := wire.Marshal(m.MediaManifest)
 	if err != nil {
 		return nil, err
 	}
-	data = append(data, '\n')
-	if err := os.WriteFile(filepath.Join(m.dir, "manifest.json"), data, 0600); err != nil {
+
+	if err := os.WriteFile(filepath.Join(m.dir, "manifest.gfb"), data, 0600); err != nil {
 		return nil, err
 	}
 	return m.files(data)
@@ -167,7 +169,7 @@ func (m MediaManifest) files(data []byte) (map[string]string, error) {
 		return nil, errors.New("too many image occurrences")
 	}
 	known := map[string]bool{}
-	files := map[string]string{"manifest.json": fmt.Sprintf("%x", sha256.Sum256(data)), "index.md": m.IndexSHA}
+	files := map[string]string{wire.PriorName("manifest.gfb", data): fmt.Sprintf("%x", sha256.Sum256(data)), "index.md": m.IndexSHA}
 	for _, img := range m.Images {
 		ext, ok := imageExt[img.MIME]
 		if !ok || known[img.SHA256] || img.File != img.SHA256+ext {
@@ -189,11 +191,11 @@ func CurrentMedia(dir *os.Root, id string, rev DocumentRevision) (MediaManifest,
 	if !documentID.MatchString(id) {
 		return m, "", errors.New("invalid document ID")
 	}
-	raw, err := dir.ReadFile(mediaBase(id) + "manifest.json")
+	raw, err := wire.Read(dir, mediaBase(id)+"manifest.gfb")
 	if err != nil {
 		return m, "", fmt.Errorf("missing image inventory, run genesis project media %s: %w", id, err)
 	}
-	if err := json.Unmarshal(raw, &m); err != nil {
+	if err := wire.Decode(raw, &m); err != nil {
 		return m, "", err
 	}
 	if m.ID != id || m.Revision != rev.Number || m.SourceSHA != rev.SHA256 || m.Format != rev.Format {
@@ -203,14 +205,13 @@ func CurrentMedia(dir *os.Root, id string, rev DocumentRevision) (MediaManifest,
 	if err != nil {
 		return m, "", err
 	}
-	return m, files["manifest.json"], nil
+	return m, files[wire.PriorName("manifest.gfb", raw)], nil
 }
 
 // Textual associations have their own receipt. A byte-identical rebuild
 // leaves them alone. A different edition retires both files with its images.
 func (r repository) mediaContextFiles(id, manifestSHA string) (map[string]string, error) {
-	path := mediaBase(id) + "context.json"
-	data, err := r.readViewFile(path)
+	data, name, err := r.readViewRecord(mediaBase(id), "context")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -224,10 +225,10 @@ func (r repository) mediaContextFiles(id, manifestSHA string) (map[string]string
 			ID string `json:"document_id"`
 		} `json:"run"`
 	}
-	if schemas.Validate("media-context", data) != nil || json.Unmarshal(data, &saved) != nil || saved.Run.ID != id || saved.ManifestSHA != manifestSHA {
-		return nil, fmt.Errorf("unrecognized or stale %s", path)
+	if schemas.Decode("media-context", data, &saved) != nil || saved.Run.ID != id || saved.ManifestSHA != manifestSHA {
+		return nil, fmt.Errorf("unrecognized or stale %s%s", mediaBase(id), name)
 	}
-	return map[string]string{"context.json": fmt.Sprintf("%x", sha256.Sum256(data)), "context.md": saved.IndexSHA}, nil
+	return map[string]string{name: fmt.Sprintf("%x", sha256.Sum256(data)), "context.md": saved.IndexSHA}, nil
 }
 
 func (lock *RevisionLock) SaveMediaContext(manifestSHA string, data, index []byte) (string, string, error) {
@@ -236,7 +237,7 @@ func (lock *RevisionLock) SaveMediaContext(manifestSHA string, data, index []byt
 	if err := r.checkViewDirs(lock.id, "media"); err != nil {
 		return "", "", err
 	}
-	raw, err := r.readViewFile(base + "manifest.json")
+	raw, manifestName, err := r.readViewRecord(base, "manifest")
 	if err != nil {
 		return "", "", err
 	}
@@ -244,7 +245,7 @@ func (lock *RevisionLock) SaveMediaContext(manifestSHA string, data, index []byt
 		return "", "", errors.New("media changed during analysis, run again")
 	}
 	var manifest MediaManifest
-	if err := json.Unmarshal(raw, &manifest); err != nil {
+	if err := wire.Decode(raw, &manifest); err != nil {
 		return "", "", err
 	}
 	for _, img := range manifest.Images {
@@ -253,7 +254,7 @@ func (lock *RevisionLock) SaveMediaContext(manifestSHA string, data, index []byt
 		}
 	}
 	if r.auto {
-		if err := r.clean(base + "manifest.json"); err != nil {
+		if err := r.clean(base + manifestName); err != nil {
 			return "", "", err
 		}
 	}
@@ -267,7 +268,7 @@ func (lock *RevisionLock) SaveMediaContext(manifestSHA string, data, index []byt
 	}
 	defer os.RemoveAll(tmp)
 	next := map[string]string{}
-	for name, b := range map[string][]byte{"context.json": data, "context.md": index} {
+	for name, b := range map[string][]byte{"context.gfb": data, "context.md": index} {
 		if err := os.WriteFile(filepath.Join(tmp, name), b, 0600); err != nil {
 			return "", "", err
 		}
@@ -278,7 +279,7 @@ func (lock *RevisionLock) SaveMediaContext(manifestSHA string, data, index []byt
 		return "", "", err
 	}
 	_, err = r.replace(fmt.Sprintf("media: match text %s r%d\n\nGenesis-Document: %s", lock.id, lock.revision, lock.id), changes)
-	return base + "context.json", base + "context.md", err
+	return base + "context.gfb", base + "context.md", err
 }
 func (r repository) mediaChanges(staging, original, id string, rev DocumentRevision) (MediaResult, []replacement, error) {
 	result := MediaResult{ID: id, Revision: rev.Number}
@@ -287,13 +288,13 @@ func (r repository) mediaChanges(staging, original, id string, rev DocumentRevis
 	}
 	base := mediaBase(id)
 	var previous map[string]string
-	data, err := r.readViewFile(base + "manifest.json")
+	var prior MediaManifest
+	data, manifestName, err := r.readViewRecord(base, "manifest")
 	if err == nil {
-		var m MediaManifest
-		if json.Unmarshal(data, &m) != nil || m.ID != id {
-			return result, nil, fmt.Errorf("unrecognized %smanifest.json", base)
+		if wire.Decode(data, &prior) != nil || prior.ID != id {
+			return result, nil, fmt.Errorf("unrecognized %s%s", base, manifestName)
 		}
-		previous, err = m.files(data)
+		previous, err = prior.files(data)
 		if err != nil {
 			return result, nil, err
 		}
@@ -322,12 +323,20 @@ func (r repository) mediaChanges(staging, original, id string, rev DocumentRevis
 	}
 	if len(next) != 0 {
 		result.Images, result.Occurrences = len(m.Images), len(m.Occurrences)
-		result.Index, result.Manifest = base+"index.md", base+"manifest.json"
+		result.Index, result.Manifest = base+"index.md", base+"manifest.gfb"
 	}
-	if previous != nil && previous["manifest.json"] != next["manifest.json"] {
-		contextFiles, err := r.mediaContextFiles(id, previous["manifest.json"])
+	if previous != nil && previous[manifestName] != next["manifest.gfb"] {
+		contextFiles, err := r.mediaContextFiles(id, previous[manifestName])
 		if err != nil {
 			return result, nil, err
+		}
+		// The navigation link changes the index digest on a format upgrade.
+		// Preserve matches only for identical source, images and occurrences.
+		prior.IndexSHA = m.IndexSHA
+		if manifestName == "manifest.json" && len(contextFiles) > 0 && reflect.DeepEqual(prior, m.MediaManifest) {
+			if err := r.upgradeMediaContext(base, m.dir, contextFiles, next); err != nil {
+				return result, nil, err
+			}
 		}
 		for name, digest := range contextFiles {
 			previous[name] = digest
@@ -337,9 +346,52 @@ func (r repository) mediaChanges(staging, original, id string, rev DocumentRevis
 	return result, changes, err
 }
 
+// Change the two receipt references without asking a model to describe
+// unchanged images again. The old bytes remain accessible through Git.
+func (r repository) upgradeMediaContext(base, staging string, previous, next map[string]string) error {
+	data, _, err := r.readViewRecord(base, "context")
+	if err != nil {
+		return err
+	}
+	var record struct {
+		Schema      string      `json:"schema"`
+		Run         wire.Record `json:"run"`
+		ManifestSHA string      `json:"manifest_sha256"`
+		IndexSHA    string      `json:"index_sha256"`
+		Matches     wire.Record `json:"matches"`
+	}
+	if err = wire.Decode(data, &record); err != nil {
+		return err
+	}
+	md, err := r.readViewFile(base + "context.md")
+	if err != nil {
+		return err
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(md)) != previous["context.md"] {
+		return fmt.Errorf("preserving local file %scontext.md", base)
+	}
+	md = bytes.Replace(md, []byte("[Dane](context.json)"), []byte("[Dane](context.gfb)"), 1)
+	record.ManifestSHA = next["manifest.gfb"]
+	record.IndexSHA = fmt.Sprintf("%x", sha256.Sum256(md))
+	data, err = wire.Marshal(record)
+	if err != nil {
+		return err
+	}
+	if err = schemas.Validate("media-context", data); err != nil {
+		return err
+	}
+	for name, raw := range map[string][]byte{"context.gfb": data, "context.md": md} {
+		if err = os.WriteFile(filepath.Join(staging, name), raw, 0600); err != nil {
+			return err
+		}
+		next[name] = fmt.Sprintf("%x", sha256.Sum256(raw))
+	}
+	return nil
+}
+
 // ProjectMedia rebuilds from the current original, including textless scans.
 // It never reimports a document or rewrites extraction offsets.
-func ProjectMedia(root, id string) (MediaResult, error) {
+func ProjectMedia(root, id string, after SourceObserver) (MediaResult, error) {
 	if !documentID.MatchString(id) {
 		return MediaResult{}, errors.New("invalid document ID")
 	}
@@ -358,7 +410,7 @@ func ProjectMedia(root, id string) (MediaResult, error) {
 	}
 	defer dir.Close()
 	meta := "sources/" + id + "/" + documentMetadata
-	raw, err := dir.ReadFile(meta)
+	raw, err := wire.Read(dir, meta)
 	if err != nil {
 		return MediaResult{}, err
 	}
@@ -371,7 +423,7 @@ func ProjectMedia(root, id string) (MediaResult, error) {
 	}
 	rev := doc.Revision
 	if r.auto {
-		if err := r.clean(meta, rev.Original); err != nil {
+		if err := r.clean(meta, "sources/"+id+"/metadata.json", rev.Original); err != nil {
 			return MediaResult{}, err
 		}
 	}
@@ -397,5 +449,8 @@ func ProjectMedia(root, id string) (MediaResult, error) {
 		return MediaResult{}, err
 	}
 	result.Commit, err = r.replace(fmt.Sprintf("project: extract images %s r%d\n\nGenesis-Document: %s", id, rev.Number, id), changes)
+	if err == nil {
+		err = after.notify(r.root, "", changes)
+	}
 	return result, err
 }

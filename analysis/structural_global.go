@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -191,7 +192,7 @@ func (in structuralInput) globalReview(ctx context.Context, root string, r *Stru
 	var review StructuralGlobal
 	submit := func(raw []byte) error {
 		var next StructuralGlobal
-		if err := json.Unmarshal(raw, &next); err != nil {
+		if err := wire.Decode(raw, &next); err != nil {
 			return err
 		}
 		if blank(next.Summary) {

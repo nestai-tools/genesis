@@ -1,12 +1,12 @@
 package instance
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -80,7 +80,7 @@ func graphFromFiles(files projection.Files, scope *projection.GraphScope, tables
 		}
 		e.Provenance = Provenance{Origin: "base"}
 		if e.ID == "" {
-			e.ID = "link-" + hash(e)
+			e.ID = "link-" + legacyHash(e)
 		}
 		if !identifier.MatchString(e.ID) || e.From == "" || e.To == "" || e.Predicate == "" {
 			return fmt.Errorf("invalid projection edge %q", e.ID)
@@ -105,8 +105,8 @@ func graphFromFiles(files projection.Files, scope *projection.GraphScope, tables
 	// A Go projection can explicitly publish its graph. This takes precedence
 	// over unrelated helper tables such as a complete dictionary of objects.
 	explicit := ""
-	for _, file := range []string{"graph.json", "graf.json"} {
-		if strings.HasPrefix(strings.TrimSpace(files[file]), "{") {
+	for _, file := range []string{"graph.gfb", "graf.gfb", "graph.json", "graf.json"} {
+		if wire.IsFrame([]byte(files[file])) || strings.HasPrefix(strings.TrimSpace(files[file]), "{") {
 			explicit = file
 			break
 		}
@@ -120,7 +120,7 @@ func graphFromFiles(files projection.Files, scope *projection.GraphScope, tables
 				Target  string `json:"target"`
 			} `json:"edges"`
 		}
-		if err := json.Unmarshal([]byte(files[explicit]), &data); err != nil {
+		if err := wire.Decode([]byte(files[explicit]), &data); err != nil {
 			return g, err
 		}
 		for _, n := range data.Nodes {
@@ -142,8 +142,8 @@ func graphFromFiles(files projection.Files, scope *projection.GraphScope, tables
 		}
 	} else {
 		for _, file := range sortedKeys(files) {
-			raw := strings.TrimSpace(files[file])
-			if !strings.HasSuffix(file, ".json") || !strings.HasPrefix(raw, "[") {
+			raw := files[file]
+			if !strings.HasSuffix(file, wire.Extension) && (!strings.HasSuffix(file, ".json") || !strings.HasPrefix(strings.TrimSpace(raw), "[")) {
 				continue
 			}
 			table := tables[file]
@@ -151,8 +151,11 @@ func graphFromFiles(files projection.Files, scope *projection.GraphScope, tables
 			case "sections", "assertions", "mentions", "events", "time_links":
 				continue
 			}
-			var rows []json.RawMessage
-			if err := json.Unmarshal([]byte(raw), &rows); err != nil {
+			rows, err := wire.Rows([]byte(raw))
+			if err != nil {
+				if file == "instance.gfb" {
+					continue
+				}
 				return g, err
 			}
 			for _, record := range rows {
@@ -166,7 +169,7 @@ func graphFromFiles(files projection.Files, scope *projection.GraphScope, tables
 					Facts       []analysis.Fact `json:"facts"`
 					Inferred    []analysis.Fact `json:"inferred"`
 				}
-				if json.Unmarshal(record, &row) != nil {
+				if record.Decode(&row) != nil {
 					continue
 				}
 				if row.ID != "" && row.Label != "" && table.Source != "relations" {
@@ -178,7 +181,7 @@ func graphFromFiles(files projection.Files, scope *projection.GraphScope, tables
 					}
 				} else {
 					var f analysis.Fact
-					if json.Unmarshal(record, &f) == nil {
+					if record.Decode(&f) == nil {
 						if err := addFact(f); err != nil {
 							return g, err
 						}

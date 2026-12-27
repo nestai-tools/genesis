@@ -152,7 +152,7 @@ func (r Review) recheck(ctx context.Context, runner batchRunner, settings Settin
 	if err != nil {
 		return Decision{}, err
 	}
-	policy.neighbors = identityNeighbors(ctx, part.Profiles)
+	policy.neighbors = r.identityNeighbors()
 	req, err := policy.request(part, 0, check.allowed)
 	if err != nil {
 		return Decision{}, err

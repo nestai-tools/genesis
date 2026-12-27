@@ -43,7 +43,7 @@ func (v *View) synthesisMarkdown(stage string) string {
 	}
 	if stage == "temporal-discovery" {
 		r := v.TemporalDiscovery
-		fmt.Fprintf(&b, "# Temporal Discovery · %d propozycji\n\n[Indeks wiedzy](../../index.md) · [Raport](report.json)\n\nProfile · %s\n", len(r.Findings), plain(strings.Join(r.Profiles, ", ")))
+		fmt.Fprintf(&b, "# Temporal Discovery · %d propozycji\n\n[Indeks wiedzy](../../index.md) · [Raport](report.gfb)\n\nProfile · %s\n", len(r.Findings), plain(strings.Join(r.Profiles, ", ")))
 		events := v.eventMap()
 		for _, f := range r.Findings {
 			fmt.Fprintf(&b, "\n## %s · %s\n\n", current(f.History).Decision, plain(f.String()))
@@ -51,7 +51,7 @@ func (v *View) synthesisMarkdown(stage string) string {
 			history(f.ID, f.History)
 		}
 	} else if stage == "temporal" {
-		fmt.Fprintf(&b, "# Temporal · %d zdarzeń · %d powiązań\n\n[Indeks wiedzy](../../index.md) · [Raport](report.json)\n", len(v.Temporal.Events), len(v.Temporal.Links))
+		fmt.Fprintf(&b, "# Temporal · %d zdarzeń · %d powiązań\n\n[Indeks wiedzy](../../index.md) · [Raport](report.gfb)\n", len(v.Temporal.Events), len(v.Temporal.Links))
 		names := map[string]string{}
 		for _, e := range v.Temporal.Events {
 			names[e.ID] = plain(v.eventText(e))
@@ -65,7 +65,7 @@ func (v *View) synthesisMarkdown(stage string) string {
 			history(l.ID, l.History)
 		}
 	} else {
-		fmt.Fprintf(&b, "# Reconcile · %d porównań\n\n[Indeks wiedzy](../../index.md) · [Raport](report.json)\n", len(v.Reconcile.Cases))
+		fmt.Fprintf(&b, "# Reconcile · %d porównań\n\n[Indeks wiedzy](../../index.md) · [Raport](report.gfb)\n", len(v.Reconcile.Cases))
 		if v.Temporal != nil {
 			fmt.Fprintf(&b, "\n[Źródło dat](../../../%sindex.md)\n", v.reportPath("temporal"))
 		}

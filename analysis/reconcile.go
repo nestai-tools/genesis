@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 type ReconcileCase struct {
@@ -116,7 +118,7 @@ func (g *reconcileGroup) assess(raw []byte) error {
 			Matches []struct{ Other, Kind, Confidence, Reason string }
 		}
 	}
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	if err := wire.Decode(raw, &reply); err != nil {
 		return err
 	}
 	left, right := map[string]bool{}, map[string]bool{}

@@ -2,13 +2,14 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // TemporalDiscoveryReport is an inferred layer. The event IDs point to the
@@ -86,7 +87,7 @@ func (f TemporalFinding) check(events map[string]Event) ([]string, error) {
 
 func (g *timeGroup) propose(raw []byte, events map[string]Event) error {
 	var reply struct{ Findings []TemporalFinding }
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	if err := wire.Decode(raw, &reply); err != nil {
 		return err
 	}
 	available := map[string]Event{}
@@ -110,7 +111,7 @@ func (g *timeGroup) review(raw []byte) error {
 	var reply struct {
 		Verdicts []struct{ ID, Decision, Reason string }
 	}
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	if err := wire.Decode(raw, &reply); err != nil {
 		return err
 	}
 	if len(reply.Verdicts) != len(g.Findings) {

@@ -86,7 +86,7 @@ func runServe(args []string, out, stderr io.Writer) int {
 		return fail(stderr, "serve", err)
 	}
 	srv := &http.Server{Handler: app, BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
-	fmt.Fprintf(out, "Genesis API · http://%s/v1 · write=%t · ai=%t\n", ln.Addr(), o.Write, o.AllowAI)
+	fmt.Fprintf(out, "Genesis API · http://%s/v2 (FlatBuffers) · /v1 (JSON) · write=%t · ai=%t\n", ln.Addr(), o.Write, o.AllowAI)
 	if path != "" {
 		fmt.Fprintln(out, "Bearer token file · "+path)
 	}

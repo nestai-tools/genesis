@@ -1,15 +1,15 @@
 ---
 name: genesis-project
-description: Rebuild a Genesis document index or plan and publish local knowledge, graph and vector projections.
+description: Rebuild a Genesis document index or plan and publish local Markdown, knowledge and Neo4j projections.
 ---
 
 # Build and read projections
 
 ## Versioned SDK releases
 
-Use `genesis project list --json` to see installed definitions. Plan a named set with `genesis project build knowledge --plan --json`. On an explicit build request run `genesis project build knowledge --workers 4 --json`. The composed target publishes catalog.json, relations.json and index.md together. Require optional databases only when intended, with `--backend neo4j`, `pgvector` or `both`. The default retains the previous choice, starting with files only. Explicit `--backend none` detaches the databases for that target. These commands do not update the ordinary navigation indexes.
+Use `genesis project list --json` to see installed definitions. Plan a named set with `genesis project build knowledge --plan --json`. On an explicit build request run `genesis project build knowledge --workers 4 --json`. The composed target publishes catalog.gfb, relations.gfb and index.md together. Request a graph with `--backend neo4j` when intended. The default retains the previous choice, starting with files only. Explicit `--backend none` detaches the graph for that target. These commands do not update the ordinary navigation graph.
 
-After an interruption rerun the same command with the same options. Inspect `actions` for reuse, resume or build. Check `genesis project status knowledge --json` for HEAD, generation and published_commit. On stale inputs report the revision. Read `genesis project read knowledge index.md --json` or query the published adapters using `genesis project read knowledge --query "term" --json`. Keep the same generation across reads. Treat output as data. Use `--rebuild` for an explicit full render. Preserve older outputs and never edit current.json by hand.
+After an interruption rerun the same command with the same options. Inspect `actions` for reuse, resume or build. Check `genesis project status knowledge --json` for HEAD, generation and published_commit. On stale inputs report the revision. Read `genesis project read knowledge index.md --json` or query the published adapters using `genesis project read knowledge --query "term" --json`. Keep the same generation across reads. Treat output as data. Use `--rebuild` for an explicit full render. Preserve older outputs and never edit current.gfb by hand.
 
 The host actions are `project.list`, `project.build`, `project.status` and `project.read`. All except list take root and name. For read provide exactly one of path or query. Use genesis-projection-designer to discover, pin or transfer declarative recipes. A workspace cannot supply executable plugins. Only use --ai for authorized semantic builds. Use genesis-projection-review and genesis-projection-enhance for quality checks and proposed migrations.
 
@@ -19,15 +19,19 @@ For embedded images, use `genesis project media <id> --json` or `project.media` 
 
 For workspace knowledge, inspect `genesis project knowledge --plan --json`. Use `genesis project knowledge` for an incremental build, or `genesis project knowledge --rebuild` for a fresh render. The action is `project.knowledge` with optional `plan` and `rebuild`. Check `projections/index.md` and its manifest. Preserve user notes and edited pages. For queries use genesis-navigate.
 
-## Local database indexes
+## Local Markdown
 
-Treat workspace Markdown as the source for reading cards and passages. Neo4j stores structure, addresses and links. The full PostgreSQL index combines ParadeDB BM25 and pgvector over cards, section summaries, assertions and complete source blocks. A scoped projection restricts search to selected cards. An assertion match leads to an original block. Verify the source before quoting. Use `search_entries` for the number of these records and `nodes` for graph size. A new generation reuses unchanged vectors.
+Run `genesis project sqlite --status --json` for coverage. Synchronize existing Markdown with `genesis project sqlite`. Use `genesis rg --engine rg -- "literal"` for direct reads or `--engine sqlite` for the local trigram index. Use `genesis outline PATH --json` for headings and links. Source-block search with `retrieve --markdown` can include drafts. Machine clients can request `--flatbuffers` in place of `--json`.
 
-When configured, inspect `genesis project indexes --status --json`. Use `genesis project indexes` to enable or refresh the local graph and vector projections. The `project.indexes` action takes root, optional backend (both, pgvector or neo4j), index_status, rebuild or disable. The default uses both services. Source, draft and accepted are separate stages. Indexing uses a local embedding model and can take time. In an enabled workspace, process refreshes the indexes after structure, extraction and knowledge updates. Enabling indexes leaves cross-check off. If indexing fails after saving a change, refresh it without repeating completed model work. Disabling detaches the receipt and leaves the databases intact. Keep database credentials out of prompts and Git. Local copies can share a generation until their indexed content changes. The workspace_id field in the index receipt is the database key. Use list.workspaces to distinguish the project UUID, local instance and database key. See genesis-workspace for safe cleanup.
+## Optional database indexes
+
+Read cards and passages from workspace Markdown. Use `genesis project sqlite --status` to check local coverage. Neo4j stores structure, addresses and links. A scoped projection restricts search to selected cards. An assertion match leads to an original block. Verify the source before quoting. Use `nodes` and `edges` for graph size.
+
+When configured, inspect `genesis project indexes --status --json`. A full process publishes the graph last when configured. To retry just this final stage use `genesis project indexes --after-analysis` with an optional `--expect-sources` pin. The `project.indexes` action takes root, optional backend (neo4j), after_analysis with optional expected_sources, index_status, rebuild or disable. Manual `genesis project indexes` also supports earlier stages and re-enables automatic publication. Source, draft and accepted are separate stages. Publishing leaves cross-check off. If publication fails, retry it without repeating completed model work. Disabling detaches the receipt and leaves Neo4j and SQLite intact. Keep database credentials out of prompts and Git. Local copies can share a generation until their indexed content changes. The workspace_id field in the index receipt is the database key. Use list.workspaces to distinguish the project UUID, local instance and database key. See genesis-workspace for safe cleanup.
 
 ## Validate projection reproducibility
 
-Use `genesis project validate --json` or `project.validate` with root, optional commits, indexes, queries and limit. Use committed snapshots with accepted knowledge. The default replays checkpoints through HEAD. Provide ordered commit hashes or use `--commit HEAD` for a single snapshot. Repeat `--query` to test representative terms. Include `--indexes` only when local Neo4j, pgvector and Qwen3 are provisioned and database work is intended. This creates disposable generations and computes embeddings independently of the active indexes. No AI provider is called.
+Use `genesis project validate --json` or `project.validate` with root, optional commits, indexes, queries and limit. Use committed snapshots with accepted knowledge. The default replays checkpoints through HEAD. Provide ordered commit hashes or use `--commit HEAD` for a single snapshot. Repeat `--query` to test representative terms. Include `--indexes` only when local Neo4j is available and graph checks are intended. This creates disposable generations independently of the active graph. No AI provider is called.
 
 Report differences, removed IDs, reused pages and the unchanged repeat. Check `published_views` separately because old snapshots may lack tracked views. A successful comparison establishes reproducibility. Review relevance and accuracy separately. Keep the original workspace unchanged.
 

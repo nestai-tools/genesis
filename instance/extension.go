@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // Graph is a view of one immutable projection and/or the additions belonging
@@ -30,7 +31,7 @@ type Provenance struct {
 
 type Node struct {
 	Aliases     []string          `json:"aliases,omitempty"`
-	Metadata    json.RawMessage   `json:"metadata,omitempty"`
+	Metadata    wire.Record       `json:"metadata,omitempty"`
 	ID          string            `json:"id"`
 	Type        string            `json:"type"`
 	Label       string            `json:"label"`

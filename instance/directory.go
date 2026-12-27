@@ -24,7 +24,7 @@ func (d Directory) List(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	defer dir.Close()
-	s, err := readState(dir, "", "instance.json")
+	s, err := readState(dir, "", "instance.gfb")
 	if errors.Is(err, ErrNotFound) {
 		return []string{}, nil
 	}
@@ -43,7 +43,7 @@ func (d Directory) Load(ctx context.Context, id string) (*State, error) {
 		return nil, err
 	}
 	defer dir.Close()
-	s, err := readState(dir, "", "instance.json")
+	s, err := readState(dir, "", "instance.gfb")
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func (d Directory) CompareAndSwap(ctx context.Context, rev int, s *State) error 
 		if d.NoGit {
 			ignore += "/*\n"
 		}
-		if err := workspace.InitStandalone(d.Root, d.NoGit, map[string]string{".gitignore": ignore, ".gitattributes": "/instance.json -text\n"}); err != nil {
+		if err := workspace.InitStandalone(d.Root, d.NoGit, map[string]string{".gitignore": ignore, ".gitattributes": "/instance.gfb -text\n"}); err != nil {
 			return err
 		}
 	}

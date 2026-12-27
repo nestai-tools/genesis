@@ -51,7 +51,7 @@ func prepareRevision(staging, input string, rev DocumentRevision, images int) er
 	if format != "pdf" && len(extraction.Fragments) == 0 && images == 0 {
 		return fmt.Errorf("%s: no readable text found", filepath.Base(input))
 	}
-	if err := writeJSON(filepath.Join(staging, "extraction.json"), extraction); err != nil {
+	if err := writeRecord(filepath.Join(staging, "extraction.gfb"), extraction); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(staging, "content.md"), []byte(markdown), 0o600)

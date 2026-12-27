@@ -1,6 +1,6 @@
 # Nawigacja po zatwierdzonej wiedzy
 
-Po zatwierdzeniu pierwszej propozycji otwórz `projections/index.md`. Dla starszego workspace uruchom raz `genesis project knowledge`. Nawigacja działa lokalnie. Przy luźnym zapytaniu `retrieve` i `context` mogą użyć lokalnego modelu do obliczenia wektora zapytania. [Polecenie `ask`](ask.md) korzysta z AI do planowania i przygotowania odpowiedzi. Żeby zlecić odpowiedź agentowi, użyj [genesis-navigate](../skills/genesis-navigate/SKILL.md), np. „Porównaj części i wskaż fragmenty, na których opierasz odpowiedź”.
+Po zatwierdzeniu pierwszej propozycji otwórz `projections/index.md`. Dla starszego workspace uruchom raz `genesis project knowledge`. Nawigacja działa lokalnie. `retrieve` i `context` korzystają z lokalnych plików lub aktualnego grafu Neo4j. Opcja `--markdown` wybiera bloki źródłowe z lokalnej projekcji Markdown. [Polecenie `ask`](ask.md) korzysta z AI do planowania i przygotowania odpowiedzi. Żeby zlecić odpowiedź agentowi, użyj [genesis-navigate](../skills/genesis-navigate/SKILL.md), np. „Porównaj części i wskaż fragmenty, na których opierasz odpowiedź”.
 
 ## Od hasła do źródła
 
@@ -67,7 +67,7 @@ genesis project knowledge
 genesis project knowledge --rebuild
 ```
 
-`--plan` oblicza zmiany w pamięci. Zwykła budowa wykorzystuje strony o niezmienionych danych i zależnościach. `--rebuild` przelicza wszystkie strony. Identyczny wynik pozostawia pliki i commit bez zmian. `changed` i `removed` zawierają ścieżki względem `projections/`. Plik `manifest.json` jest liczony osobno. Widoki odświeżają się razem z zatwierdzeniem wiedzy lub korektą tożsamości. Wymiana wydania wycofuje z projekcji odnośniki do dawnych sekcji. Wcześniejsze dowody pozostają dostępne. Po przebudowie struktury bieżącego wydania aktualizują się powiązania z sekcjami.
+`--plan` oblicza zmiany w pamięci. Zwykła budowa wykorzystuje strony o niezmienionych danych i zależnościach. `--rebuild` przelicza wszystkie strony. Identyczny wynik pozostawia pliki i commit bez zmian. `changed` i `removed` zawierają ścieżki względem `projections/`. Plik `manifest.gfb` jest liczony osobno. Widoki odświeżają się razem z zatwierdzeniem wiedzy lub korektą tożsamości. Wymiana wydania wycofuje z projekcji odnośniki do dawnych sekcji. Wcześniejsze dowody pozostają dostępne. Po przebudowie struktury bieżącego wydania aktualizują się powiązania z sekcjami.
 
 Nową książkę dodaj pod **osobnym ID**. Przeprowadź analizę struktury, analizę wiedzy, opcjonalną kontrolę wsteczną i przegląd. Zatwierdzenie zaktualizuje wspólne widoki. Sam import kolejnej książki pozostawia istniejące artefakty bez zmian.
 
@@ -103,4 +103,4 @@ func buildDirectory(ctx context.Context, root string) (projection.Generation, er
 }
 ```
 
-Przekaż poprzednią generację do kolejnego `Build`, aby wykorzystać pamięć podręczną. Wszystkie dane odczytywane przez renderer spoza zależności umieść w `Input`. Zmień `Version` po zmianie logiki renderowania. Host sam wybiera sposób publikacji własnych plików. CLI publikuje pięć podstawowych widoków (encje, relacje, wystąpienia, tematy i kontekst). Po analizie czasu i porównaniu źródeł dołącza także dostępne widoki chronologii i uzgodnień. [Silnik projekcji](../projection/build.go) definiuje manifest zależności, skrótów i liczników w `projections/manifest.json`. [Manifest dokumentu](GenesisSchemas/projection/README.md) dotyczy osobno każdego `documents/<id>/`.
+Przekaż poprzednią generację do kolejnego `Build`, aby wykorzystać pamięć podręczną. Wszystkie dane odczytywane przez renderer spoza zależności umieść w `Input`. Zmień `Version` po zmianie logiki renderowania. Host sam wybiera sposób publikacji własnych plików. CLI publikuje pięć podstawowych widoków (encje, relacje, wystąpienia, tematy i kontekst). Po analizie czasu i porównaniu źródeł dołącza także dostępne widoki chronologii i uzgodnień. [Silnik projekcji](../projection/build.go) definiuje manifest zależności, skrótów i liczników w `projections/manifest.gfb`. [Manifest dokumentu](GenesisSchemas/projection/README.md) dotyczy osobno każdego `documents/<id>/`.

@@ -2,13 +2,12 @@ package indexes
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 // The receipt always identifies a fresh logical generation. A slot contains
@@ -62,8 +61,8 @@ func (g *Graph) reserve(ctx context.Context, s State, rebuild bool) (State, bool
 }
 
 // Recycle is invoked only by RecordPublication after verifying that no
-// checkout references the superseded generation. Keep one spare during a
-// series of reviews. Its temporary ID is visible to normal garbage collection.
+// checkout references the superseded generation. Keep one spare per pool.
+// Its temporary ID is visible to normal garbage collection.
 func (r *Runtime) Recycle(ctx context.Context, s State) error {
 	if s.Generation == "" {
 		return nil
@@ -80,9 +79,6 @@ func (r *Runtime) Recycle(ctx context.Context, s State) error {
 	if len(rows) == 0 {
 		return r.Drop(ctx, s)
 	}
-	if r.vectors != nil {
-		return r.vectors.Drop(ctx, s)
-	}
 	return nil
 }
 
@@ -91,21 +87,27 @@ func (r *Runtime) Recycle(ctx context.Context, s State) error {
 // adjacency list. The edge hash includes direction, evidence and duplicates.
 type graphStamp struct{ node, links string }
 
-func stamps(d *Dataset) map[string]graphStamp {
+func stamps(d *Dataset) (map[string]graphStamp, error) {
 	out := make(map[string]graphStamp, len(d.Nodes))
 	adjacency := map[string][]string{}
 	for _, e := range d.Edges {
-		raw, _ := json.Marshal(e)
-		adjacency[e.From] = append(adjacency[e.From], string(raw))
+		h, err := wire.Digest(e)
+		if err != nil {
+			return nil, err
+		}
+		adjacency[e.From] = append(adjacency[e.From], h)
 	}
 	for _, n := range d.Nodes {
 		n.Text = "" // text is not stored in Neo4j
-		raw, _ := json.Marshal(n)
+		h, err := wire.Digest(n)
+		if err != nil {
+			return nil, err
+		}
 		edges := adjacency[n.ID]
 		slices.Sort(edges)
-		out[n.ID] = graphStamp{Hash(string(raw)), Hash(strings.Join(edges, "\n"))}
+		out[n.ID] = graphStamp{h, Hash(strings.Join(edges, "\n"))}
 	}
-	return out
+	return out, nil
 }
 
 type graphChanges struct {
@@ -136,21 +138,29 @@ func changes(d *Dataset, old, next map[string]graphStamp) graphChanges {
 	return delta
 }
 
-func (g *Graph) patch(ctx context.Context, slot State, d *Dataset, next map[string]graphStamp) (graphChanges, error) {
+func (g *Graph) fingerprints(ctx context.Context, slot State) (map[string]graphStamp, error) {
 	rows, err := g.rawQuery(ctx, slot, `MATCH (n:Genesis {space:$space,generation:$gen})
  RETURN n.id,n.fingerprint,n.outgoing`, nil)
 	if err != nil {
-		return graphChanges{}, err
+		return nil, err
 	}
 	old := make(map[string]graphStamp, len(rows))
 	for _, r := range rows {
 		id, ok := r.Values[0].(string)
 		if !ok {
-			return graphChanges{}, errors.New("invalid recycled Neo4j node")
+			return nil, errors.New("invalid recycled Neo4j node")
 		}
 		node, _ := r.Values[1].(string)
 		links, _ := r.Values[2].(string)
 		old[id] = graphStamp{node, links}
+	}
+	return old, nil
+}
+
+func (g *Graph) patch(ctx context.Context, slot State, d *Dataset, next map[string]graphStamp) (graphChanges, error) {
+	old, err := g.fingerprints(ctx, slot)
+	if err != nil {
+		return graphChanges{}, err
 	}
 	delta := changes(d, old, next)
 	for _, op := range []struct {
@@ -170,4 +180,71 @@ func (g *Graph) patch(ctx context.Context, slot State, d *Dataset, next map[stri
 		}
 	}
 	return delta, nil
+}
+
+// The first update has no retired slot yet. Copy unchanged properties and
+// outgoing links inside the database so only changed records traverse Bolt.
+// Later updates normally patch a retired slot in place. Copy links AFTER all
+// new nodes exist, since an unchanged edge can point at a renamed target.
+type graphSeed struct {
+	base         string
+	nodes, links []string
+}
+
+func (g *Graph) seed(ctx context.Context, slot State, d *Dataset, next map[string]graphStamp) (graphSeed, graphChanges, error) {
+	var seed graphSeed
+	base := *d.Base
+	if base.Format != Format || base.Generation == "" || base.Space != slot.Space || base.Pool != slot.Pool || base.Backend != slot.Backend {
+		return seed, graphChanges{}, errors.New("mismatched graph base")
+	}
+	base, err := g.physical(ctx, base)
+	if err != nil {
+		return seed, graphChanges{}, err
+	}
+	old, err := g.fingerprints(ctx, base)
+	if err != nil {
+		return seed, graphChanges{}, err
+	}
+	seed.base = base.Generation
+	for _, n := range d.Nodes {
+		if old[n.ID] == next[n.ID] {
+			seed.nodes = append(seed.nodes, n.ID)
+		}
+		if old[n.ID].links == next[n.ID].links && next[n.ID].links != emptyLinks {
+			seed.links = append(seed.links, n.ID)
+		}
+	}
+	return seed, changes(d, old, next), nil
+}
+
+var emptyLinks = Hash("")
+
+const copyNodes = `UNWIND $ids AS id
+ MATCH (a:Genesis {space:$space,generation:$base,id:id})
+ CREATE (n:Genesis) SET n=a{.*, generation:$gen} RETURN count(n)`
+const copyLinks = `UNWIND $ids AS id
+ MATCH (a:Genesis {space:$space,generation:$base,id:id})-[e:LINK]->(b:Genesis {space:$space,generation:$base})
+ MATCH (x:Genesis {space:$space,generation:$gen,id:id})
+ MATCH (y:Genesis {space:$space,generation:$gen,id:b.id})
+ CREATE (x)-[r:LINK]->(y) SET r=properties(e) RETURN count(r)`
+
+func (g *Graph) copyBatches(ctx context.Context, slot State, d *Dataset, base string, ids []string, query string, advance func(int)) error {
+	for batch := range slices.Chunk(ids, 1000) {
+		if err := d.checkpoint(ctx); err != nil {
+			return err
+		}
+		rows, err := g.rawQuery(ctx, slot, query, params{"base": base, "ids": batch})
+		if err != nil {
+			return err
+		}
+		if len(rows) != 1 {
+			return errors.New("unexpected graph copy count")
+		}
+		count, ok := rows[0].Values[0].(int64)
+		if !ok || count < 0 {
+			return errors.New("invalid graph copy count")
+		}
+		advance(int(count))
+	}
+	return nil
 }

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const temporalPackBytes = 40000
@@ -111,7 +113,7 @@ func (j *temporalJob) commit(c *temporalCache, keys map[*temporalGroup]string) {
 		*j.targets[0] = j.input
 	}
 	for _, g := range j.targets {
-		raw, _ := json.Marshal(g.claims())
+		raw, _ := wire.Marshal(g.claims())
 		c.write(keys[g], raw)
 	}
 }

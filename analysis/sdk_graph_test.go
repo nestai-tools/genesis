@@ -32,10 +32,22 @@ func TestScopedGraphDirectionProofsAndSelection(t *testing.T) {
 	if links["inferred"] != "a/d/inferred" || links["supported"] != "inferred/p/" || links["relation"] != "b/a/p" {
 		t.Fatal(d.Edges)
 	}
-	graphs, vectors := datasetKey("neo4j", d), datasetKey("pgvector", d)
+	key := func() string {
+		t.Helper()
+		k, err := datasetKey(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	graphs := key()
+	d.Nodes[0].Text = "different full text"
+	if key() != graphs {
+		t.Fatal("changing source text alone invalidated graph metadata")
+	}
 	d.Edges[0].Predicate = "moved"
-	if datasetKey("neo4j", d) == graphs || datasetKey("pgvector", d) != vectors {
-		t.Fatal("wrong backend invalidation")
+	if key() == graphs {
+		t.Fatal("edge change did not invalidate graph")
 	}
 	filters := map[string][]projection.Filter{"cards": {{Types: scope.Types, Fields: []string{"label"}}}}
 	selected, err := v.projectionValues([]string{"cards"}, filters)

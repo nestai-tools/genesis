@@ -5,26 +5,26 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
 // Reconstruct both projections from immutable deltas. A split needs the
 // original references and any records that compact() removed during a merge.
 func overrideReview(ctx context.Context, dir *os.Root, lock *workspace.RevisionLock, out Review, d delta, opt ReviewOptions) (Review, error) {
-	paths, err := fs.Glob(dir.FS(), "knowledge/accepted/*.json")
+	paths, err := wire.Glob(dir, "knowledge/accepted/*.gfb")
 	if err != nil {
 		return Review{}, err
 	}
 	logs := make([]DecisionLog, 0, len(paths))
 	for _, path := range paths {
-		id := strings.TrimSuffix(filepath.Base(path), ".json")
+		id := strings.TrimSuffix(filepath.Base(path), ".gfb")
 		if !changeID.MatchString(id) {
 			return Review{}, fmt.Errorf("unexpected receipt %s", path)
 		}
@@ -81,7 +81,7 @@ func overrideReview(ctx context.Context, dir *os.Root, lock *workspace.RevisionL
 	// today's documents. PublishKnowledge checks Git for local edits.
 	for _, a := range before.Artifacts {
 		path := "knowledge/artifacts/" + a.ID + ".md"
-		card, err := dir.ReadFile(path)
+		card, err := wire.Read(dir, path)
 		if err != nil {
 			return Review{}, err
 		}
@@ -91,13 +91,18 @@ func overrideReview(ctx context.Context, dir *os.Root, lock *workspace.RevisionL
 		}
 		previous[path] = card
 	}
-	receipt := "knowledge/accepted/" + out.Change + ".json"
-	previous[receipt], err = dir.ReadFile(receipt)
+	receipt := "knowledge/accepted/" + out.Change + ".gfb"
+	original, err := wire.Read(dir, receipt)
 	if err != nil {
 		return Review{}, err
 	}
+	previous[wire.PriorName(receipt, original)] = original
 	if out.Audit != "" {
-		previous[out.Audit] = out.markdown(d)
+		audit := out.markdown(d)
+		if !wire.IsFrame(original) {
+			audit = bytes.Replace(audit, []byte("[Zapis FlatBuffers]("+out.Change+".gfb)"), []byte("[Zapis JSON]("+out.Change+".json)"), 1)
+		}
+		previous[out.Audit] = audit
 	} else {
 		// Old receipts stored just the map. Only expose previously adjudicated IDs.
 		local := map[string]bool{}

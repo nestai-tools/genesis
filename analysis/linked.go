@@ -2,13 +2,11 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
-	"unicode/utf8"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
-	"github.com/nestai-tools/genesis/projection"
 )
 
 // A workspace UUID qualifies every hit. Identical document or artifact IDs
@@ -142,8 +140,8 @@ func (scope questionScope) snapshot() string {
 	for _, w := range scope {
 		all = append(all, []string{w.member.Name, w.member.WorkspaceID, w.member.InstanceID, w.view.Snapshot})
 	}
-	data, _ := json.Marshal(all)
-	return digest(data)
+	key, _ := wire.Digest(all)
+	return key
 }
 
 func (scope questionScope) catalog() []string {
@@ -188,8 +186,7 @@ func (scope questionScope) selectLinked(plans []passageSelection, budget int) ([
 				b := queues[i][0]
 				queues[i] = queues[i][1:]
 				b.Number = len(blocks) + 1
-				data, _ := json.Marshal(b)
-				cost := utf8.RuneCount(data)
+				cost := b.promptRunes()
 				if len(blocks) > 0 {
 					cost++
 				}
@@ -206,8 +203,7 @@ func (scope questionScope) selectLinked(plans []passageSelection, budget int) ([
 	if len(blocks) == 0 {
 		return nil, 0, total
 	}
-	data, _ := json.Marshal(blocks)
-	return blocks, projection.Tokens(string(data)), total - len(blocks)
+	return blocks, (size + 3) / 4, total - len(blocks)
 }
 
 func (scope questionScope) verify(blocks []passage) error {

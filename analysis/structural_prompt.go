@@ -1,8 +1,9 @@
 package analysis
 
 import (
-	"encoding/json"
 	"slices"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const structuralLocalGuide = `
@@ -169,7 +170,7 @@ type structuralVerdict struct {
 
 func (refs *localRefs) structuralVotes(raw []byte, count int) (map[string]structuralVerdict, error) {
 	var reply struct{ Verdicts []structuralVerdict }
-	if err := json.Unmarshal(raw, &reply); err != nil {
+	if err := wire.Decode(raw, &reply); err != nil {
 		return nil, err
 	}
 	if len(reply.Verdicts) != count {

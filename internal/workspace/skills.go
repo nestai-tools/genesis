@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/skills"
 )
 
@@ -35,10 +36,10 @@ func installSkills(root string, changed *[]string, first bool) error {
 	if err := acquireLock(lock); err != nil {
 		return err
 	}
-	const receipt = ".genesis/skills.json"
+	const receipt = ".genesis/skills.gfb"
 	hashes := map[string]string{}
-	if data, err := dir.ReadFile(receipt); err == nil {
-		if err := json.Unmarshal(data, &hashes); err != nil || hashes == nil {
+	if data, err := wire.Read(dir, receipt); err == nil {
+		if err := wire.Decode(data, &hashes); err != nil || hashes == nil {
 			return fmt.Errorf("invalid %s", receipt)
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -96,9 +97,9 @@ func installSkills(root string, changed *[]string, first bool) error {
 			}
 		}
 	}
-	data, err := json.MarshalIndent(hashes, "", "  ")
+	data, err := wire.Marshal(hashes)
 	if err != nil {
 		return err
 	}
-	return Publish(dir, receipt, append(data, '\n'), false)
+	return Publish(dir, receipt, data, false)
 }

@@ -129,7 +129,7 @@ func TestProjectionPreservesExistingFiles(t *testing.T) {
 	if files, err := os.ReadDir(outside); err != nil || len(files) != 0 {
 		t.Fatal("escaped workspace")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "manifest.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "manifest.gfb")); !os.IsNotExist(err) {
 		t.Fatal("published partial view")
 	}
 }

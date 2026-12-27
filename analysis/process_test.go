@@ -211,7 +211,7 @@ func TestFirstAcceptedRevisionCanBeR2(t *testing.T) {
 	if _, err := analysis.KnowledgeDelta(ctx, root, opts, nil); err == nil {
 		t.Fatal("accepted obsolete first-revision ticket")
 	}
-	files, err := filepath.Glob(filepath.Join(root, "knowledge/deltas/*/report.json"))
+	files, err := filepath.Glob(filepath.Join(root, "knowledge/deltas/*/report.gfb"))
 	if err != nil || len(files) > 0 {
 		t.Fatal(files, err)
 	}

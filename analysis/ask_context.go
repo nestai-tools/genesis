@@ -2,12 +2,8 @@ package analysis
 
 import (
 	"cmp"
-	"encoding/json"
 	"slices"
 	"strings"
-	"unicode/utf8"
-
-	"github.com/nestai-tools/genesis/projection"
 )
 
 // Only the numbered text and its context are sent to the model. The address
@@ -20,10 +16,11 @@ type passage struct {
 	Section                   string            `json:"section"`
 	Block                     int               `json:"block"`
 	Text                      string            `json:"text"`
+	Draft                     bool              `json:"draft,omitempty"`
 	Facts                     []string          `json:"facts,omitempty"`
 	participants              map[string]string // approved artifact IDs and labels in this source block
 	page                      int
-	path, sha                 string
+	path, sha, structureSHA   string
 	revision, fragment, start int
 }
 
@@ -209,8 +206,7 @@ func (scope questionScope) askBudget(plans []passageSelection, terms int) int {
 			b.Number = len(seen)
 			b.Facts = plan.facts[k]
 			b.Workspace, b.WorkspaceID = scope[i].member.Name, scope[i].member.WorkspaceID
-			data, _ := json.Marshal(b)
-			firstCost += projection.Tokens(string(data) + ",")
+			firstCost += (b.promptRunes() + 1 + 3) / 4
 			if firstCost >= maxAskBudget {
 				return maxAskBudget
 			}
@@ -241,8 +237,7 @@ func (s passageSelection) selectPassages(budget int) ([]passage, int, int) {
 				seen[key] = true
 				p.Number = len(out) + 1
 				p.Facts = s.facts[key]
-				data, _ := json.Marshal(p)
-				extra := utf8.RuneCount(data)
+				extra := p.promptRunes()
 				if len(out) > 0 {
 					extra++
 				}
@@ -262,8 +257,7 @@ func (s passageSelection) selectPassages(budget int) ([]passage, int, int) {
 	}
 	tokens := 0
 	if len(out) > 0 {
-		data, _ := json.Marshal(out)
-		tokens = projection.Tokens(string(data))
+		tokens = (size + 3) / 4
 	}
 	return out, tokens, len(seen) - len(out)
 }
@@ -350,8 +344,7 @@ func (v *View) inferenceHints(blocks []passage, tokens, budget int) ([]inference
 		if len(h.Sources) != len(f.sources) {
 			continue
 		}
-		data, _ := json.Marshal(h)
-		cost := projection.Tokens(string(data) + ",")
+		cost := (h.promptRunes() + 1 + 3) / 4
 		if len(hints) == 0 {
 			cost += 1
 		}

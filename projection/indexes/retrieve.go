@@ -9,6 +9,10 @@ import (
 )
 
 type Hit struct {
+	Page        int `json:"page,omitempty"`
+	Fragment    int `json:"fragment,omitempty"`
+	Start       int `json:"start_byte,omitempty"`
+	End         int `json:"end_byte,omitempty"`
 	rank        int
 	AssertionID string   `json:"assertion_id,omitempty"`
 	Statements  []string `json:"-"`
@@ -72,62 +76,22 @@ func entryKeys(n Node) []string {
 	return keys
 }
 
-// SearchProvider returns independent top lists, sorted by descending score.
-// Implementations must scope both lists to the receipt and draft policy before
-// applying the limit. The caller owns fusion, ranking and evidence resolution.
-type SearchProvider interface {
-	Candidates(context.Context, State, string, int, bool) (Candidates, error)
-}
-
-type Candidates struct {
-	Lexical []Hit
-	Vector  []Hit
-}
-
-// Retriever can be used with a different candidate provider without changing
-// graph navigation, the ranking policy or the public result format.
-type Retriever struct {
-	Index SearchProvider
-	Graph *Graph
-}
-
 func (r *Runtime) Search(ctx context.Context, s State, q string, limit int, draft bool) ([]Hit, error) {
-	retriever := Retriever{Graph: r.graph}
-	if r.vectors != nil {
-		retriever.Index = r.vectors
-	}
-	return retriever.Search(ctx, s, q, limit, draft)
-}
-
-func (r Retriever) Search(ctx context.Context, s State, q string, limit int, draft bool) ([]Hit, error) {
 	if strings.TrimSpace(q) == "" || limit < 1 || limit > 200 {
 		return nil, fmt.Errorf("require a query and a limit 1..200")
 	}
-	var seeds []Hit
-	var err error
-	if r.Graph != nil {
-		seeds, err = r.Graph.lookup(ctx, s, q, limit, draft)
-		if err != nil {
-			return nil, err
-		}
+	seeds, err := r.graph.lookup(ctx, s, q, limit, draft)
+	if err != nil {
+		return nil, err
 	}
 	// A full label, alias or UUID is unambiguous. A name inside a
 	// question still needs evidence matching the rest of the question.
 	if len(seeds) > 0 && seeds[0].rank >= 3 {
 		best := seeds[0].rank
 		seeds = slices.DeleteFunc(seeds, func(h Hit) bool { return h.rank < best })
-	} else if r.Index != nil {
-		found, e := r.Index.Candidates(ctx, s, q, max(50, limit), draft)
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if e != nil && len(seeds) == 0 {
-			return nil, e
-		}
-		seeds = rerank(q, found, seeds, draft)
 	}
 	seeds = uniqueHits(seeds, limit)
-	if r.Graph == nil || len(seeds) == 0 {
+	if len(seeds) == 0 {
 		return seeds, nil
 	}
 	var anchors []Hit
@@ -139,7 +103,7 @@ func (r Retriever) Search(ctx context.Context, s State, q string, limit int, dra
 	if len(anchors) == 0 {
 		return seeds, nil
 	}
-	related, err := r.Graph.expand(ctx, s, anchors, limit, draft)
+	related, err := r.graph.expand(ctx, s, anchors, limit, draft)
 	if err != nil {
 		return nil, err
 	}
@@ -236,4 +200,18 @@ func (d *Dataset) Lookup(q string, limit int, draft bool) []Hit {
 		}
 	}
 	return mergeHits(seeds, blocks, limit)
+}
+
+// Collapse multiple claims about one block only after scoring them. A claim
+// can locate evidence but must never become the text of that evidence.
+func sourceHit(h Hit) Hit {
+	if h.Kind == "assertion" {
+		h.AssertionID = h.ID
+		h.ID = fmt.Sprintf("block:%s:%d", h.Doc, h.Block)
+		h.Kind, h.Label, h.Text = "block", "", ""
+	}
+	if h.Kind == "block" && h.Label == "" {
+		h.Label = fmt.Sprintf("%s · %d", h.Doc, h.Block)
+	}
+	return h
 }

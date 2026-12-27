@@ -31,6 +31,6 @@ Przed oznaczeniem `conflict` trzeba wskazać dwa twierdzenia, które nie mogą b
 
 ## Kontrola wyniku
 
-Każdy wpis `cases` przechowuje UUID porównania, podmiotu i obu rekordów, pewność oraz historię decyzji. `knowledge/reconcile/<snapshot_sha256>/index.md` zawiera oba cytaty i odsyłacze do źródeł, a obok znajduje się `report.json`. Wynik CLI `--json` udostępnia też słownik `facts`. W `projections/reconcile/index.md` widać aktualne decyzje z pominięciem `unrelated`. [Ask](../../ask.md) może cytować obie strony wraz z oznaczeniem decyzji.
+Każdy wpis `cases` przechowuje UUID porównania, podmiotu i obu rekordów, pewność oraz historię decyzji. `knowledge/reconcile/<snapshot_sha256>/index.md` zawiera oba cytaty i odsyłacze do źródeł, a obok znajduje się `report.gfb`. Wynik CLI `--json` udostępnia też słownik `facts`. W `projections/reconcile/index.md` widać aktualne decyzje z pominięciem `unrelated`. [Ask](../../ask.md) może cytować obie strony wraz z oznaczeniem decyzji.
 
 Korekta `--override` używa UUID porównania i wymaga `--reason`. Zachowuje obie wersje źródłowe i wcześniejsze decyzje. Genesis wybiera raport według stanu zatwierdzonej wiedzy i zbioru przyjętych zdarzeń. Gdy stan się zmieni, `process --reconcile` ponownie sprawdza potrzebę porównań. Przy braku par komenda samodzielna zwraca `no_candidates`. Zadania dla zewnętrznego agenta obsługują `--prepare` oraz `--submit odpowiedz.json --ticket TOKEN`.

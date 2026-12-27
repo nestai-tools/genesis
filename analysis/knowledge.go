@@ -1,37 +1,19 @@
 package analysis
 
 import (
-	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func loadArtifacts(dir *os.Root) ([]artifact, error) {
-	paths, err := fs.Glob(dir.FS(), "knowledge/artifacts/*.json")
-	if err != nil {
-		return nil, err
-	}
-	var known []artifact
-	for _, path := range paths {
-		data, err := dir.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		var a artifact
-		if err := validate("artifact", data, &a); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		if path != "knowledge/artifacts/"+a.ID+".json" {
-			return nil, fmt.Errorf("artifact filename does not match id in %s", path)
-		}
-		known = append(known, a)
-	}
-	return known, nil
+	return records[artifact](dir, "artifact", "artifacts")
 }
+
+const candidateLimit = 40
 
 // Limit the context. Prefer label/alias matches, then recent candidates.
 // Matching is a hint only. The model must explicitly reference an ID.
@@ -39,7 +21,7 @@ func candidates(known []artifact, text string) []artifact {
 	text = strings.ToLower(text)
 	selected := []artifact{}
 	for _, matches := range []bool{true, false} {
-		for i := len(known) - 1; i >= 0 && len(selected) < 40; i-- {
+		for i := len(known) - 1; i >= 0 && len(selected) < candidateLimit; i-- {
 			a := known[i]
 			hit := strings.Contains(text, strings.ToLower(a.Label))
 			for _, alias := range a.Aliases {
@@ -78,7 +60,7 @@ type proposal struct {
 
 func (d *delta) extend(s *source, batch []block, known []artifact, ticket string, data []byte, ids map[string]string) error {
 	var p proposal
-	if err := json.Unmarshal(data, &p); err != nil {
+	if err := wire.Decode(data, &p); err != nil {
 		return err
 	}
 	// Replaying the same validated task and response yields the same identifiers.

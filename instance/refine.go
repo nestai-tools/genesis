@@ -24,7 +24,7 @@ func (e Engine) RefinementFocus(ctx context.Context, id, path string) (string, s
 		return "", "", err
 	}
 	owner, err := workspace.ProjectID(e.Root)
-	if err != nil || owner == "" || s.Workspace != owner || hash(s.Definition) != s.DefinitionSHA {
+	if err != nil || owner == "" || s.Workspace != owner || !s.validDefinition() {
 		return "", "", errors.New("invalid instance or workspace")
 	}
 	f, err := s.Definition.field(path)
@@ -39,7 +39,7 @@ func (e Engine) RefinementFocus(ctx context.Context, id, path string) (string, s
 	focus := ""
 	for _, ref := range f.Sources {
 		file, key, ok := strings.Cut(ref, "#")
-		if !ok || file != "catalog.json" && file != "fields.json" {
+		if !ok || file != "catalog.gfb" && file != "fields.gfb" && file != "catalog.json" && file != "fields.json" {
 			continue
 		}
 		if _, err := src.read(ref); err != nil {
@@ -51,7 +51,7 @@ func (e Engine) RefinementFocus(ctx context.Context, id, path string) (string, s
 		focus = key
 	}
 	if focus == "" {
-		return "", "", errors.New("field needs a catalog.json#id or fields.json#id source")
+		return "", "", errors.New("field needs a catalog.gfb#id or fields.gfb#id source")
 	}
 	return focus, s.Release.Snapshot, nil
 }

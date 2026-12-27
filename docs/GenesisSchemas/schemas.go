@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/xeipuuv/gojsonschema"
 )
 
@@ -54,7 +55,7 @@ func Response(stage string) (json.RawMessage, error) {
 		return files.ReadFile(stage + "/response.schema.json")
 	case "structural-global-verify", "structural-discovery-review", "temporal-discovery-review":
 		return files.ReadFile("temporal-review/response.schema.json")
-	case "schema-global-review", "schema-discovery", "schema-review", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "reconcile":
+	case "schema-global-review", "schema-discovery", "schema-review", "research-plan", "research-verify", "ask-plan", "ask-hybrid-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "reconcile":
 		return files.ReadFile(stage + "/response.schema.json")
 	case "structure":
 		return files.ReadFile("structure/response.schema.json")
@@ -102,7 +103,7 @@ var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 		}
 		out[name] = schema
 	}
-	for _, stage := range []string{"schema-combined-review", "structure-scan", "discovery-pack", "structural-global-review", "structural-global-verify", "structural-discovery", "structural-discovery-review", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "instance-ask", "instance-generate", "instance-suggest", "projection-design", "projection-enhance", "projection-review", "schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
+	for _, stage := range []string{"schema-combined-review", "structure-scan", "discovery-pack", "structural-global-review", "structural-global-verify", "structural-discovery", "structural-discovery-review", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "instance-ask", "instance-generate", "instance-suggest", "projection-design", "projection-enhance", "projection-review", "schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask-hybrid-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
 		data, err := Response(stage)
 		if err != nil {
 			return nil, err
@@ -126,6 +127,12 @@ type Violation struct {
 func (v *Violation) Error() string { return v.message }
 
 func Validate(name string, data []byte) error {
+	return Decode(name, data, nil)
+}
+
+// Decode validates a complete record before filling dst. A FlatBuffer is
+// verified once even when both schema validation and a typed view are needed.
+func Decode(name string, data []byte, dst any) error {
 	all, err := compiled()
 	if err != nil {
 		return err
@@ -134,10 +141,24 @@ func Validate(name string, data []byte) error {
 	if schema == nil {
 		return fmt.Errorf("unknown schema %q", name)
 	}
-	if !json.Valid(data) {
-		return fmt.Errorf("invalid %s JSON", name)
+	var loader gojsonschema.JSONLoader
+	var record wire.Element
+	if wire.IsFrame(data) {
+		if err := wire.Unmarshal(data, &record); err != nil {
+			return err
+		}
+		value, err := record.SchemaValue()
+		if err != nil {
+			return err
+		}
+		loader = gojsonschema.NewRawLoader(value)
+	} else {
+		if !json.Valid(data) {
+			return fmt.Errorf("invalid %s JSON", name)
+		}
+		loader = gojsonschema.NewBytesLoader(data)
 	}
-	result, err := schema.Validate(gojsonschema.NewBytesLoader(data))
+	result, err := schema.Validate(loader)
 	if err != nil {
 		return err
 	}
@@ -155,5 +176,11 @@ func Validate(name string, data []byte) error {
 		}
 		return &Violation{Field: field, Rule: first.Type(), message: fmt.Sprintf("%s: %s", name, first)}
 	}
-	return nil
+	if dst == nil {
+		return nil
+	}
+	if record.Valid() {
+		return record.Decode(dst, false)
+	}
+	return json.Unmarshal(data, dst)
 }

@@ -7,7 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/skills"
 )
@@ -45,8 +46,8 @@ func openTemporalCache(root, snapshot string, settings Settings) (*temporalCache
 }
 
 func temporalCheckpoint(dir *os.Root, ticket string) bool {
-	for _, suffix := range []string{".json", ".split", ".partial"} {
-		if _, err := dir.Stat(".genesis/analysis/" + ticket + suffix); err == nil {
+	for _, suffix := range []string{".gfb", ".split", ".partial"} {
+		if _, err := wire.Stat(dir, ".genesis/analysis/"+ticket+suffix); err == nil {
 			return true
 		}
 	}
@@ -70,8 +71,8 @@ func (c *temporalCache) checkpoint(g temporalGroup) bool {
 }
 
 type temporalMemo struct {
-	Data     json.RawMessage `json:"data"`
-	Checksum string          `json:"checksum"`
+	Data     []byte `json:"data"`
+	Checksum string `json:"checksum"`
 }
 
 func (c *temporalCache) read(key string) []byte {
@@ -79,8 +80,8 @@ func (c *temporalCache) read(key string) []byte {
 		return nil
 	}
 	var memo temporalMemo
-	raw, err := c.dir.ReadFile(".genesis/analysis/" + key + ".temporal")
-	if err != nil || json.Unmarshal(raw, &memo) != nil || memo.Checksum != refinementHash(key, memo.Data) {
+	raw, err := wire.Read(c.dir, ".genesis/analysis/"+key+".temporal")
+	if err != nil || wire.Decode(raw, &memo) != nil || memo.Checksum != digest(append([]byte(key), memo.Data...)) {
 		return nil
 	}
 	return memo.Data
@@ -90,7 +91,7 @@ func (c *temporalCache) write(key string, data []byte) {
 	if key == "" {
 		return
 	}
-	raw, err := json.Marshal(temporalMemo{data, refinementHash(key, json.RawMessage(data))})
+	raw, err := wire.Marshal(temporalMemo{data, digest(append([]byte(key), data...))})
 	if err == nil {
 		// The original validated ticket remains available if this index is lost.
 		_ = workspace.Publish(c.dir, ".genesis/analysis/"+key+".temporal", raw, false)
@@ -150,7 +151,7 @@ func (c *temporalCache) restoreReview(g *temporalGroup) bool {
 	}
 	var votes temporalVotes
 	ids := g.decisionIDs()
-	if json.Unmarshal(raw, &votes) != nil || len(votes.Verdicts) != len(ids) {
+	if wire.Decode(raw, &votes) != nil || len(votes.Verdicts) != len(ids) {
 		return false
 	}
 	for i, id := range ids {
@@ -159,7 +160,7 @@ func (c *temporalCache) restoreReview(g *temporalGroup) bool {
 		}
 		votes.Verdicts[i].ID = id
 	}
-	raw, _ = json.Marshal(votes)
+	raw, _ = wire.Marshal(votes)
 	return g.review(raw) == nil
 }
 
@@ -173,7 +174,7 @@ func (c *temporalCache) saveReview(g temporalGroup) {
 		v := history[0]
 		votes.Verdicts = append(votes.Verdicts, temporalVerdict{strconv.Itoa(len(votes.Verdicts) + 1), v.Decision, v.Reason})
 	}
-	data, _ := json.Marshal(votes)
+	data, _ := wire.Marshal(votes)
 	c.write(c.key(g), data)
 }
 

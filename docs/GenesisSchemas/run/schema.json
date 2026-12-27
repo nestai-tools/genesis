@@ -4,7 +4,8 @@
   "type": "object",
   "dependencies": {
     "simple": {"properties": {"stage": {"const": "knowledge"}}},
-    "fallback": {"properties": {"stage": {"const": "knowledge"}}}
+    "fallback": {"properties": {"stage": {"const": "knowledge"}}},
+    "reused_from": {"properties": {"stage": {"const": "knowledge"}}}
   },
   "properties": {
     "schema": {
@@ -16,6 +17,7 @@
     },
     "domain_schema_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "simple": {"$ref": "#/properties/fallback"},
+    "reused_from": {"$ref": "#/properties/fallback"},
     "fallback": {
       "type": "object",
       "properties": {

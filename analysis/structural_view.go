@@ -1,12 +1,13 @@
 package analysis
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 type structuralNode struct {
@@ -218,17 +219,17 @@ func (n structuralNode) markdown() []byte {
 
 func (v *View) structuralFiles(dir *os.Root, files, prev map[string][]byte) error {
 	for _, n := range v.structural.nodes {
-		raw, err := json.MarshalIndent(n.source.evidence, "", "  ")
+		raw, err := wire.Marshal(n.source.evidence)
 		if err != nil {
 			return err
 		}
-		files["knowledge/structural-discovery/evidence/"+n.source.ID+".json"] = append(raw, '\n')
+		files["knowledge/structural-discovery/evidence/"+n.source.ID+".gfb"] = raw
 		files[n.Card] = n.markdown()
 	}
 	return v.inferenceCards(dir, files, prev)
 }
 func (v *View) structuralMarkdown(out *strings.Builder, history func(string, []Judgment), cite func(*Citation)) {
-	fmt.Fprintf(out, "# Structural Discovery · %d\n\n[Indeks wiedzy](../../index.md) · [Raport](report.json)\n", len(v.Structural.Findings))
+	fmt.Fprintf(out, "# Structural Discovery · %d\n\n[Indeks wiedzy](../../index.md) · [Raport](report.gfb)\n", len(v.Structural.Findings))
 	if g := v.Structural.Global; g != nil {
 		fmt.Fprintf(out, "\n## Global Structural Review\n\n%s\n", plain(g.Summary))
 		for _, e := range g.Changes {

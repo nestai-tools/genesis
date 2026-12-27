@@ -2,7 +2,7 @@
 
 ## Projekcje wiedzy w workspace
 
-`genesis project knowledge` tworzy `projections/index.md` oraz `projections/manifest.json` w formacie `genesis.projections/v1`. Dane pochodzą z zatwierdzonych artefaktów, dowodów, decyzji i struktury dokumentów mających aktualne cytaty. Dla każdej strony w `resources` kluczem jest względna ścieżka Markdown. [Przykłady użycia i rozszerzenia](../../navigation.md).
+`genesis project knowledge` tworzy `projections/index.md` oraz `projections/manifest.gfb` w formacie `genesis.projections/v1`. Dane pochodzą z zatwierdzonych artefaktów, dowodów, decyzji i struktury dokumentów mających aktualne cytaty. Dla każdej strony w `resources` kluczem jest względna ścieżka Markdown. [Przykłady użycia i rozszerzenia](../../navigation.md).
 
 | Pole | Znaczenie |
 | --- | --- |
@@ -26,8 +26,8 @@ Otwórz `documents/<id>/index.md` w katalogu workspace. Pole `index` w wyniku ak
 | `index.md` | Tytuły, opisy, tematy, zakresy, koszt odczytu i linki do sekcji, pełnego tekstu, `structure.json`, manifestu oraz raportu |
 | `sections/0001.md` | Fragmenty tekstu z adresami i linkiem do znormalizowanego źródła |
 | `content.md` albo `extraction.json` | Lokalna kopia tekstu właściwego wydania dla linków z sekcji po zmianie aktywnej rewizji |
-| `manifest.json` | `genesis.edp/v1`, przebieg, skrót struktury, bloki, sekcje z polami `path` oraz `estimated_tokens` i mapa `files` ze skrótami SHA-256 pozostałych wygenerowanych plików |
-| `validation.json` | Pokrycie tekstu, liczba bloków, sekcji i fragmentów oraz SHA-256 struktury |
+| `manifest.gfb` | `genesis.edp/v1`, przebieg, skrót struktury, bloki, sekcje z polami `path` oraz `estimated_tokens` i mapa `files` ze skrótami SHA-256 pozostałych wygenerowanych plików |
+| `validation.gfb` | Pokrycie tekstu, liczba bloków, sekcji i fragmentów oraz SHA-256 struktury |
 
 Koszt jest przybliżony. Genesis dzieli liczbę znaków Unicode w pliku sekcji przez cztery i zaokrągla w górę. Oszacowanie może różnić się od wyniku tokenizera konkretnego modelu. Pliki widoku można odtworzyć bez wywoływania dostawcy.
 

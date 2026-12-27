@@ -15,7 +15,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
+	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 // Progress describes one stage of one process invocation. It contains no
@@ -34,6 +36,7 @@ type Progress struct {
 	RunID            string         `json:"run_id"`
 	Phase            string         `json:"phase"`
 	Stage            string         `json:"stage"`
+	PlanningBatches  bool           `json:"planning_batches,omitempty"`
 	Started          time.Time      `json:"started_at,omitzero"`
 	StageStarted     time.Time      `json:"stage_started_at,omitzero"`
 	LastBatchAt      time.Time      `json:"last_batch_at,omitzero"`
@@ -50,6 +53,18 @@ type WorkerProgress struct {
 	FirstRow  int       `json:"first_row,omitempty"`
 	LastRow   int       `json:"last_row,omitempty"`
 	TotalRows int       `json:"total_rows,omitempty"`
+}
+
+// BatchPlanCounts reports only documents whose boundaries are already known.
+// While PlanningBatches is true the batch count is a subtotal, not an ETA basis.
+func (p *Progress) BatchPlanCounts() (documents, batches int) {
+	for _, task := range p.Tasks {
+		if task.Total > 0 {
+			documents++
+			batches += task.Total
+		}
+	}
+	return documents, batches
 }
 
 // StageElapsed excludes pauses, even when a control update refreshes Updated
@@ -203,8 +218,6 @@ type taskReporter struct {
 	index   int
 }
 
-const progressPath = ".genesis/progress.json"
-
 // ReadProgress is cheap enough for a terminal to poll without holding the
 // publication lock or rebuilding the knowledge graph on every tick.
 func ReadProgress(root string) (*Progress, error) {
@@ -219,16 +232,14 @@ func (s WorkspaceStatus) LiveProgress(root string) (*Progress, error) {
 		return nil, err
 	}
 	defer dir.Close()
-	raw, err := dir.ReadFile(progressPath)
 	var p Progress
+	err = workspace.LoadProgress(dir, &p)
 	if errors.Is(err, fs.ErrNotExist) {
 		p = s.supervisedProgress(dir, time.Time{})
 		if p.Updated.IsZero() {
 			return nil, nil
 		}
 	} else if err != nil {
-		return nil, err
-	} else if err = json.Unmarshal(raw, &p); err != nil {
 		return nil, err
 	}
 	p.readLegacyReview()
@@ -244,6 +255,10 @@ func (s WorkspaceStatus) LiveProgress(root string) (*Progress, error) {
 	}
 	if p.Mode == "" && p.Phase == "running" && time.Since(p.Updated) > 12*time.Minute {
 		p.Phase = "stale"
+	}
+	// Do not resurrect a publication from an obsolete service after an upgrade.
+	if build := p.IndexBuild(); build != nil && build.Backend != "" && build.Backend != indexes.Backend {
+		return nil, nil
 	}
 	return &p, nil
 }
@@ -357,9 +372,9 @@ func startProgress(ctx context.Context, root string, persist bool) *progressTrac
 func (t *progressTracker) emit() {
 	t.snapshot.Updated = time.Now().UTC()
 	if t.dir != nil {
-		raw, err := json.Marshal(t.snapshot)
+		raw, err := wire.Marshal(t.snapshot)
 		if err == nil {
-			_ = workspace.Publish(t.dir, progressPath, append(raw, '\n'), false)
+			_ = workspace.Publish(t.dir, workspace.ProgressPath, raw, false)
 		}
 	}
 	if t.observe != nil {
@@ -390,7 +405,9 @@ func (t *progressTracker) model(settings Settings) {
 	}
 }
 
-func (t *progressTracker) stage(steps []Step) {
+func (t *progressTracker) stage(steps []Step) { t.stageWithPlan(steps, nil) }
+
+func (t *progressTracker) stageWithPlan(steps []Step, state *WorkspaceStatus) {
 	if t == nil {
 		return
 	}
@@ -399,6 +416,7 @@ func (t *progressTracker) stage(steps []Step) {
 	t.startWorkerControl()
 	t.snapshot.Model = t.nextModel
 	t.snapshot.Stage = steps[0].Action
+	t.snapshot.PlanningBatches = len(steps) > 1
 	if t.snapshot.ReviewTotal > 0 && t.snapshot.Stage == "knowledge.review" {
 		t.snapshot.ReviewNumber++
 	}
@@ -411,6 +429,9 @@ func (t *progressTracker) stage(steps []Step) {
 	t.snapshot.Tasks = make([]TaskProgress, len(steps))
 	for i, s := range steps {
 		t.snapshot.Tasks[i].ID = s.ID
+	}
+	if state != nil {
+		t.publishWatchPlan(*state)
 	}
 	t.emit()
 }
@@ -436,6 +457,7 @@ func (t *progressTracker) close(phase string) {
 			t.snapshot.PausedAt = time.Time{}
 		}
 		t.snapshot.Phase = phase
+		t.snapshot.PlanningBatches = false
 		for i := range t.snapshot.Tasks {
 			p := &t.snapshot.Tasks[i]
 			p.Active = nil

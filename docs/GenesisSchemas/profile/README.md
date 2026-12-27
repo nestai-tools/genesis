@@ -71,6 +71,6 @@ Genesis chroni podstawowe definicje oraz typy używane przez istniejące artefak
 | `schemas/proposals/<id>.json` | Definicja, uzasadnienie, model oraz dowody z dokumentem, rewizją, skrótami źródła i struktury, blokiem oraz cytatem. |
 | `schemas/decisions/<id>.json` | Kolejne oceny `ai`, `genesis` i `manual`, wraz z przyczyną. |
 | `schemas/global-reviews/<numer>.json` | Ocena całego katalogu, model, skróty wejścia i wyniku, operacje i przyczyny odmowy. |
-| `schemas/state.json` | Wersja, profil bazowy i aktywny, historia propozycji, sprawdzone struktury i szkice, kolejka uzupełnień. |
+| `schemas/state.gfb` | Wersja, profil bazowy i aktywny, historia propozycji, sprawdzone struktury i szkice, kolejka uzupełnień. |
 
 Identyfikator propozycji zależy od skrótu bazowej wersji i definicji. Każda ocena wskazuje `accept`, `merge`, `reject` albo `ambiguous`. Tylko `merge` wskazuje `target`. Zmiany addytywne można przyjąć automatycznie. Przy odczycie Genesis sprawdza skrót bieżącej wersji i odtwarza zaakceptowane definicje z decyzji. Przy publikacji porównuje stan projektu ze stanem sprzed wywołań modelu. Pliki zapisuje transakcja workspace. Starsze wyniki zachowują odniesienie do wersji przez [Run](../run/README.md).

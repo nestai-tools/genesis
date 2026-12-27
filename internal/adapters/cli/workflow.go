@@ -83,13 +83,14 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 			in.Until = value
 			return nil
 		})
-		flags.StringVar(&in.Crosscheck, "crosscheck", "off", "Optional audit: off, strict (full coverage) or adaptive (local indexes).")
+		flags.StringVar(&in.Crosscheck, "crosscheck", "off", "Optional audit: off, strict (full coverage) or adaptive (local evidence and matching text).")
 		flags.BoolVar(&in.Reconcile, "reconcile", false, "Include full comparison of claims about shared subjects across documents after Temporal.")
 		flags.IntVar(&in.GroupSize, "group-size", 0, "Artifacts per cross-check group (1..100, strict 12, adaptive 80).")
 	}
 	if action == "process" {
 		flags.BoolVar(&in.NextOnly, "next", false, "Run only the next planned step, grouping independent documents for structure and extraction.")
-		flags.BoolVar(&in.ReviewSeries, "review-series", false, "With --next, auto-review and approve the current series in order, refreshing enabled indexes after each document. Stop before the next stage.")
+		flags.BoolVar(&in.NoGraph, "no-graph", false, "Skip final Neo4j publication for this run.")
+		flags.BoolVar(&in.ReviewSeries, "review-series", false, "With --next, auto-review and approve the current series in order. Update the Markdown projection after each approval. Stop before the next stage.")
 		flags.StringVar(&in.ExpectedStep, "expect-step", "", "With --next, require this plan token from the dashboard.")
 		flags.IntVar(&in.BatchSections, "batch-sections", 0, "Group 1..16 neighboring sections per extraction call (default 4).")
 		flags.IntVar(&in.BatchBytes, "batch-bytes", 0, "Target source bytes per extraction batch (1..64000, default 16000, never cuts a block).")
@@ -118,7 +119,7 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Usage: genesis %s%s [options]\n", command, id)
 		if action == "status" {
 			fmt.Fprintln(stderr, "Press - or + to adjust WORKERS. LIVE changes this run. NEXT sets the limit for the next launch from watch.")
-			fmt.Fprintln(stderr, "In watch, select a step with left/right. Enter may send inputs to the workspace provider. Review approves the displayed series and refreshes indexes between documents.")
+			fmt.Fprintln(stderr, "In watch, select a step with left/right. Enter may send inputs to the workspace provider. Review approves the displayed series and updates its Markdown pages.")
 			fmt.Fprintln(stderr, "For blocked Temporal Discovery press r, then Enter to retry. During a pause, r resumes the current run.")
 		}
 		if action == "process" {
@@ -304,6 +305,9 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "✓ %s %s %s\n", s.Action, s.ID, s.Index)
 		}
 		showStatus(stdout, r.State)
+		if r.Graph != nil {
+			fmt.Fprintf(stdout, "Neo4j · %s\n", r.Graph.Status)
+		}
 	case analysis.SynthesisResult:
 		if action == "knowledge.structural-discovery" && r.Status == "planned" {
 			if r.Counts["global"] > 0 && r.Index != "" {
@@ -397,6 +401,7 @@ func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
 	fmt.Fprintf(out, "%s · %s · %d documents · %d pending steps · %d skipped\n", printable(r.Workspace), r.Status, len(r.Documents), r.Pending, r.Skipped)
 	if r.SchemaVersion > 0 {
 		fmt.Fprintf(out, "Schema v%d · %d types · %d pending proposals · schemas/index.md\n", r.SchemaVersion, r.SchemaTypes, r.SchemaPending)
+		printSchemaSizeWarning(out, r.SchemaSizeWarning)
 		if r.SchemaGlobalPending {
 			fmt.Fprintln(out, "Global schema review pending")
 		}
@@ -420,9 +425,9 @@ func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
 		}
 	}
 	if r.IndexPhase != "" {
-		fmt.Fprintf(out, "Indexes · %s · %s\n", r.IndexBackend, r.IndexPhase)
+		fmt.Fprintf(out, "Graph · %s · %s\n", r.IndexBackend, r.IndexPhase)
 		if r.IndexPhase == "deferred" || r.IndexPhase == "offline" {
-			fmt.Fprintln(out, "Using Markdown · run genesis services start to restore indexes.")
+			fmt.Fprintln(out, "Using Markdown · run genesis services start to restore Neo4j.")
 		}
 	}
 	fmt.Fprintf(out, "Process cross-check · %s\n", r.CrosscheckMode)

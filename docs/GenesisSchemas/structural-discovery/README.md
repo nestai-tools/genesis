@@ -22,7 +22,7 @@ Pełny `genesis process` sam dodaje ten krok po [Relation Discovery](../discover
 3. Brak `parent` i niepusta lista poziomów oznaczają propozycję utworzenia całej ścieżki, łącznie z korzeniem. Pusty ciąg w `parent` i pusta lista oznaczają brak rozstrzygnięcia. Genesis nie publikuje wtedy połączenia.
 4. Osobne wywołanie recenzenta ocenia każdą ścieżkę i zwraca [werdykt z uzasadnieniem](../temporal-review/response.schema.json). Automatyczna akceptacja wymaga wysokiej pewności. Genesis sprawdza jeszcze zgodność typów, kolejność bloków, cytaty, powtórzenia, wielu rodziców i cykle między partiami. Konflikty trafiają do raportu jako `ambiguous`.
 5. [Globalna recenzja](../structural-global-review/README.md) porównuje całą hierarchię z wielu dokumentów, w tym zaakceptowane wcześniej powiązania. Model może sprawdzić [oryginalne strony](../structure/README.md#oryginalne-strony-i-układ). Osobne wywołanie weryfikuje proponowane zmiany.
-6. Genesis publikuje [raport](schema.json) i widoki Markdown w jednej transakcji Git. Nowe karty powstają w `knowledge/structural-discovery/<sha256>/`. Wspólna sekcja ma jedno UUID w obrębie tego samego dokumentu, wydania, bloku, typu i znormalizowanej etykiety. Źródłowe karty zachowują własne UUID. Powiązania mają typ `inferred` i wskazują raport w `structural_index`. Polecenie CLI odświeża włączone indeksy oraz projekcje automatyczne.
+6. Genesis publikuje [raport](schema.json) i widoki Markdown w jednej transakcji Git. Nowe karty powstają w `knowledge/structural-discovery/<sha256>/`. Wspólna sekcja ma jedno UUID w obrębie tego samego dokumentu, wydania, bloku, typu i znormalizowanej etykiety. Źródłowe karty zachowują własne UUID. Powiązania mają typ `inferred` i wskazują raport w `structural_index`. Przy publikacji Genesis aktualizuje lokalną [projekcję Markdown](../../markdown.md) w SQLite.
 
 ## Grupowanie i ponowne użycie ocen
 
@@ -34,7 +34,7 @@ Genesis zapisuje lokalną propozycję i jej recenzję osobno dla każdej karty. 
 
 ## Kontrola i korekta
 
-Otwórz `index.md` ze ścieżki zwróconej przez polecenie. Przy każdej decyzji znajdziesz ścieżkę, cytaty i historię ocen. W `report.json` identyfikatorem lokalnej decyzji jest `findings[].id`, a globalnej korekty `global_review.changes[].id`. Przykład wycofania powiązania wykorzystuje zmienną powłoki z tym UUID.
+Otwórz `index.md` ze ścieżki zwróconej przez polecenie. Przy każdej decyzji znajdziesz ścieżkę, cytaty i historię ocen. W `report.gfb` identyfikatorem lokalnej decyzji jest `findings[].id`, a globalnej korekty `global_review.changes[].id`. Przykład wycofania powiązania wykorzystuje zmienną powłoki z tym UUID.
 
 ```sh
 genesis knowledge structural-discovery --override "$ID=reject" --reason "Pole należy do odrębnego oświadczenia"

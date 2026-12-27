@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,14 +10,15 @@ import (
 	"slices"
 	"strings"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 )
 
 const definitionDir = "projections/definitions"
 
-func recipePath(id string) string { return definitionDir + "/" + id + "/projection.json" }
+func recipePath(id string) string { return definitionDir + "/" + id + "/projection.gfb" }
 
 type LibraryEntry struct {
 	Scope       string   `json:"scope"`
@@ -50,7 +50,7 @@ func parseSource(raw []byte) (packageSource, error) {
 	var h struct {
 		Schema string `json:"schema"`
 	}
-	if err := json.Unmarshal(raw, &h); err != nil {
+	if err := wire.Decode(raw, &h); err != nil {
 		return s, err
 	}
 	var err error
@@ -116,12 +116,12 @@ func scanLibrary(root, base, scope string) ([]packageSource, error) {
 				if err := walk(file, 2, id, name); err != nil {
 					return err
 				}
-			case depth > 0 && name == "projection.json":
+			case depth > 0 && (name == "projection.gfb" || name == "projection.json"):
 				info, err := e.Info()
 				if err != nil || !info.Mode().IsRegular() || info.Size() > 2<<20 {
 					return fmt.Errorf("unsafe projection file %s", file)
 				}
-				raw, err := dir.ReadFile(file)
+				raw, err := wire.Read(dir, file)
 				if err != nil {
 					return err
 				}
@@ -279,8 +279,8 @@ func (l library) pack(r projection.Recipe) (projection.Bundle, error) {
 		}
 		for _, dep := range b.Definitions {
 			if prior, ok := pinned[dep.Ref()]; ok {
-				a, _ := json.Marshal(prior)
-				d, _ := json.Marshal(dep)
+				a, _ := wire.Marshal(prior)
+				d, _ := wire.Marshal(dep)
 				if string(a) != string(d) {
 					return projection.Recipe{}, fmt.Errorf("conflicting locked dependency %s", dep.Ref())
 				}
@@ -374,11 +374,10 @@ func installProjection(root string, b projection.Bundle, opt InstallOptions) (In
 	if opt.AllowAI && (!b.Root().Auto || !usesAI(defs) || opt.DisableAI) {
 		return info, errors.New("--allow-ai requires a semantic auto definition and no --disable-ai")
 	}
-	data, err := json.MarshalIndent(b, "", "  ")
+	data, err := wire.Marshal(b)
 	if err != nil {
 		return info, err
 	}
-	data = append(data, '\n')
 	if err := schemas.Validate("projection-bundle", data); err != nil {
 		return info, err
 	}
@@ -404,9 +403,9 @@ func installProjection(root string, b projection.Bundle, opt InstallOptions) (In
 		}
 	}
 	before := map[string][]byte{}
-	old, err := dir.ReadFile(info.Path)
+	old, err := wire.Read(dir, info.Path)
 	if err == nil {
-		before[info.Path] = old
+		before[wire.PriorName(info.Path, old)] = old
 		s, err := parseSource(old)
 		if err != nil {
 			return info, err
@@ -421,6 +420,7 @@ func installProjection(root string, b projection.Bundle, opt InstallOptions) (In
 		info.Previous = existing.Target
 		if existing.SHA == b.SHA {
 			info.Status = "current"
+			info.Path = wire.PriorName(info.Path, old)
 		} else {
 			if existing.Target == b.Target {
 				return info, errors.New("definition or dependencies changed without version bump")
@@ -516,7 +516,7 @@ func checkDefinition(dir *os.Root, expected *projection.Bundle) error {
 	if expected == nil {
 		return nil
 	}
-	raw, err := dir.ReadFile(recipePath(expected.Root().ID))
+	raw, err := wire.Read(dir, recipePath(expected.Root().ID))
 	if err != nil {
 		return err
 	}

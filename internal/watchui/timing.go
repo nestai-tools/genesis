@@ -97,7 +97,7 @@ func (m *model) timingRows(width int) []string {
 	if !p.Started.IsZero() && !p.Started.Equal(tm.From) {
 		fields = append(fields, "Run "+bold.Render(clockDuration(end.Sub(p.Started))))
 	}
-	estimating := p.IndexBuild() == nil || p.IndexBuild().Phase == "embedding"
+	estimating := p.IndexBuild() == nil
 	if p.Phase == "running" && estimating {
 		blocked := false
 		for _, task := range p.Tasks {
@@ -130,8 +130,6 @@ func (m *model) timingRows(width int) []string {
 			label := "Stage ETA ~"
 			if p.Stage == "knowledge.review" {
 				label = "First pass ETA ~"
-			} else if p.IndexBuild() != nil {
-				label = "Embedding ETA ~"
 			}
 			fields = append(fields, label+mint.Render(tm.Finish.Local().Format(layout)))
 		}

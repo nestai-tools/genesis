@@ -2,13 +2,13 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"time"
 
 	"github.com/nestai-tools/genesis/internal/platform"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -126,12 +126,9 @@ func SetPaused(root, id string, paused bool) error {
 }
 
 func activeRun(dir *os.Root, id string) (*Progress, error) {
-	raw, err := dir.ReadFile(progressPath)
-	if err != nil {
-		return nil, err
-	}
 	var p Progress
-	if err = json.Unmarshal(raw, &p); err != nil {
+	err := workspace.LoadProgress(dir, &p)
+	if err != nil {
 		return nil, err
 	}
 	if err = controlStatus(dir, &p); err != nil {
@@ -203,7 +200,7 @@ func (s WorkspaceStatus) NextToken() string {
 	for _, d := range s.Documents {
 		docs = append(docs, doc{d.ID, d.SHA, d.StructureSHA, d.Revision, d.Changes})
 	}
-	raw, _ := json.Marshal([]any{s.WorkspaceID, s.InstanceID, s.SchemaSHA, s.Next, docs, s.ReviewCount})
+	raw, _ := wire.Marshal([]any{s.WorkspaceID, s.InstanceID, s.SchemaSHA, s.Next, docs, s.ReviewCount})
 	return digest(raw)
 }
 

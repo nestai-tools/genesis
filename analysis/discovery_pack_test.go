@@ -96,21 +96,3 @@ func TestDiscoveryPackedWorkflow(t *testing.T) {
 		})
 	}
 }
-
-func TestDiscoveryIndexRefreshOrder(t *testing.T) {
-	for _, test := range []struct {
-		first      Step
-		deferIndex bool
-	}{
-		{Step{Action: "knowledge.structural-discovery"}, true},
-		{Step{Action: "schema.discover", Local: true}, true},
-		{Step{Action: "knowledge.review"}, false},
-		{Step{Action: "knowledge.temporal"}, false},
-		{Step{Action: "knowledge.discover"}, false},
-	} {
-		out := scheduleIndexRefresh([]Step{test.first, {Action: "knowledge.temporal"}})
-		if (out[0] == test.first) != test.deferIndex || out[2].Action != "knowledge.temporal" || len(out) != 3 {
-			t.Fatal(out)
-		}
-	}
-}

@@ -11,10 +11,11 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
-func TestPreviousEncoderIsStaleOffline(t *testing.T) {
+func TestPreviousGraphFormatIsStaleOffline(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // independent of the installed full-mode configuration
 	root := sample(t, example)
 	t.Setenv("GENESIS_INDEX_ENV", filepath.Join(t.TempDir(), "absent"))
@@ -23,10 +24,9 @@ func TestPreviousEncoderIsStaleOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := indexes.State{
-		Format: indexes.Format, Backend: "both", Space: space,
-		Model: "qwen3-embedding-0.6b-c25a394-u8-last-v1", Generation: "previous",
+		Format: "genesis-navigation-v4", Backend: "neo4j", Space: space, Generation: "previous",
 	}
-	raw, err := json.Marshal(old)
+	raw, err := wire.Marshal(old)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 			return
 		}
 		var s indexes.State
-		if json.Unmarshal(raw, &s) != nil {
+		if wire.Unmarshal(raw, &s) != nil {
 			return
 		}
 		r, err := indexes.Open(ctx, s.Backend)
@@ -134,20 +134,23 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 2 || res.State.Counts.Assertions != 3 || res.Status != "complete" || res.State.IndexPhase != "accepted" {
+	if calls != 2 || res.State.Counts.Assertions != 3 || res.Status != "complete" || res.State.IndexPhase != "accepted" || res.Graph == nil || res.Graph.Status != "published" {
 		t.Fatal(calls, res.State)
 	}
-	if len(res.Completed) < 4 || res.Completed[2].Action != "project.indexes" {
-		t.Fatal(res.Completed)
+	for _, step := range res.Completed {
+		if step.Action == "project.indexes" {
+			t.Fatal("graph publication must be a finalizer, never an intermediate analysis step")
+		}
+	}
+	if same, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{AfterAnalysis: true}); err != nil || same.Status != "current" || same.Index.Generation != res.Graph.Index.Generation {
+		t.Fatal(same, err)
 	}
 	status, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Status: true})
 	if err != nil || status.Status != "current" {
 		t.Fatal(status, err)
 	}
-	// Each of the two documents contributes one section and one block.
-	wantEntries := res.State.Counts.Artifacts + res.State.Counts.Assertions + 4
-	if idx := status.Index; idx.Model != indexes.Model || idx.Entries != wantEntries || idx.Embedded+idx.Reused != idx.Entries {
-		t.Fatal("missing or unexpected search entries", idx)
+	if idx := status.Index; idx == nil || idx.Backend != "neo4j" || idx.Nodes <= res.State.Counts.Artifacts || idx.Edges == 0 {
+		t.Fatal("missing graph records", idx)
 	}
 	for _, offline := range []bool{false, true} {
 		t.Run(fmt.Sprintf("offline=%v", offline), func(t *testing.T) {
@@ -178,10 +181,10 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	research.Ticket = request.Task.Ticket
 	research.Answer = []byte(`{"actions":[{"tool":"retrieve","query":"Alicja"},{"tool":"compare","query":"Alicja"},{"tool":"timeline","query":"Dorota"}]}`)
 	ready, err := analysis.Research(ctx, root, research, nil)
-	if err != nil || ready.Task == nil || len(ready.Trace) != 3 || ready.Trace[0].Via != "both" || len(ready.Trace[0].Sources) == 0 || !strings.Contains(ready.Task.Prompt, "Alicja spotkała") || !strings.Contains(ready.Task.Prompt, "Dorota spotkała") {
+	if err != nil || ready.Task == nil || len(ready.Trace) != 3 || ready.Trace[0].Via != "neo4j" || len(ready.Trace[0].Sources) == 0 || !strings.Contains(ready.Task.Prompt, "Alicja spotkała") || !strings.Contains(ready.Task.Prompt, "Dorota spotkała") {
 		t.Fatal(ready, err)
 	}
-	probe, err := indexes.Open(ctx, "both")
+	probe, err := indexes.Open(ctx, "neo4j")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +193,7 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hs, err := analysis.Retrieve(ctx, root, "wiek Alicji", 10, false)
+	hs, err := analysis.Retrieve(ctx, root, "wiek", 10, false)
 	if err != nil || len(hs.Hits) == 0 {
 		t.Fatal(hs, err)
 	}
@@ -242,7 +245,7 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	if err != nil || plan.GroupSize != 12 || plan.Next == nil || plan.Next.Action != "knowledge.crosscheck" {
 		t.Fatal("adaptive must not satisfy strict", plan, err)
 	}
-	ask, err := analysis.Ask(ctx, root, analysis.AskOptions{Query: "ile lat?"}, func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
+	ask, err := analysis.Ask(ctx, root, analysis.AskOptions{Query: "Ile lat miała Alicja?"}, func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
 		if strings.Contains(string(task.Schema), `"queries"`) {
 			return []byte(`{"queries":["qqq-no-literal-hit"]}`), nil
 		}
@@ -251,7 +254,7 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 		}
 		return []byte(`{"status":"insufficient","claims":[]}`), nil
 	})
-	if err != nil || ask.Retrieval != "both" {
+	if err != nil || ask.Retrieval != "neo4j" {
 		t.Fatal(ask, err)
 	}
 	var phases []string
@@ -261,14 +264,14 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 		}
 	})
 	old, err := analysis.ProjectIndexes(watched, root, analysis.IndexOptions{Rebuild: true})
-	if err != nil || old.Index.Embedded != 0 {
+	if err != nil || old.Index.ReusedNodes != 0 || old.Index.ReusedEdges != 0 {
 		t.Fatal(old, err)
 	}
-	if strings.Join(phases, ",") != "preparing,writing_entries,graph,validating,publishing,published" {
-		t.Fatal("index progress for cached build", phases)
+	if strings.Join(phases, ",") != "preparing,graph,validating,publishing,published" {
+		t.Fatal("index progress for full rebuild", phases)
 	}
 	last, err := analysis.ReadProgress(root)
-	if err != nil || last.IndexBuild() == nil || last.Phase != "complete" || last.IndexBuild().Nodes != old.Index.Nodes || last.IndexBuild().Edges != old.Index.Edges || last.IndexBuild().Reused != old.Index.Entries {
+	if err != nil || last.IndexBuild() == nil || last.Phase != "complete" || last.IndexBuild().Nodes != old.Index.Nodes || last.IndexBuild().Edges != old.Index.Edges {
 		t.Fatal(last, err)
 	}
 	if _, err = analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Status: true}); err != nil {
@@ -277,7 +280,8 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	if p, err := analysis.ReadProgress(root); err != nil || p == nil || p.RunID != last.RunID {
 		t.Fatal("status replaced last progress", p, err)
 	}
-	for _, backend := range []string{"pgvector", "neo4j"} {
+	{
+		const backend = "neo4j"
 		adapter, err := indexes.Open(ctx, backend)
 		if err != nil {
 			t.Fatal(err)
@@ -291,8 +295,11 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	t.Run("offline update", func(t *testing.T) {
 		t.Setenv("GENESIS_INDEX_ENV", filepath.Join(t.TempDir(), "missing"))
 		addText(t, root, "book", "Nowy dokument")
-		if _, pending, err := analysis.IndexTarget(root); err != nil || !pending {
+		if _, pending, err := analysis.IndexTarget(root); err != nil || pending {
 			t.Fatal(pending, err)
+		}
+		if err := analysis.QueueIndexes(root, "neo4j"); err != nil {
+			t.Fatal(err)
 		}
 	})
 	if report, err := genesis.Services(ctx, "sync", "", 0); err != nil || len(report.Synced) != 1 || len(report.Pending) != 0 {
@@ -303,14 +310,14 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	}
 	fresh, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Status: true})
 	if err != nil || fresh.Status != "current" || fresh.Index.Generation == old.Index.Generation || fresh.Index.Phase != "source" {
-		t.Fatal("add did not refresh", fresh, err)
+		t.Fatal("explicit sync did not refresh", fresh, err)
 	}
-	if fresh.Index.Embedded != 0 {
-		t.Fatal("unstructured import should not need new vectors")
+	if fresh.Index.Backend != "neo4j" {
+		t.Fatal("unexpected graph adapter", fresh.Index.Backend)
 	}
 	// Even a new revision in an indexed workspace must not request an audit by default.
 	without, err := analysis.Plan(ctx, root, analysis.PlanOptions{})
-	if err != nil || without.IndexBackend == "" || without.CrosscheckMode != "off" || without.Pairs != 0 {
+	if err != nil || without.IndexBackend != "" || without.CrosscheckMode != "off" || without.Pairs != 0 {
 		t.Fatal(without, err)
 	}
 	for _, s := range without.Steps {
@@ -318,8 +325,11 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 			t.Fatal("automatic cross-check after add", s)
 		}
 	}
-	// A standalone structure write should also publish a fresh source generation.
+	// Only an explicit command may publish a fresh external generation.
 	if _, err = analysis.Analyze(ctx, root, analysis.Options{ID: "book", Stage: "structure", Settings: analysis.Settings{Provider: "test"}}, workflowModel); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	cur, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Status: true})
@@ -356,11 +366,14 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 			t.Fatal(initial, err)
 		}
 		addText(t, checkout, "isolated", "Copy-only text")
+		if _, err = analysis.ProjectIndexes(ctx, checkout, analysis.IndexOptions{}); err != nil {
+			t.Fatal(err)
+		}
 		next, err := analysis.ProjectIndexes(ctx, checkout, analysis.IndexOptions{Status: true})
 		if err != nil || next.Status != "current" || next.Index.Generation == cur.Index.Generation {
 			t.Fatal(next, err)
 		}
-		service, err := indexes.Open(ctx, "both")
+		service, err := indexes.Open(ctx, "neo4j")
 		if err != nil {
 			t.Fatal(err)
 		}

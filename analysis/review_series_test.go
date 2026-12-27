@@ -2,7 +2,6 @@ package analysis_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
@@ -45,11 +45,11 @@ func TestReviewSeriesInOrder(t *testing.T) {
 				initial = pub.Index.Generation
 				defer func() {
 					var state indexes.State
-					if err := json.Unmarshal(read(t, filepath.Join(root, indexes.Receipt)), &state); err != nil {
+					if err := wire.Unmarshal(read(t, filepath.Join(root, indexes.Receipt)), &state); err != nil {
 						t.Error(err)
 						return
 					}
-					rt, err := indexes.Open(ctx, "both")
+					rt, err := indexes.Open(ctx, "neo4j")
 					if err != nil {
 						t.Error(err)
 						return
@@ -74,7 +74,7 @@ func TestReviewSeriesInOrder(t *testing.T) {
 					stages = append(stages, p.Stage)
 					if enabled && p.ReviewNumber == 2 && p.Stage == "knowledge.review" {
 						var s indexes.State
-						if err := json.Unmarshal(read(t, filepath.Join(root, indexes.Receipt)), &s); err != nil {
+						if err := wire.Unmarshal(read(t, filepath.Join(root, indexes.Receipt)), &s); err != nil {
 							t.Error(err)
 						}
 						firstRefresh = s.Generation
@@ -91,15 +91,12 @@ func TestReviewSeriesInOrder(t *testing.T) {
 				steps = append(steps, s.Action)
 			}
 			want := "knowledge.review knowledge.review"
-			if enabled {
-				want = "knowledge.review project.indexes knowledge.review project.indexes"
-			}
 			if strings.Join(steps, " ") != want || strings.Join(stages, " ") != want || r.State.ReviewCount != 0 || r.Next == nil || r.Next.Action != "knowledge.temporal" || r.State.Counts.Artifacts != 2 {
 				t.Fatal(steps, stages, r.State.ReviewCount, r.Next, r.State.Counts)
 			}
 			if enabled {
 				state, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Status: true})
-				if err != nil || state.Status != "current" || state.Index.Phase != "accepted" || firstRefresh == "" || firstRefresh == initial || firstRefresh == state.Index.Generation {
+				if err != nil || state.Status != "stale" || firstRefresh != initial || initial != state.Index.Generation {
 					t.Fatal(state, firstRefresh, err)
 				}
 			}

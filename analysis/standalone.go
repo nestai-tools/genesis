@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 )
@@ -48,14 +49,19 @@ func InitProject(dir string, recipe []byte, noGit bool) error {
 		if name != "" && name != id {
 			return errors.New("projection directory must match the recipe id")
 		}
-		files["projection.json"] = string(recipe)
+		// Keep a user-authored recipe exactly as supplied for editing.
+		name := "projection.json"
+		if wire.IsFrame(recipe) {
+			name = "projection.gfb"
+		}
+		files[name] = string(recipe)
 	}
 	return workspace.InitStandalone(dir, noGit, files)
 }
 
 func localProjectName(name string) bool {
 	switch name {
-	case "runtime", "definitions", "knowledge", "catalog", "relations", "shared", "chronology", "entities", "relationships", "topics", "context", "timeline", "index.md", "manifest.json":
+	case "runtime", "definitions", "knowledge", "catalog", "relations", "shared", "chronology", "entities", "relationships", "topics", "context", "timeline", "index.md", "manifest.json", "manifest.gfb":
 		return false
 	}
 	return projection.ValidName(name)
@@ -88,7 +94,7 @@ func PublishProject(ctx context.Context, root, dir string, opt projection.Option
 	if err != nil {
 		return empty, err
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "projection.json"))
+	raw, err := wire.ReadFile(filepath.Join(dir, "projection.gfb"))
 	if err != nil {
 		return empty, err
 	}
@@ -163,7 +169,10 @@ func workspaceRecipe(root, name string) (string, error) {
 		return "", nil
 	}
 	dir := filepath.Join(root, "projections", name)
-	st, err := os.Lstat(filepath.Join(dir, "projection.json"))
+	st, err := os.Lstat(filepath.Join(dir, "projection.gfb"))
+	if errors.Is(err, os.ErrNotExist) {
+		st, err = os.Lstat(filepath.Join(dir, "projection.json"))
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
@@ -171,7 +180,7 @@ func workspaceRecipe(root, name string) (string, error) {
 		return "", err
 	}
 	if !st.Mode().IsRegular() {
-		return "", errors.New("expected a regular projection.json")
+		return "", errors.New("expected a regular projection file")
 	}
 	owner, err := workspace.ProjectionWorkspace(dir)
 	if err != nil || owner == "" {
@@ -210,7 +219,7 @@ func listEmbedded(root string, list []projection.Descriptor) ([]projection.Descr
 			return nil, err
 		}
 		if path != "" {
-			raw, err := dir.ReadFile(filepath.Join("projections", name, "projection.json"))
+			raw, err := wire.Read(dir, filepath.Join("projections", name, "projection.gfb"))
 			if err != nil {
 				return nil, err
 			}

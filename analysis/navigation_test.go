@@ -2,7 +2,6 @@ package analysis_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -48,10 +48,10 @@ func TestNavigationAcrossDocuments(t *testing.T) {
 		t.Fatal(hit)
 	}
 	dir := filepath.Join(root, "projections")
-	manifest := filepath.Join(dir, "manifest.json")
+	manifest := filepath.Join(dir, "manifest.gfb")
 	initial := read(t, manifest)
 	var m projection.Manifest
-	if err := json.Unmarshal(initial, &m); err != nil || m.Snapshot != first.Snapshot {
+	if err := wire.Unmarshal(initial, &m); err != nil || m.Snapshot != first.Snapshot {
 		t.Fatal("inconsistent snapshots", err)
 	}
 	for path, meta := range m.Resources {
@@ -158,7 +158,7 @@ func TestProjectionOwnershipAndRebuild(t *testing.T) {
 	if _, err := analysis.ReviewChange(ctx, root, id, true, choices); err == nil {
 		t.Fatal("accepted over local edits")
 	}
-	if _, err := os.Stat(filepath.Join(root, "knowledge/accepted", id+".json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "knowledge/accepted", id+".gfb")); !os.IsNotExist(err) {
 		t.Fatal("partial acceptance")
 	}
 	if string(read(t, name)) != "Edited" {

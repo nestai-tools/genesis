@@ -37,7 +37,7 @@ func TestIndexBuildPanel(t *testing.T) {
 	s := fixture(1)
 	now := time.Now()
 	s.Progress = &analysis.Progress{Stage: "project.indexes", Workers: 16, Phase: "running", StageStarted: now.Add(-time.Minute), Updated: now, LastBatchAt: now, Tasks: []analysis.TaskProgress{
-		{Total: 5, Done: 3, Cells: "dddrq", Indexing: analysis.IndexProgress{Backend: "both", Phase: "embedding", Entries: 200, Embedded: 100, Reused: 20, TotalNodes: 500, TotalEdges: 800}},
+		{Total: 5, Done: 3, Cells: "dddrq", Indexing: analysis.IndexProgress{Backend: "neo4j", Phase: "preparing", TotalNodes: 500, TotalEdges: 800}},
 	}}
 	m := &model{now: now, height: 28}
 	m.surface.Root = defaultRoot()
@@ -46,10 +46,8 @@ func TestIndexBuildPanel(t *testing.T) {
 		return ansi.Strip(strings.Join(m.progress(118), "\n"))
 	}
 	text := render()
-	for _, want := range []string{"Qwen3 embeddings", "100/180 embedded", "20 reused", "Embedding ETA", "3 / 5 batches"} {
-		if !strings.Contains(text, want) {
-			t.Fatal(want, text)
-		}
+	if !strings.Contains(text, "Preparing Neo4j graph") || strings.Contains(text, "3 / 5 batches") {
+		t.Fatal(text)
 	}
 	if strings.Contains(text, "WORKERS") {
 		t.Fatal(text)
@@ -57,16 +55,15 @@ func TestIndexBuildPanel(t *testing.T) {
 	x := s.Progress.IndexBuild()
 	x.Phase, x.Nodes, x.Edges = "graph", 500, 340
 	text = render()
-	if !strings.Contains(text, "Writing Neo4j graph") || !strings.Contains(text, "340/800 edges") || strings.Contains(text, "Embedding ETA") || strings.Contains(text, "3 / 5 batches") {
+	if !strings.Contains(text, "Writing Neo4j graph") || !strings.Contains(text, "340/800 edges") || strings.Contains(text, "Stage ETA") || strings.Contains(text, "3 / 5 batches") {
 		t.Fatal(text)
 	}
-	x.Backend = "neo4j"
-	if strings.Contains(render(), "pgvector") {
-		t.Fatal(render())
+	x.ReusedNodes, x.ReusedEdges = 140, 78
+	if text := render(); !strings.Contains(text, "reused 140 nodes") || !strings.Contains(text, "78 edges") {
+		t.Fatal(text)
 	}
-	x.Backend = "pgvector"
 	x.Phase = "validating"
-	if strings.Contains(render(), "Neo4j") || !strings.Contains(render(), "Validating indexes") {
+	if !strings.Contains(render(), "Validating Neo4j graph") {
 		t.Fatal(render())
 	}
 }

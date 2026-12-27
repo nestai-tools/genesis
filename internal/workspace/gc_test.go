@@ -29,18 +29,18 @@ func TestGCProtectsActiveMissingAndUnknown(t *testing.T) {
 	a := registered(t, filepath.Join(base, "a"))
 	b := registered(t, filepath.Join(base, "b"))
 	live := ProjectionUsage{Space: a.Space, Generation: uuid.NewString(), Nodes: 30}
-	old := ProjectionUsage{Space: a.Space, Generation: uuid.NewString(), Entries: 3}
+	old := ProjectionUsage{Space: a.Space, Generation: uuid.NewString(), Nodes: 3}
 	missing := ProjectionUsage{Space: b.Space, Generation: uuid.NewString(), Nodes: 4}
 	unknown := ProjectionUsage{Space: uuid.NewString(), Generation: uuid.NewString(), Nodes: 50}
-	unused := ProjectionUsage{Space: a.Space, Unused: 12, Bytes: 421}
+	invalid := ProjectionUsage{Space: a.Space}
 	storeReceipt(t, a.Path, a.Space, live.Generation)
 	storeReceipt(t, b.Path, b.Space, missing.Generation)
 	if err := os.Rename(b.Path, b.Path+"-offline"); err != nil {
 		t.Fatal(err)
 	}
-	store := &fakeProjections{items: []ProjectionUsage{live, missing, old, unknown, unused}}
+	store := &fakeProjections{items: []ProjectionUsage{live, missing, old, unknown, invalid}}
 	dry, err := Collect(t.Context(), store, false)
-	if err != nil || dry.Eligible != 0 || dry.Retained != 1 || dry.Orphans != 1 || dry.Unused != 12 || len(store.removed) > 0 {
+	if err != nil || dry.Eligible != 0 || dry.Retained != 1 || dry.Orphans != 1 || len(store.removed) > 0 {
 		t.Fatal(dry, err)
 	}
 	path, err := registryPath()
@@ -59,13 +59,13 @@ func TestGCProtectsActiveMissingAndUnknown(t *testing.T) {
 		e := r.Workspaces[b.Name]
 		e.MissingSince = when
 		r.put(e)
-		if err := writeJSON(path, r); err != nil {
+		if err := writeRecord(path, r); err != nil {
 			t.Fatal(err)
 		}
 	}
 	age(2)
 	dry, err = Collect(t.Context(), store, false)
-	if err != nil || dry.Eligible != 2 || dry.Bytes != 421 || len(store.removed) > 0 {
+	if err != nil || dry.Eligible != 1 || len(store.removed) > 0 {
 		t.Fatal(dry, err)
 	}
 	lock, err := ProjectionGuard(false)
@@ -77,7 +77,7 @@ func TestGCProtectsActiveMissingAndUnknown(t *testing.T) {
 	}
 	lock.Close()
 	r, err := Collect(t.Context(), store, true)
-	if err != nil || r.Removed != 2 || !slices.Contains(store.removed, old) || !slices.Contains(store.removed, unused) {
+	if err != nil || r.Removed != 1 || !slices.Contains(store.removed, old) || slices.Contains(store.removed, invalid) {
 		t.Fatal(r, err)
 	}
 	store.items = []ProjectionUsage{live, missing, unknown}
@@ -86,7 +86,7 @@ func TestGCProtectsActiveMissingAndUnknown(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	age(31)
-	if r, err = Collect(t.Context(), store, true); err != nil || r.Removed != 1 || store.removed[2] != missing {
+	if r, err = Collect(t.Context(), store, true); err != nil || r.Removed != 1 || store.removed[1] != missing {
 		t.Fatal(r, err)
 	}
 	if _, err := os.Stat(filepath.Join(b.Path+"-offline", configFile)); err != nil {

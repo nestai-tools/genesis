@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 type groupedInput struct {
@@ -75,7 +76,7 @@ func TestBlockedResumeAndIsolation(t *testing.T) {
 	if p.Cells != "bbd" || p.Done != 1 || p.Finished || p.Retries != 2 || len(p.Blocked) != 2 || p.Blocked[0].Block != 1 || p.Blocked[0].Attempts != 2 || p.Blocked[0].Reason != "provider timeout" || p.Blocked[1].Reason != "invalid response" || !state.Progress.Tasks[1].Finished {
 		t.Fatal(state.Progress)
 	}
-	if strings.Contains(string(read(t, filepath.Join(root, ".genesis/progress.json"))), "private") {
+	if strings.Contains(string(read(t, filepath.Join(root, ".genesis/progress.gfb"))), "private") {
 		t.Fatal("diagnostic leaked model response")
 	}
 	resume = true
@@ -202,7 +203,7 @@ func TestTableWindowsRetryAndEvidence(t *testing.T) {
 	if combined.String() != text {
 		t.Fatal("table text changed", combined.String())
 	}
-	changes, _ := filepath.Glob(filepath.Join(root, "knowledge/changes/*.json"))
+	changes, _ := filepath.Glob(filepath.Join(root, "knowledge/changes/*.gfb"))
 	if len(changes) != 1 {
 		t.Fatal(changes)
 	}
@@ -213,7 +214,7 @@ func TestTableWindowsRetryAndEvidence(t *testing.T) {
 			End   int `json:"end_byte"`
 		}
 	}
-	if err := json.Unmarshal(read(t, changes[0]), &proposal); err != nil {
+	if err := wire.Unmarshal(read(t, changes[0]), &proposal); err != nil {
 		t.Fatal(err)
 	}
 	if len(proposal.Evidence) != 4 {

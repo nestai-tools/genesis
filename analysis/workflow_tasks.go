@@ -10,7 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/skills"
 )
 
@@ -145,7 +146,7 @@ func checkWindow(doc CheckDocument, answer CheckAnswer, group []artifact, blocks
 	}
 	b := workflowBatch{input: data, cacheScope: "check-v2/" + doc.ID + "/" + doc.SourceSHA + "/" + doc.StructureSHA + "/" + strings.Join(answer.Artifacts, ","), adaptive: adaptive, block: blocks[0].ID, part: data.Table, apply: func(raw []byte) error {
 		var out struct{ Findings []Finding }
-		if err := json.Unmarshal(raw, &out); err != nil {
+		if err := wire.Decode(raw, &out); err != nil {
 			return err
 		}
 		if local != nil {
@@ -418,6 +419,21 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			if err != nil {
 				return false, err
 			}
+			if in, ok := b.input.(schemaReviewInput); ok && stage == "schema-review" && (opt.Provider == "codex" || opt.Provider == "claude") {
+				// Revalidate completed full-ID batches on resume. A missing
+				// batch gets a separate ticket bound to its original input.
+				recorded, err := recordedTask(dir, task.Ticket)
+				if err != nil {
+					return false, err
+				}
+				if !recorded {
+					b = in.compact(b)
+					task, contract, err = makeBatchTask(b, task.Ticket, r)
+					if err != nil {
+						return false, err
+					}
+				}
+			}
 			if stage == "temporal-discovery-review" {
 				task = guideTimeReview(task, b.input.(timeGroup))
 			}
@@ -433,6 +449,9 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 				}
 			}
 			var recovery *batchRecovery
+			if scan, ok := b.input.(scanInput); ok && stage == "schema-discovery" {
+				recovery = &batchRecovery{stage: stage, document: scan.Document, model: r.Model, part: b.partID}
+			}
 			temporal := stage == "temporal" || strings.HasPrefix(stage, "temporal-")
 			if temporal || b.onFallback != nil {
 				recovery = &batchRecovery{stage: stage, part: b.partID, model: r.Settings.Model, used: b.onFallback, retryTimeout: temporal}
@@ -458,11 +477,14 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			cached, err := runner.runRecoverable(ctx, task, prior, b.split != nil, func(_ string, raw []byte) error {
 				raw, err := checkedResponse(contract, raw)
 				if err != nil {
-					if recovery != nil && !json.Valid(raw) {
+					if recovery != nil && !wire.IsFrame(raw) && !json.Valid(raw) {
 						return validationIssue("invalid JSON")
 					}
 					if temporal {
 						return temporalSchemaIssue(err)
+					}
+					if contract == "schema-discovery" {
+						return validationIssue("schema discovery needs proposals and occurrences in the required JSON format")
 					}
 					return err
 				}
@@ -656,7 +678,7 @@ func runChecks(ctx context.Context, root string, opt ProcessOptions, generate Ge
 		options.prior = opt.checkPrior
 	}
 	options.Ticket = res.Ticket
-	options.Answer, err = json.Marshal(answers)
+	options.Answer, err = wire.Marshal(answers)
 	if err != nil {
 		return res, nil, err
 	}

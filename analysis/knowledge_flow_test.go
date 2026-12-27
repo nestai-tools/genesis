@@ -33,7 +33,7 @@ func addText(t *testing.T, root, id, body string) {
 	}
 }
 
-func proposalID(r analysis.Result) string { return strings.TrimSuffix(filepath.Base(r.Path), ".json") }
+func proposalID(r analysis.Result) string { return strings.TrimSuffix(filepath.Base(r.Path), ".gfb") }
 
 func TestParallelKnowledgeReviewAndMerge(t *testing.T) {
 	ctx := t.Context()

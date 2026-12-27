@@ -23,8 +23,8 @@
 | --- | --- |
 | `genesis project markdown <id>` | Zapisana struktura dokumentu trafia do `documents/<id>/` jako indeks i sekcje. |
 | `genesis project knowledge` | Standardowe widoki zatwierdzonej wiedzy w `projections/`, w tym dostępna chronologia. |
-| `genesis project build knowledge` | Wbudowany zestaw dla aplikacji. Cele `catalog` i `relations` dostarczają `catalog.json` i `relations.json`, a `knowledge` dodaje `index.md`. |
-| `genesis project indexes` | Opcjonalne [indeksy nawigacyjne](indexes.md) w Neo4j i pgvector. |
+| `genesis project build knowledge` | Wbudowany zestaw dla aplikacji. Cele `catalog` i `relations` dostarczają `catalog.gfb` i `relations.gfb`, a `knowledge` dodaje `index.md`. |
+| `genesis project indexes` | Opcjonalne [przeglądanie relacji](indexes.md) w Neo4j. |
 
 Własna projekcja plikowa działa bez Dockera. Do korzystania z wyników w przeglądarce aplikacja może zbudować tabelę, wykres lub oś czasu na podstawie JSON. Wygląd i obsługę kliknięć określa aplikacja.
 
@@ -64,7 +64,7 @@ genesis project build case.timeline --workspace sprawa-01
 genesis project status case.timeline --workspace sprawa-01
 ```
 
-Pierwszy `--plan` pokazuje zmiany w definicjach. Import zapisuje pakiet w `projections/definitions/case.timeline/projection.json`. Drugi `--plan` pokazuje plan budowy. Dopiero budowa sprawdza rzeczywiste wiersze. `min_rows: 1` zatrzyma publikację przy pustej liście zdarzeń. `required` i `unique_by` chronią przed brakiem wymaganych wartości i powtórzeniem identyfikatora.
+Pierwszy `--plan` pokazuje zmiany w definicjach. Import zapisuje pakiet w `projections/definitions/case.timeline/projection.gfb`. Drugi `--plan` pokazuje plan budowy. Dopiero budowa sprawdza rzeczywiste wiersze. `min_rows: 1` zatrzyma publikację przy pustej liście zdarzeń. `required` i `unique_by` chronią przed brakiem wymaganych wartości i powtórzeniem identyfikatora.
 
 ### 3. Otwórz publikację
 
@@ -164,7 +164,7 @@ genesis project design case.notes --workspace sprawa-01 --prepare --prompt "Z ev
 
 ## Odczyt w aplikacji
 
-Po udanej publikacji `projections/runtime/<id>/current.json` wskazuje bieżący zestaw w `sets/<generacja>/`. Runtime przełącza ten wskaźnik po sprawdzeniu wszystkich wyników. Gdy kolejna budowa się nie powiedzie, poprzedni komplet pozostaje dostępny.
+Po udanej publikacji `projections/runtime/<id>/current.gfb` wskazuje bieżący zestaw w `sets/<generacja>/`. Runtime przełącza ten wskaźnik po sprawdzeniu wszystkich wyników. Gdy kolejna budowa się nie powiedzie, poprzedni komplet pozostaje dostępny.
 
 - `genesis project read case.timeline timeline.json --workspace sprawa-01` wypisuje zawartość pliku, czyli tablicę JSON.
 - Ta sama komenda z `--json` zwraca obiekt z metadanymi. Pole `content` jest tekstem. Dla pliku JSON aplikacja odczytuje tablicę przez `JSON.parse(result.content)`, gdzie `result` jest już odczytanym obiektem odpowiedzi.

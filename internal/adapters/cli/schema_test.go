@@ -10,6 +10,24 @@ import (
 	"github.com/nestai-tools/genesis/analysis"
 )
 
+func TestSchemaSizeWarningInCLI(t *testing.T) {
+	w := &analysis.SchemaSizeStats{Bytes: 95992, LimitBytes: 96000, BlockedProposals: 2, TypeNames: 1, Documents: 3}
+	proposal := analysis.SchemaProposal{ID: "sample", History: []analysis.SchemaDecision{
+		{Actor: "genesis", Decision: "ambiguous", Reason: "schema exceeds 96 KB"},
+	}}
+	var schema, status bytes.Buffer
+	printSchema(&schema, analysis.SchemaResult{Version: 1, SizeWarning: w, State: &analysis.SchemaState{Proposals: []analysis.SchemaProposal{proposal}}})
+	showStatus(&status, analysis.WorkspaceStatus{SchemaVersion: 1, SchemaSizeWarning: w})
+	for _, out := range []*bytes.Buffer{&schema, &status} {
+		if !bytes.Contains(out.Bytes(), []byte("size limit blocked 2 proposals")) || !bytes.Contains(out.Bytes(), []byte("95992/96000 bytes")) {
+			t.Fatal(out.String())
+		}
+	}
+	if !bytes.Contains(schema.Bytes(), []byte("ambiguous · size limit")) {
+		t.Fatal(schema.String())
+	}
+}
+
 func TestSchemaCLIProfilesAndPortability(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Chdir(t.TempDir())

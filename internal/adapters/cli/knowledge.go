@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const knowledgeUsage = `Usage:
@@ -91,7 +91,7 @@ func runKnowledge(args []string, stdout, stderr io.Writer) int {
 	case "crosscheck":
 		flags.BoolVar(&in.Auto, "auto", false, "Run AI cross-check and publish a report.")
 		flags.StringVar(&in.ReuseFrom, "reuse-from", "", "Revalidate saved batches from model:effort for this run.")
-		flags.StringVar(&in.Crosscheck, "mode", "strict", "strict or adaptive (requires project indexes)")
+		flags.StringVar(&in.Crosscheck, "mode", "strict", "strict or adaptive (local evidence and matching text)")
 		flags.IntVar(&in.GroupSize, "group-size", 0, "Artifacts per group (strict 12, adaptive 80).")
 		flags.IntVar(&in.Workers, "workers", 4, "Concurrent workers (1..32 in automatic mode).")
 		flags.BoolVar(&prepare, "prepare", false, "Prepare the review plan.")
@@ -163,7 +163,7 @@ func runKnowledge(args []string, stdout, stderr io.Writer) int {
 				return fail(stderr, "knowledge", err)
 			}
 		} else if args[0] == "accept" {
-			if err := json.Unmarshal(data, &in.Decisions); err != nil {
+			if err := wire.Decode(data, &in.Decisions); err != nil {
 				return fail(stderr, "knowledge", err)
 			}
 		} else {

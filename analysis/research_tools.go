@@ -2,12 +2,10 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // Each lookup produces a queue. Interleaving them keeps the first character
@@ -43,8 +41,7 @@ func (r *researchSession) collect(ctx context.Context, actions []ResearchAction)
 	r.out.Rounds++
 	size := 2
 	for i, b := range r.blocks {
-		raw, _ := json.Marshal(b)
-		size += utf8.RuneCount(raw)
+		size += b.promptRunes()
 		if i > 0 {
 			size++
 		}
@@ -77,8 +74,7 @@ func (r *researchSession) collect(ctx context.Context, actions []ResearchAction)
 					continue
 				}
 				b.Number = len(r.blocks) + 1
-				raw, _ := json.Marshal(b)
-				extra := utf8.RuneCount(raw)
+				extra := b.promptRunes()
 				if len(r.blocks) > 0 {
 					extra++
 				}

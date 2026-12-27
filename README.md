@@ -13,7 +13,7 @@
 A question about thousands of pages may come down to a few paragraphs scattered across several documents. Genesis indexes the sources and saves the connections between them in a **local, versioned workspace**. An agent can pick up a thread in a later session even when the collection is too large to fit in the model’s context window.
 
 1. **Organize the sources.** AI divides documents into sections and identifies people, concepts, events and relationships. Genesis saves the results in Markdown and JSON alongside the originals. Git tracks changes across editions.
-2. **Follow connections.** An agent can start with a topic, follow links across documents and open the exact passages behind a claim. Optional graph and vector indexes help it find related material even when the wording differs.
+2. **Follow connections.** An agent can follow links across documents and open the exact passages behind a claim. Publish an optional Neo4j graph to explore relationships by name, alias or ID.
 3. **Select context for each question.** Genesis gathers relevant passages and citations within a token budget you set. The agent can return to the index for more evidence as the investigation develops.
 
 ## What makes Genesis programmable?
@@ -163,7 +163,7 @@ Run `genesis setup` to choose defaults for your user account. `genesis setup --s
 | --- | --- | --- |
 | Core | Local files and Git. AI commands require an explicit provider or an external agent. | `genesis setup --mode core` |
 | AI | Analysis with a signed-in Codex CLI or Claude Code. | `genesis setup --mode ai --provider codex --language en` |
-| Full | AI plus both local indexes for new workspaces. | `genesis setup --mode full --provider claude --language en` |
+| Full | AI and settings for optional external services. | `genesis setup --mode full --provider claude --language en` |
 
 Sign in with `codex login` or `claude auth login`. Check your sign-in status, inspect the model choices and preview the work locally. You can override models and reasoning effort per stage in `genesis.models.json`.
 
@@ -194,12 +194,12 @@ genesis process --workspace library --provider codex --language en --workers 4
 
 | Stage | What happens | Where to look in the workspace |
 | --- | --- | --- |
-| 1. Structure | AI groups the text into sections and can propose profile extensions in the same pass. Genesis checks coverage and references. | `documents/<id>/index.md`, `documents/<id>/validation.json` |
+| 1. Structure | AI groups the text into sections and can propose profile extensions in the same pass. Genesis checks coverage and references. | `documents/<id>/index.md`, `documents/<id>/validation.gfb` |
 | 2. Schema | With a profile enabled, Genesis collects proposals, scans any remaining blocks and reviews the evidence and the whole catalog. Small reviews can use a single request. | `schemas/index.md` |
 | 3. Extraction | AI proposes artifacts, mentions, claims and relationships linked to quotations. | `knowledge/changes/`, `knowledge/reviews/` |
 | 4. Review | Genesis resolves identities and aliases. Each accepted entity gets a card with a UUID. | `knowledge/artifacts/<uuid>.md` |
 | 5. Relations and time | Relation Discovery looks for links across documents that share entities. Structural Discovery fills gaps in the hierarchy. Temporal orders events. Inferred relations carry the `inferred` label. | `projections/index.md`, `projections/chronology/index.md` |
-| 6. Revisions and views | Genesis compares editions with accepted knowledge and refreshes enabled views as inputs change. | `knowledge/deltas/`, `projections/manifest.json` |
+| 6. Revisions and views | Genesis compares editions with accepted knowledge and refreshes enabled views as inputs change. | `knowledge/deltas/`, `projections/manifest.gfb` |
 
 Genesis skips stages that have no work to do. To run a specific analysis from the workspace directory, use the commands below. Each can call the AI provider.
 
@@ -229,11 +229,27 @@ Open the dashboard in another terminal to see progress, elapsed time, ETA, worke
 ### Profiles and optional checks
 
 - **Profiles** guide extraction. Use `genesis init call --profile grants` for a grant call or `genesis schema use technical --workspace library` for manuals. Other profiles include `auto`, `generic`, `legal`, `literature` and `scientific`. Inspect the result with `genesis schema show --workspace library`.
-- **Cross-check** looks for missing links between artifacts and source passages before review. Add `--crosscheck strict` to `plan` or `process` for full coverage, or `--crosscheck adaptive` for a selection based on current indexes.
+- **Cross-check** looks for missing links between artifacts and source passages before review. Add `--crosscheck strict` to `plan` or `process` for full coverage, or `--crosscheck adaptive` for a selection based on local text, evidence and links.
 - **Reconcile** compares claims about the same entity across sources. Add `--reconcile` to `plan` to estimate the work or to `process` to include it. Both Reconcile and Cross-check are off by default.
 - **Temporal Discovery** runs separately after Temporal. Preview with `genesis knowledge temporal-discovery --workspace library --plan`. Remove `--plan` to have AI link event descriptions, narrow dates and identify conflicts or storylines. Read `projections/chronology/discovery.md`.
 
 ## Search
+
+[SQLite FTS5](docs/markdown.md) makes a document searchable when its Markdown sections are published. The local database tracks sections, blocks, headings and links. Analysis reads the original blocks and approved records.
+
+```bash
+genesis project sqlite --workspace library --status
+genesis rg --workspace library --engine rg -- "filter"
+genesis rg --workspace library --engine sqlite -- "filter"
+genesis outline documents/manual/index.md --workspace library
+genesis retrieve "filter" --markdown --workspace library
+genesis ask "When should the filter be replaced?" --markdown --workspace library --prepare
+genesis ask "Who replaces it and which deadlines apply?" --hybrid --workspace library --prepare
+```
+
+`--markdown` includes drafts. `--prepare` returns a task without calling AI. Use `genesis project sqlite` after editing Markdown outside Genesis. [FlatBuffers](docs/flatbuffers.md) carry structured data between Genesis and applications. See [measurements on a four-page PDF and 39 documents](benchmarks/markdown/README.md).
+
+With [`--hybrid`](docs/ask.md), the first task plans searches in the languages of your sources. Genesis combines SQLite FTS5, addresses from the current accepted Neo4j graph when available and original Markdown. The second task answers from verified passages. A configured provider can run both tasks automatically. [Compare 20 questions](benchmarks/hybrid/README.md) before choosing this mode for routine lookups.
 
 After review, search the accepted cards and sections by keyword or topic. These commands work locally, even without Docker.
 
@@ -262,26 +278,26 @@ genesis research "Compare the filters for the Orion P4 and P2. How many of each 
 
 ## Indexes
 
-One local Docker Compose project serves all workspaces. **Neo4j** mirrors document structure and relationships. **PostgreSQL with pgvector and ParadeDB** combines keyword and vector search over cards, section summaries, individual assertions and source blocks. [Upgrading an existing index](docs/indexes.md#aktualizacja-do-indeksu-v5) reuses unchanged embeddings. **Qwen3-Embedding-0.6B** computes embeddings locally. The first start downloads container images and model weights.
+[SQLite FTS5 and ripgrep](docs/markdown.md) work locally. For a tree of relationships with citations, publish the workspace to [Neo4j](docs/indexes.md). One local Docker Compose service hosts separate graph generations for your workspaces.
 
-With Docker and Compose running, enable indexes for an existing workspace after building its document structure. On Windows, use Linux containers in Docker Desktop.
+First build the document structure. Then run the following commands with Docker and Compose available. On Windows, use Linux containers in Docker Desktop.
 
 ```bash
 genesis services start
 genesis services status
-genesis project indexes --workspace library --backend both
+genesis project indexes --workspace library
 genesis project indexes --workspace library --status
 ```
 
-For one index, set `--backend neo4j` or `--backend pgvector`. With an up-to-date Neo4j index, replace the name below with a card from `search` to see a tree of relationships with quotations.
+When the graph is current, replace the name below with a card from `search`.
 
 ```bash
 genesis graph "Orion P4" --workspace library --depth 2 --quotes
 ```
 
-- `process` refreshes enabled indexes as the knowledge changes. If services go offline, file processing can continue. Use `genesis services sync` to retry pending updates once the services are available.
-- `genesis services stop` stops the shared containers and preserves their data. `genesis project indexes --workspace library --disable` disables indexing for that workspace.
-- Keep the private `indexes.env` file with your service credentials outside Git. Back it up before moving an installation that uses existing Docker volumes.
+- When Neo4j is configured, a full `genesis process` updates the graph after all documents and projections are ready. Adding a source or stopping at a partial stage leaves the previous graph intact. Use `--no-graph` to skip this run, or `project indexes --after-analysis` to retry just the final publication.
+- `genesis services stop` stops the shared Neo4j container and preserves its data. `genesis project indexes --workspace library --disable` disconnects the graph for one workspace. Local Markdown search stays available.
+- Keep the private `indexes.env` file with the Neo4j password outside Git. Back it up before moving an existing Docker volume.
 
 ## Projections
 
@@ -293,7 +309,7 @@ The [step-by-step guide in Polish](docs/projections.md) shows how to publish a [
 
 To regenerate the standard Markdown from saved inputs, run `genesis project markdown manual --workspace library` for one structured document or `genesis project knowledge --workspace library` for the workspace. `genesis project media manual --workspace library` extracts embedded images from the current revision.
 
-To publish a versioned set for an application, use the built-in `knowledge` target. The runtime validates the catalog and relationships before publishing `catalog.json`, `relations.json` and `index.md` together. If a build fails, consumers can still read the previous publication.
+To publish a versioned set for an application, use the built-in `knowledge` target. The runtime validates the catalog and relationships before publishing `catalog.gfb`, `relations.gfb` and `index.md` together. If a build fails, consumers can still read the previous publication.
 
 ```bash
 genesis project list --workspace library

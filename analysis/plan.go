@@ -4,19 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path"
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
-	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 type PlanOptions struct {
+	finalGraph bool
 	Until      string
 	GroupSize  int
 	Crosscheck string
@@ -34,6 +34,7 @@ type Step struct {
 }
 type WorkPlan struct {
 	WorkspaceStatus
+	finalHead      string
 	Steps          []Step              `json:"steps"`
 	Candidates     map[string][]string `json:"candidate_artifacts"`
 	Labels         map[string]string   `json:"candidate_labels,omitempty"`
@@ -44,10 +45,10 @@ type WorkPlan struct {
 }
 
 func Plan(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
-	return planWorkspace(ctx, root, opt, false)
+	return planWorkspace(ctx, root, opt)
 }
 
-func planWorkspace(ctx context.Context, root string, opt PlanOptions, deferred bool) (WorkPlan, error) {
+func planWorkspace(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
 	var p WorkPlan
 	if opt.Until != "" && opt.Until != "structure" && opt.Until != "knowledge" {
 		return p, fmt.Errorf("unknown process boundary %q, expected structure or knowledge", opt.Until)
@@ -70,57 +71,22 @@ func planWorkspace(ctx context.Context, root string, opt PlanOptions, deferred b
 		inv.Until = opt.Until
 		inv.CrosscheckMode = opt.Crosscheck
 		inv.ReconcileEnabled = opt.Reconcile
-		if err := p.build(ctx, dir, inv, lock, deferred); err != nil {
+		if err := p.build(ctx, dir, inv, lock); err != nil {
 			return err
 		}
 		p.WorkspaceStatus = inv.WorkspaceStatus
+		if opt.finalGraph && opt.Until == "" && p.Status == "ready" && p.Skipped == 0 {
+			p.finalHead = workspace.ProjectionHead(root)
+		}
 		return nil
 	})
 	return p, err
 }
 
-// Local scan collection and structural synthesis read the validated files
-// directly. Publish once after them, before any consumer of index signals.
-func scheduleIndexRefresh(steps []Step) []Step {
-	i := 0
-	for i < len(steps) && (steps[i].Action == "knowledge.structural-discovery" || (steps[i].Action == "schema.discover" && steps[i].Local)) {
-		i++
-	}
-	return slices.Insert(steps, i, Step{Action: "project.indexes"})
-}
-
-func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock, deferred bool) error {
-	idx, err := readIndex(dir)
-	if err != nil {
-		return err
-	}
-	target, err := pendingBackend(dir)
-	if err != nil {
-		return err
-	}
-	if target != "" {
-		idx.Backend = target
-	}
-	enabled := target != "" || idx.Generation != "" || inv.CrosscheckMode == "adaptive"
+func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock) error {
 	audit := inv.CrosscheckMode != "off"
 	if audit {
 		p.GroupSize = checkGroupSize(inv.CrosscheckMode, p.GroupSize)
-	}
-	if enabled {
-		inv.IndexBackend = idx.Backend
-		if inv.IndexBackend == "" {
-			inv.IndexBackend = "both"
-		}
-		inv.IndexPhase = idx.Phase
-		if target != "" {
-			inv.IndexPhase = "pending"
-		}
-		if inv.CrosscheckMode != "adaptive" && (deferred || !indexes.Reachable(ctx, inv.IndexBackend)) {
-			inv.IndexPhase = "offline"
-			if target != "" {
-				inv.IndexPhase = "deferred"
-			}
-		}
 	}
 	var markdown, structure, knowledge, review, deltas []Step
 	known := map[string]bool{}
@@ -215,16 +181,17 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 		inv.SchemaSHA = schema.Hash
 		inv.SchemaPending = len(schema.pending())
 		inv.SchemaTypes = len(schema.Active.Types)
+		inv.SchemaSizeWarning = schema.sizeWarning()
 	}
 	// The requested boundary is inclusive. Finish here on every replan,
-	// before adding AI tasks or prepending an index refresh.
+	// before scheduling later analysis stages.
 	if inv.Until == "structure" || (inv.Until == "knowledge" && len(knowledge) == 0) {
 		p.finish(inv)
 		return nil
 	}
 	if schema.Version > 0 {
 		var next Step
-		if inv.Until == "knowledge" {
+		if inv.Until == "knowledge" || len(knowledge) > 0 && inv.hasPartialKnowledge(dir) {
 			next = schema.prerequisites(inv)
 		} else {
 			next = schema.next(inv)
@@ -267,7 +234,7 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 			p.Steps = append(p.Steps, Step{Action: "knowledge.crosscheck", Tokens: groups * totalTokens})
 		}
 	}
-	if audit && enabled && inv.Crosscheck != "" && len(inv.pending) > 0 {
+	if audit && inv.Crosscheck != "" && len(inv.pending) > 0 {
 		steps, err := inv.verifications(dir)
 		if err != nil {
 			return err
@@ -282,35 +249,10 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 			return err
 		}
 	}
-	refreshIndexes := false
-	if enabled && textDocs > 0 && len(structure)+len(markdown) == 0 {
-		v := inv.indexView
-		if v == nil {
-			v, err = makeView(ctx, dir, inv.graph, nil, edition{}, nil)
-			if err != nil {
-				return err
-			}
-		}
-		cur, err := indexState(dir, inv, v)
-		if err != nil {
-			return err
-		}
-		if target != "" || cur.Snapshot != idx.Snapshot || cur.Head != idx.Head {
-			if inv.IndexPhase == "offline" || inv.IndexPhase == "deferred" {
-				inv.IndexPhase = "deferred"
-			} else {
-				inv.IndexPhase = "pending"
-				refreshIndexes = true
-			}
-		}
-	}
 	if inv.discoveryTokens > 0 {
 		p.Steps = append(p.Steps, Step{Action: "knowledge.discover", Tokens: inv.discoveryTokens})
 	}
 	p.Steps = append(p.Steps, inv.synthesisSteps...)
-	if refreshIndexes {
-		p.Steps = scheduleIndexRefresh(p.Steps)
-	}
 	p.Steps = append(p.Steps, deltas...)
 	if refresh || len(review) > 0 {
 		p.Steps = append(p.Steps, Step{Action: "project.knowledge"})
@@ -400,7 +342,7 @@ func (inv *inventory) crosscheckID() string {
 // Acceptance can merge IDs. A complete pre-review pass still covers the
 // surviving identities. New proposals and changed source maps need a new pass.
 func (inv *inventory) checkCoverage(dir *os.Root, known map[string]bool, n int) error {
-	paths, err := fs.Glob(dir.FS(), "knowledge/crosschecks/*/report.json")
+	paths, err := wire.Glob(dir, "knowledge/crosschecks/*/report.gfb")
 	if err != nil {
 		return err
 	}
@@ -410,11 +352,11 @@ func (inv *inventory) checkCoverage(dir *os.Root, known map[string]bool, n int) 
 			Plan     CheckPlan
 			Coverage CheckResult
 		}
-		raw, err := dir.ReadFile(name)
+		raw, err := wire.Read(dir, name)
 		if err != nil {
 			return err
 		}
-		if digest(raw) != path.Base(path.Dir(name)) || json.Unmarshal(raw, &r) != nil || r.Schema != "genesis.crosscheck/v1" {
+		if digest(raw) != path.Base(path.Dir(name)) || wire.Decode(raw, &r) != nil || r.Schema != "genesis.crosscheck/v1" {
 			return fmt.Errorf("invalid crosscheck report %s", name)
 		}
 		if inv.CrosscheckMode == "strict" && r.Plan.Mode == "adaptive" {

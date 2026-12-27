@@ -307,7 +307,7 @@ func TestDiscoveryBlockedReviewAndStaleSnapshot(t *testing.T) {
 	if _, err := analysis.Discover(ctx, root, analysis.DiscoveryOptions{}, retry); err == nil || !strings.Contains(err.Error(), "finish extraction") {
 		t.Fatal("failed to prevent stale publication", err)
 	}
-	files, _ := filepath.Glob(filepath.Join(root, "knowledge/discoveries/*/*.json"))
+	files, _ := filepath.Glob(filepath.Join(root, "knowledge/discoveries/*/*.gfb"))
 	if len(files) != 0 {
 		t.Fatal(files)
 	}

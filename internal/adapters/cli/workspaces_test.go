@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -73,6 +75,65 @@ func TestWorkspaceRegistryLifecycle(t *testing.T) {
 	readFile(t, filepath.Join("demo2-moved", "genesis.init.json"))
 	if list := runJSON[[]workspace.RegisteredWorkspace](t, "list", "--workspaces", "--all", "--json"); len(list) != 1 {
 		t.Fatalf("workspaces after unregister: %+v", list)
+	}
+}
+
+func TestWorkspaceListAfterRetiredPublication(t *testing.T) {
+	isolatedConfig(t)
+	t.Chdir(t.TempDir())
+	runInitOK(t, "book")
+	t.Chdir("book")
+	var stdout, stderr bytes.Buffer
+	run := func(args ...string) []byte {
+		t.Helper()
+		stdout.Reset()
+		stderr.Reset()
+		if code := Run(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%v returned %d: %s", args, code, &stderr)
+		}
+		return stdout.Bytes()
+	}
+	run("project", "sqlite")
+	binding, err := workspace.IndexBinding(".")
+	if err != nil || binding.Space == "" {
+		t.Fatal(binding, err)
+	}
+	stale := fmt.Sprintf(`{"workspace_id":%q,"backend":"both","generation":"051549dc-1840-4cd7-8fa9-a79ef3d8fb9b","nodes":52,"search_entries":40}`, binding.Space)
+	for _, name := range []string{"indexes.json", "index-pending.json"} {
+		if err := os.WriteFile(filepath.Join(".genesis", name), []byte(stale), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, command := range []string{"workspaces", "--workspaces"} {
+		lines := strings.Split(strings.TrimSpace(string(run("list", command, "--all"))), "\n")
+		if len(lines) != 2 || strings.Join(strings.Fields(lines[0]), " ") != "WORKSPACE STATUS SQLITE GRAPH LAST SEEN PATH" || !strings.HasPrefix(strings.Join(strings.Fields(lines[1]), " "), "book LOCAL yes – ") {
+			t.Fatalf("unexpected workspace table %q", lines)
+		}
+		for _, mode := range []string{"--json", "--flatbuffers"} {
+			var rows []map[string]any
+			if err := wire.Decode(run("list", command, "--all", mode), &rows); err != nil || len(rows) != 1 {
+				t.Fatal(rows, err)
+			}
+			row := rows[0]
+			if row["status"] != "LOCAL" || row["sqlite"] != true || fmt.Sprint(row["nodes"]) != "0" {
+				t.Fatalf("unexpected registry row %v", row)
+			}
+			for _, name := range []string{"generation", "search_entries", "vectors", "embeddings", "model"} {
+				if _, exists := row[name]; exists {
+					t.Errorf("%s exposes %q", mode, name)
+				}
+			}
+		}
+	}
+	var result map[string]any
+	if err := wire.Unmarshal(run("project", "indexes", "--status", "--flatbuffers"), &result); err != nil || result["status"] != "disabled" || result["index"] != nil {
+		t.Fatal(result, err)
+	}
+	run("project", "indexes", "--disable")
+	for _, name := range []string{"indexes.json", "index-pending.json"} {
+		if _, err := os.Stat(filepath.Join(".genesis", name)); !os.IsNotExist(err) {
+			t.Fatal(name, err)
+		}
 	}
 }
 

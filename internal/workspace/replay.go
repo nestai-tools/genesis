@@ -28,7 +28,7 @@ func ValidationHistory(root string, refs []string) ([]string, error) {
 		return nil, fmt.Errorf("validation requires a committed workspace")
 	}
 	if len(refs) == 0 {
-		raw, err := r.text("rev-list", "--reverse", "--first-parent", head, "--", "knowledge/accepted", "knowledge/discoveries", "knowledge/structural-discovery", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.json")
+		raw, err := r.text("rev-list", "--reverse", "--first-parent", head, "--", "knowledge/accepted", "knowledge/discoveries", "knowledge/structural-discovery", "knowledge/temporal", "knowledge/temporal-discovery", "knowledge/reconcile", "knowledge/refinements/ledger.gfb", "knowledge/refinements/ledger.json")
 		if err != nil {
 			return nil, err
 		}
@@ -66,6 +66,9 @@ var commitRef = regexp.MustCompile("^[0-9a-fA-F]{4,64}$")
 // populate projections/ here. Older, committed generations cannot seed a test.
 type Replay struct {
 	source, scratch repository
+	// Only the format of a recorded view is used as input. Its content must
+	// be reconstructed independently, even on a legacy commit.
+	manifests map[string]bool
 }
 
 func NewReplay(root string) (*Replay, error) {
@@ -77,7 +80,7 @@ func NewReplay(root string) (*Replay, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Replay{src, repository{root: dir, auto: true}}
+	r := &Replay{source: src, scratch: repository{root: dir, auto: true}}
 	if _, err = r.scratch.git("init", "--quiet", "--template="); err == nil {
 		_, err = r.scratch.git("config", "core.hooksPath", filepath.Join(dir, ".git", "disabled-hooks"))
 	}
@@ -91,6 +94,12 @@ func (r *Replay) Root() string          { return r.scratch.root }
 func (r *Replay) Close() error          { return os.RemoveAll(r.scratch.root) }
 func (r *Replay) Head() (string, error) { return r.scratch.head() }
 
+// LegacyView reports the serialization at a particular checkpoint. It is
+// used solely to reproduce historic bytes in a disposable validation lane.
+func (r *Replay) LegacyView(folder string) bool {
+	return r.manifests[folder+"/manifest.json"] && !r.manifests[folder+"/manifest.gfb"]
+}
+
 // Restore reads raw Git blobs, avoiding smudge filters, attributes and links.
 // Keep only our own projections and Git history between input snapshots.
 func (r *Replay) Restore(ctx context.Context, commit string, fresh bool) error {
@@ -101,7 +110,9 @@ func (r *Replay) Restore(ctx context.Context, commit string, fresh bool) error {
 		return err
 	}
 	dirs := []string{configFile, "sources", "projection-inputs", "documents", "knowledge", "schemas"}
-	out, err := r.source.text(append([]string{"ls-tree", "-rz", commit, "--"}, dirs...)...)
+	r.manifests = map[string]bool{}
+	paths := append(dirs, "projections/manifest.json", "projections/manifest.gfb")
+	out, err := r.source.text(append([]string{"ls-tree", "-rz", commit, "--"}, paths...)...)
 	if err != nil {
 		return err
 	}
@@ -118,6 +129,12 @@ func (r *Replay) Restore(ctx context.Context, commit string, fresh bool) error {
 		}
 		if filepath.Base(name) == ".gitattributes" || filepath.Base(name) == ".gitignore" {
 			continue
+		}
+		if strings.HasSuffix(name, "/manifest.json") || strings.HasSuffix(name, "/manifest.gfb") {
+			r.manifests[name] = true
+			if strings.HasPrefix(name, "projections/") {
+				continue
+			}
 		}
 		// The full build keeps media but reconstructs all generated document views.
 		if fresh && strings.HasPrefix(name, "documents/") {

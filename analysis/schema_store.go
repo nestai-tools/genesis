@@ -1,16 +1,19 @@
 package analysis
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -38,7 +41,52 @@ type SchemaProposal struct {
 	Base       string           `json:"base_sha256"`
 	History    []SchemaDecision `json:"history"`
 }
+
+// BlockedBySize distinguishes a catalog limit from uncertainty in the
+// evidence. A subsequent decision supersedes the block.
+func (p SchemaProposal) BlockedBySize() bool {
+	if len(p.History) == 0 {
+		return false
+	}
+	last := p.History[len(p.History)-1]
+	return last.Actor == "genesis" && last.Decision == "ambiguous" && last.Reason == schemaSizeReason
+}
+
+// SchemaSizeStats reports the current catalog size and the proposals
+// whose latest decision records a size limit.
+type SchemaSizeStats struct {
+	Bytes            int `json:"bytes"`
+	LimitBytes       int `json:"limit_bytes"`
+	BlockedProposals int `json:"blocked_proposals"`
+	TypeNames        int `json:"type_names"`
+	Documents        int `json:"documents"`
+}
+
+func (s *SchemaState) sizeWarning() *SchemaSizeStats {
+	names, docs := map[string]bool{}, map[string]bool{}
+	var count int
+	for _, p := range s.Proposals {
+		if !p.BlockedBySize() {
+			continue
+		}
+		count++
+		names[p.Definition.Name] = true
+		for _, proof := range p.Proofs {
+			docs[proof.Document] = true
+		}
+	}
+	if count == 0 {
+		return nil
+	}
+	raw, _ := json.Marshal(s.Active)
+	return &SchemaSizeStats{
+		Bytes: len(raw), LimitBytes: schemaByteLimit,
+		BlockedProposals: count, TypeNames: len(names), Documents: len(docs),
+	}
+}
+
 type SchemaState struct {
+	legacy        bool
 	GlobalReviews []GlobalReview              `json:"global_reviews,omitempty"`
 	Version       int                         `json:"version"`
 	Hash          string                      `json:"sha256"`
@@ -51,17 +99,18 @@ type SchemaState struct {
 	Backfill      map[string][]string         `json:"backfill"`
 }
 type SchemaResult struct {
-	LastGlobal    *GlobalStats `json:"last_global,omitempty"`
-	GlobalPending bool         `json:"global_pending,omitempty"`
-	GlobalReviews int          `json:"global_reviews,omitempty"`
-	Status        string       `json:"status"`
-	Index         string       `json:"index,omitempty"`
-	Version       int          `json:"version"`
-	Hash          string       `json:"sha256,omitempty"`
-	Types         int          `json:"types"`
-	Pending       int          `json:"pending"`
-	Task          *Task        `json:"task,omitempty"`
-	State         *SchemaState `json:"state,omitempty"`
+	SizeWarning   *SchemaSizeStats `json:"schema_size_warning,omitempty"`
+	LastGlobal    *GlobalStats     `json:"last_global,omitempty"`
+	GlobalPending bool             `json:"global_pending,omitempty"`
+	GlobalReviews int              `json:"global_reviews,omitempty"`
+	Status        string           `json:"status"`
+	Index         string           `json:"index,omitempty"`
+	Version       int              `json:"version"`
+	Hash          string           `json:"sha256,omitempty"`
+	Types         int              `json:"types"`
+	Pending       int              `json:"pending"`
+	Task          *Task            `json:"task,omitempty"`
+	State         *SchemaState     `json:"state,omitempty"`
 }
 
 func (s *SchemaState) result() SchemaResult {
@@ -72,7 +121,11 @@ func (s *SchemaState) result() SchemaResult {
 	if n := len(s.GlobalReviews); n > 0 {
 		last = s.GlobalReviews[n-1].stats()
 	}
-	return SchemaResult{LastGlobal: last, GlobalPending: s.needsGlobalReview(), GlobalReviews: len(s.GlobalReviews), Status: "complete", Index: "schemas/index.md", Hash: s.Hash, Version: s.Version, Types: len(s.Active.Types), Pending: len(s.pending())}
+	return SchemaResult{
+		SizeWarning: s.sizeWarning(), LastGlobal: last, GlobalPending: s.needsGlobalReview(),
+		GlobalReviews: len(s.GlobalReviews), Status: "complete", Index: "schemas/index.md",
+		Hash: s.Hash, Version: s.Version, Types: len(s.Active.Types), Pending: len(s.pending()),
+	}
 }
 func (s *SchemaState) pending() []SchemaProposal {
 	var result []SchemaProposal
@@ -126,7 +179,7 @@ func (s *SchemaState) compile() (SchemaBundle, error) {
 }
 func readSchema(dir *os.Root) (SchemaState, error) {
 	var s SchemaState
-	raw, err := dir.ReadFile("schemas/state.json")
+	raw, err := wire.Read(dir, "schemas/state.gfb")
 	if os.IsNotExist(err) {
 		return s, nil
 	}
@@ -136,6 +189,7 @@ func readSchema(dir *os.Root) (SchemaState, error) {
 	if err = strictJSON(raw, &s); err != nil {
 		return s, err
 	}
+	s.legacy = !wire.IsFrame(raw)
 	if s.Version < 1 || s.Scanned == nil || s.Observed == nil || s.Backfill == nil || s.Active.fingerprint() != s.Hash {
 		return s, errors.New("invalid domain schema state")
 	}
@@ -177,7 +231,7 @@ func readSchemaVersion(dir *os.Root, hash string) (SchemaBundle, error) {
 	if !changeID.MatchString(hash) {
 		return b, errors.New("invalid domain schema fingerprint")
 	}
-	raw, err := dir.ReadFile("schemas/versions/" + hash + ".json")
+	raw, err := wire.Read(dir, "schemas/versions/"+hash+".gfb")
 	if err != nil {
 		return b, err
 	}
@@ -205,26 +259,37 @@ func (b SchemaBundle) checkDrafts(inv *inventory) error {
 	return nil
 }
 
-func schemaJSON(v any) []byte { raw, _ := json.MarshalIndent(v, "", "  "); return append(raw, '\n') }
+func schemaJSON(v any) []byte  { raw, _ := json.MarshalIndent(v, "", "  "); return append(raw, '\n') }
+func schemaFrame(v any) []byte { raw, _ := wire.Marshal(v); return raw }
+func (s SchemaState) recordFormat() (func(any) []byte, string) {
+	if s.legacy {
+		return schemaJSON, ".json"
+	}
+	return schemaFrame, wire.Extension
+}
 func (s SchemaState) files() map[string][]byte {
+	// Render the exact prior edition for ownership checks, even on the first
+	// publication from an older workspace.
+	render, ext := s.recordFormat()
+
 	files := map[string][]byte{}
 	if s.Version == 0 {
 		return files
 	}
-	files["schemas/state.json"] = schemaJSON(s)
-	files["schemas/profiles/base.json"] = schemaJSON(s.Base)
+	files["schemas/state"+ext] = render(s)
+	files["schemas/profiles/base"+ext] = render(s.Base)
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Schemat projektu · v%d\n\n[Aktywny profil](versions/%s.json) · [Historia i źródła](state.json)\n\n", s.Version, s.Hash)
+	fmt.Fprintf(&b, "# Schemat projektu · v%d\n\n[Aktywny profil](versions/%s%s) · [Historia i źródła](state%s)\n\n", s.Version, s.Hash, ext, ext)
 	for _, n := range slices.Sorted(maps.Keys(s.Active.Profiles)) {
 		fmt.Fprintf(&b, "- `%s`\n", n)
 	}
 	b.WriteString("\n## Typy i pola\n\n")
 	for _, name := range slices.Sorted(maps.Keys(s.Active.Types)) {
 		d := s.Active.Types[name]
-		raw := schemaJSON(d)
-		if string(raw) != string(schemaJSON(s.Base.Types[name])) {
-			files["schemas/extensions/"+name+".json"] = raw
-			fmt.Fprintf(&b, "### [%s](extensions/%s.json)\n\n", name, name)
+		raw := render(d)
+		if string(raw) != string(render(s.Base.Types[name])) {
+			files["schemas/extensions/"+name+ext] = raw
+			fmt.Fprintf(&b, "### [%s](extensions/%s%s)\n\n", name, name, ext)
 		} else {
 			fmt.Fprintf(&b, "### %s\n\n", name)
 		}
@@ -245,30 +310,30 @@ func (s SchemaState) files() map[string][]byte {
 		}
 		b.WriteByte('\n')
 	}
-	s.globalFiles(files, &b)
+	s.globalFiles(files, &b, render, ext)
 	b.WriteString("## Propozycje i decyzje\n\n")
 	for _, p := range s.Proposals {
 		entry := p
 		entry.History = nil
-		files["schemas/proposals/"+p.ID+".json"] = schemaJSON(entry)
+		files["schemas/proposals/"+p.ID+ext] = render(entry)
 		status := "pending"
 		if len(p.History) > 0 {
 			status = p.History[len(p.History)-1].Decision
-			files["schemas/decisions/"+p.ID+".json"] = schemaJSON(p.History)
+			files["schemas/decisions/"+p.ID+ext] = render(p.History)
 		}
-		fmt.Fprintf(&b, "### %s · %s\n\n[%s](proposals/%s.json) · %s\n\n", p.Definition.Name, status, p.ID, p.ID, plain(p.Reason))
+		fmt.Fprintf(&b, "### %s · %s\n\n[%s](proposals/%s%s) · %s\n\n", p.Definition.Name, status, p.ID, p.ID, ext, plain(p.Reason))
 		for _, pr := range p.Proofs {
 			fmt.Fprintf(&b, "- %s r%d · blok %d · %s\n", plain(pr.Document), pr.Revision, pr.Block, plain(pr.Quote))
 		}
 		for _, d := range p.History {
-			fmt.Fprintf(&b, "- [%s · %s](decisions/%s.json) %s — %s\n", d.Actor, d.Decision, p.ID, d.Target, plain(d.Reason))
+			fmt.Fprintf(&b, "- [%s · %s](decisions/%s%s) %s — %s\n", d.Actor, d.Decision, p.ID, ext, d.Target, plain(d.Reason))
 		}
 		b.WriteByte('\n')
 	}
 	files["schemas/index.md"] = []byte(b.String())
 	return files
 }
-func (s *SchemaState) save(lock *workspace.RevisionLock, prev map[string][]byte, inv *inventory, action string, knowledge map[string][]byte) error {
+func (s *SchemaState) save(ctx context.Context, dir *os.Root, lock *workspace.RevisionLock, prev map[string][]byte, inv *inventory, action string, knowledge map[string][]byte) error {
 	b, err := s.compile()
 	if err != nil {
 		return err
@@ -281,7 +346,7 @@ func (s *SchemaState) save(lock *workspace.RevisionLock, prev map[string][]byte,
 		var terms []string
 		for _, d := range b.Types {
 			old := s.Active.Types[d.Name]
-			if string(schemaJSON(d)) != string(schemaJSON(old)) {
+			if !reflect.DeepEqual(d, old) {
 				terms = append(terms, d.Terms...)
 				terms = append(terms, d.Name)
 				for _, f := range d.Fields {
@@ -300,9 +365,30 @@ func (s *SchemaState) save(lock *workspace.RevisionLock, prev map[string][]byte,
 		s.Hash = hash
 		s.Active = b
 	}
+	s.legacy = false
 	files := s.files()
-	files["schemas/versions/"+s.Hash+".json"] = schemaJSON(s.Active)
-	return lock.SaveSchemas("schema: "+action, files, prev, knowledge)
+	files["schemas/versions/"+s.Hash+".gfb"] = schemaFrame(s.Active)
+	for path, data := range files {
+		if len(data) == 0 {
+			return fmt.Errorf("cannot encode %s", path)
+		}
+	}
+	for path, data := range prev {
+		if strings.HasSuffix(path, ".json") {
+			files[path] = data
+		}
+	}
+	if err := lock.SaveSchemas("schema: "+action, files, prev, knowledge); err != nil {
+		return err
+	}
+	// Initial profile configuration can precede the first document. Start the
+	// projection on structure publication, then keep the schema page in sync.
+	if len(knowledge) == 0 {
+		if exists, err := checkDBPath(dir, markdownDB); err != nil || !exists {
+			return err
+		}
+	}
+	return updateMarkdown(ctx, dir, changedPages(files, prev), knowledge)
 }
 
 // ValidateProfiles checks names before the workspace is initialized.
@@ -408,12 +494,13 @@ func ConfigureSchema(ctx context.Context, root string, names []string, raw []byt
 			if err = s.Base.check(); err != nil {
 				return err
 			}
-			if string(schemaJSON(s.Base)) != string(prev["schemas/profiles/base.json"]) {
+			render, ext := s.recordFormat()
+			if !bytes.Equal(render(s.Base), prev["schemas/profiles/base"+ext]) {
 				s.Scanned = map[string]string{}
 				s.Occurrences = nil
 			}
 		}
-		if err = s.save(lock, prev, inv, "configure profiles", nil); err != nil {
+		if err = s.save(ctx, dir, lock, prev, inv, "configure profiles", nil); err != nil {
 			return err
 		}
 		result = s.result()
@@ -456,7 +543,7 @@ func CorrectSchema(ctx context.Context, root, id, decision, reason string) (Sche
 				return errors.New("source changed, rediscover the proposal")
 			}
 			s.Proposals[i].History = append(p.History, SchemaDecision{Decision: decision, Actor: "manual", Reason: reason})
-			if err = s.save(lock, prev, inv, "manual review", nil); err != nil {
+			if err = s.save(ctx, dir, lock, prev, inv, "manual review", nil); err != nil {
 				return err
 			}
 			r = s.result()

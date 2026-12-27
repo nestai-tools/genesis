@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -44,28 +44,34 @@ type Review struct {
 
 var changeID = regexp.MustCompile("^[0-9a-f]{64}$")
 
-func records[T any](dir *os.Root, kind, folder string) ([]T, error) {
-	paths, err := fs.Glob(dir.FS(), "knowledge/"+folder+"/*.json")
-	if err != nil {
+func (a artifact) recordID() string  { return a.ID }
+func (a mention) recordID() string   { return a.ID }
+func (a relation) recordID() string  { return a.ID }
+func (a assertion) recordID() string { return a.ID }
+func (a evidence) recordID() string  { return a.ID }
+
+func records[T interface{ recordID() string }](dir *os.Root, kind, folder string) ([]T, error) {
+	paths, err := wire.Records(dir, "knowledge/"+folder)
+	if err != nil || len(paths) == 0 {
 		return nil, err
 	}
-	var out []T
-	for _, path := range paths {
-		data, err := dir.ReadFile(path)
+	out := make([]T, len(paths))
+	read := func(i int) error {
+		path := paths[i]
+		data, err := wire.Read(dir, path)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		var record T
-		if err := validate(kind, data, &record); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+		if err := validate(kind, data, &out[i]); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
 		}
-		var key struct {
-			ID string `json:"id"`
+		if filepath.Base(path) != out[i].recordID()+filepath.Ext(path) {
+			return fmt.Errorf("id mismatch at %s", path)
 		}
-		if err := json.Unmarshal(data, &key); err != nil || filepath.Base(path) != key.ID+".json" {
-			return nil, fmt.Errorf("id mismatch at %s", path)
-		}
-		out = append(out, record)
+		return nil
+	}
+	if err := readOrdered(len(paths), 256, read); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -165,11 +171,12 @@ func (s *source) validateDelta(d *delta, known []artifact, addContext bool) erro
 	}
 	r := d.Run
 	assigned := map[int]bool{}
-	for name, choice := range map[string]*extractionModel{"simple": r.Simple, "fallback": r.Fallback} {
+	for name, choice := range map[string]*extractionModel{"simple": r.Simple, "fallback": r.Fallback, "reused_from": r.ReusedFrom} {
 		if choice == nil {
 			continue
 		}
-		if choice.Provider != r.Provider || choice.Language != r.Language || choice.Model == r.Model {
+		if choice.Provider != r.Provider || choice.Language != r.Language ||
+			choice.Model == r.Model && (name != "reused_from" || choice.Effort == r.Effort) {
 			return fmt.Errorf("invalid knowledge %s settings", name)
 		}
 		last := 0
@@ -223,7 +230,7 @@ func readChange(dir *os.Root, id string) (delta, error) {
 	if !changeID.MatchString(id) {
 		return d, fmt.Errorf("expected a full SHA-256 change ID")
 	}
-	raw, err := dir.ReadFile("knowledge/changes/" + id + ".json")
+	raw, err := wire.Read(dir, "knowledge/changes/"+id+".gfb")
 	if err != nil {
 		return d, err
 	}
@@ -235,7 +242,9 @@ func readChange(dir *os.Root, id string) (delta, error) {
 }
 
 func (s *source) propose(lock *workspace.RevisionLock, d *delta, result Result, dry bool, amendment *amendment) (Result, error) {
-	return s.prepareProposal(d, result, dry, amendment, lock.SaveKnowledge)
+	return s.prepareProposal(d, result, dry, amendment, func(message string, files map[string][]byte) error {
+		return publishLocal(context.Background(), s.dir, lock, message, files, nil, workspace.ProjectionFiles{})
+	})
 }
 
 func (s *source) prepareProposal(d *delta, result Result, dry bool, amendment *amendment, save func(string, map[string][]byte) error) (Result, error) {
@@ -262,7 +271,7 @@ func (s *source) prepareProposal(d *delta, result Result, dry bool, amendment *a
 	}
 	id := digest(data)
 	result.Status = "proposed"
-	result.Path = "knowledge/changes/" + id + ".json"
+	result.Path = "knowledge/changes/" + id + ".gfb"
 	files := map[string][]byte{result.Path: data}
 	review := newReview(id, d, known)
 	result.Index = review.Index
@@ -300,12 +309,12 @@ func (s *source) prepareProposal(d *delta, result Result, dry bool, amendment *a
 	}
 	if amendment != nil {
 		amendment.Next = id
-		raw, err := json.MarshalIndent(amendment, "", "  ")
+		raw, err := wire.Marshal(amendment)
 		if err != nil {
 			return Result{}, err
 		}
-		files["knowledge/superseded/"+amendment.Previous+".json"] = append(raw, '\n')
-		files[result.Index] = append(files[result.Index], []byte(fmt.Sprintf("\n## Historia korekty\n\n[Poprzednia propozycja](../%s/index.md) · [Raport](../../crosschecks/%s/index.md) · [Zastosowane zmiany](../../superseded/%s.json)\n", amendment.Previous, amendment.Patch.Report, amendment.Previous))...)
+		files["knowledge/superseded/"+amendment.Previous+".gfb"] = raw
+		files[result.Index] = append(files[result.Index], []byte(fmt.Sprintf("\n## Historia korekty\n\n[Poprzednia propozycja](../%s/index.md) · [Raport](../../crosschecks/%s/index.md) · [Zastosowane zmiany](../../superseded/%s.gfb)\n", amendment.Previous, amendment.Patch.Report, amendment.Previous))...)
 	}
 	if err := navigation(s.dir, files); err != nil {
 		return Result{}, err
@@ -382,11 +391,6 @@ func ReviewKnowledge(ctx context.Context, root, id string, opt ReviewOptions, ge
 		opt.Effort = ""
 	} else if blank(opt.Provider) {
 		opt.Provider = "host"
-	}
-	if generate != nil && !opt.process && signals(ctx) == nil {
-		if enriched, err := withIndexes(ctx, root, "knowledge.review"); err == nil {
-			ctx = enriched
-		}
 	}
 	out, err := reviewLocked(ctx, root, id, opt, false, nil)
 	if err != nil || generate == nil || out.Task == nil {
@@ -473,13 +477,12 @@ func reviewLocked(ctx context.Context, root, id string, opt ReviewOptions, accep
 	out = newReview(id, &d, g.Artifacts)
 	if opt.Auto {
 		out.relations = d.Relations
-		out.semanticCandidates(signals(ctx), g.Artifacts, d.Artifacts)
 	}
 	out.Process = opt.process
 	out.Decisions = decisions
 	out.capture(g, d)
 	if opt.Auto {
-		snapshot, err := json.Marshal(g)
+		snapshot, err := wire.Marshal(g)
 		if err != nil {
 			return Review{}, err
 		}
@@ -517,7 +520,7 @@ func reviewLocked(ctx context.Context, root, id string, opt ReviewOptions, accep
 	if err := g.merge(d, out.Decisions); err != nil {
 		return Review{}, err
 	}
-	paths, err := fs.Glob(dir.FS(), "knowledge/accepted/*.json")
+	paths, err := wire.Glob(dir, "knowledge/accepted/*.gfb")
 	if err != nil {
 		return Review{}, err
 	}
@@ -540,7 +543,7 @@ func publishReview(ctx context.Context, dir *os.Root, lock *workspace.RevisionLo
 	if err != nil {
 		return Review{}, err
 	}
-	files[base+".json"] = data
+	files[base+".gfb"] = data
 	files[out.Audit] = out.markdown(d)
 	if err = renderKnowledge(dir, files, g, out); err != nil {
 		return Review{}, err
@@ -548,11 +551,19 @@ func publishReview(ctx context.Context, dir *os.Root, lock *workspace.RevisionLo
 	if err = navigation(dir, files); err != nil {
 		return Review{}, err
 	}
+	// A v1 catalog can be read throughout a run. At the first approval
+	// replace its materialized records atomically. Immutable proposals and
+	// all historical revisions keep their original names and checksums.
+	override := previous != nil
+	previous, err = priorCatalog(dir, g, files, previous)
+	if err != nil {
+		return Review{}, err
+	}
 	if err = ctx.Err(); err != nil {
 		return Review{}, err
 	}
 	action := "accept"
-	if previous != nil {
+	if override {
 		action = "override"
 	}
 	message := fmt.Sprintf("knowledge: %s %s r%d\n\nGenesis-Document: %s", action, d.Run.DocumentID, d.Run.Revision, d.Run.DocumentID)
@@ -571,7 +582,7 @@ func publishReview(ctx context.Context, dir *os.Root, lock *workspace.RevisionLo
 	if err = ctx.Err(); err != nil {
 		return Review{}, err
 	}
-	if err = lock.PublishKnowledge(message, files, previous, workspace.ProjectionFiles{Next: nextViews, Previous: priorViews}); err != nil {
+	if err = publishLocal(ctx, dir, lock, message, files, previous, workspace.ProjectionFiles{Next: nextViews, Previous: priorViews}); err != nil {
 		return Review{}, err
 	}
 	return out, nil

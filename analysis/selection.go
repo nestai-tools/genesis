@@ -5,15 +5,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
-	"errors"
 	"fmt"
-	"os"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 type CheckWindow struct {
@@ -138,43 +135,55 @@ func (p *CheckPlan) scan(ctx context.Context, n int) error {
 	})
 }
 
-func (p *CheckPlan) selectWindows(ctx context.Context, dir *os.Root, n int) error {
-	state, err := readIndex(dir)
-	if err != nil {
-		return err
+// Source references already in the checked edition are useful even when
+// the label differs from the original words. Do not query an external index.
+type checkAnchor struct {
+	doc   string
+	block int
+}
+
+func (p *CheckPlan) rememberAnchors(g delta) {
+	if p.anchors == nil {
+		p.anchors = map[string][]checkAnchor{}
 	}
-	if state.Generation == "" {
-		return errors.New("adaptive cross-check requires genesis project indexes")
+	docs := map[string]*CheckDocument{}
+	for i := range p.Documents {
+		d := &p.Documents[i]
+		docs[d.ID] = d
 	}
-	inv, err := readInventory(ctx, dir)
-	if err != nil {
-		return err
+	byProof := map[string]checkAnchor{}
+	for _, e := range g.Evidence {
+		d := docs[e.DocumentID]
+		if d == nil || d.Revision != e.Revision || d.SourceSHA != e.SourceSHA {
+			continue
+		}
+		i := sort.Search(len(d.addresses), func(i int) bool {
+			b := d.addresses[i]
+			return b.Fragment > e.Fragment || b.Fragment == e.Fragment && b.End > e.Start
+		})
+		if i >= len(d.addresses) {
+			continue
+		}
+		b := d.addresses[i]
+		if b.Fragment == e.Fragment && b.Start <= e.Start && e.End <= b.End && e.End > e.Start && e.End-b.Start <= len(d.Blocks[i].Text) && d.Blocks[i].Text[e.Start-b.Start:e.End-b.Start] == e.Quote {
+			byProof[e.ID] = checkAnchor{d.ID, b.ID}
+		}
 	}
-	v, err := makeView(ctx, dir, inv.graph, nil, edition{}, nil)
-	if err != nil {
-		return err
+	remember := func(id, proof string) {
+		if a, ok := byProof[proof]; ok {
+			p.anchors[id] = append(p.anchors[id], a)
+		}
 	}
-	current, err := indexState(dir, inv, v)
-	if err != nil {
-		return err
+	for _, m := range g.Mentions {
+		remember(m.Artifact, m.Evidence)
 	}
-	if state.Snapshot != current.Snapshot {
-		return errors.New("stale indexes, run genesis project indexes")
+	for _, a := range g.Assertions {
+		remember(a.Subject, a.Evidence)
 	}
-	r, err := indexes.Open(ctx, state.Backend)
-	if err != nil {
-		return err
+	for _, r := range g.Relations {
+		remember(r.Subject, r.Evidence)
+		remember(r.Target, r.Evidence)
 	}
-	defer r.Close()
-	if err = r.Validate(ctx, state); err != nil {
-		return err
-	}
-	sig, err := r.Signals(ctx, state)
-	if err != nil {
-		return err
-	}
-	p.IndexSHA = state.Snapshot
-	return p.choose(ctx, n, sig)
 }
 
 // Index individual words by block to recall multiword concepts phrased
@@ -219,28 +228,25 @@ func (posts wordPostings) include(label string, offsets []int, selected []bool) 
 	}
 }
 
-func (p *CheckPlan) choose(ctx context.Context, n int, sig *indexes.Signals) error {
+func (p *CheckPlan) choose(ctx context.Context, n int) error {
 	p.Mode = "adaptive"
+	neighbors := map[string][]string{}
+	for k := range p.knownRelations {
+		neighbors[k.subject] = append(neighbors[k.subject], k.target)
+		neighbors[k.target] = append(neighbors[k.target], k.subject)
+	}
 	// Route a complete contiguous passage to a group, so every submitted
 	// quotation can be verified in the original text, including pronouns.
 	for di, doc := range p.Documents {
 		var windows []CheckWindow
 		offsets := make([]int, len(doc.Blocks)+1)
-		// Combine adjacent whole sections up to the provider limit. A long
-		// section may span several windows sharing one semantic score.
-		ends := map[int]int{}
+		// Keep adjacent sections together up to the provider limit.
 		sizes := map[int]int{}
 		for _, sec := range doc.Sections {
-			ends[sec.First] = sec.Last
 			for _, b := range doc.Blocks[sec.First-1 : sec.Last] {
 				sizes[sec.First] += len(b.Text)
 			}
 		}
-		type span struct {
-			first, last int
-			vector      []float32
-		}
-		var vectors []span
 		size := 0
 		posts := wordPostings{}
 		for i, b := range doc.Blocks {
@@ -254,9 +260,7 @@ func (p *CheckPlan) choose(ctx context.Context, n int, sig *indexes.Signals) err
 			size += len(b.Text)
 			windows[len(windows)-1].Last = b.ID
 			offsets[b.ID] = len(windows) - 1
-			if v := sig.Sections[indexes.Block{Doc: doc.ID, Number: b.ID}]; len(v) > 0 {
-				vectors = append(vectors, span{b.ID, max(b.ID, ends[b.ID]), v})
-			}
+
 		}
 		if len(windows) == 0 {
 			return fmt.Errorf("no blocks for %s", doc.ID)
@@ -273,12 +277,12 @@ func (p *CheckPlan) choose(ctx context.Context, n int, sig *indexes.Signals) err
 				for _, b := range match[a.ID] {
 					selected[offsets[b]] = true
 				}
-				for _, b := range sig.Anchors[a.ID] {
-					if b.Doc == doc.ID {
-						if b.Number < 1 || b.Number >= len(offsets) {
-							return fmt.Errorf("invalid index anchor for %s block %d, rebuild indexes", doc.ID, b.Number)
+				for _, b := range p.anchors[a.ID] {
+					if b.doc == doc.ID {
+						if b.block < 1 || b.block >= len(offsets) {
+							return fmt.Errorf("invalid citation for %s block %d", doc.ID, b.block)
 						}
-						selected[offsets[b.Number]] = true
+						selected[offsets[b.block]] = true
 					}
 				}
 				posts.include(a.Label, offsets, selected)
@@ -290,26 +294,18 @@ func (p *CheckPlan) choose(ctx context.Context, n int, sig *indexes.Signals) err
 		}
 		err := workers(ctx, len(list), n, func(ctx context.Context, i int) error {
 			c := list[i]
-			scores := make([]float32, len(windows))
+			scores := make([]int, len(windows))
 			ranks := make([]int, len(windows))
 			for j := range ranks {
 				ranks[j] = j
 			}
-			if vec := sig.Artifacts[c.id]; len(vec) > 0 {
-				for _, v := range vectors {
-					value := indexes.Similarity(vec, v.vector)
-					for w := offsets[v.first]; w <= offsets[v.last]; w++ {
-						scores[w] = max(scores[w], value)
-					}
-				}
-			}
-			for _, other := range sig.Neighbors[c.id] {
-				for _, b := range sig.Anchors[other] {
-					if b.Doc == doc.ID {
-						if b.Number < 1 || b.Number >= len(offsets) {
-							return fmt.Errorf("invalid index neighbor for %s block %d, rebuild indexes", doc.ID, b.Number)
+			for _, other := range neighbors[c.id] {
+				for _, b := range p.anchors[other] {
+					if b.doc == doc.ID {
+						if b.block < 1 || b.block >= len(offsets) {
+							return fmt.Errorf("invalid related citation for %s block %d", doc.ID, b.block)
 						}
-						scores[offsets[b.Number]] += 0.005
+						scores[offsets[b.block]]++
 					}
 				}
 			}
@@ -317,7 +313,7 @@ func (p *CheckPlan) choose(ctx context.Context, n int, sig *indexes.Signals) err
 			// Widen close calls. Sample an unselected window deterministically for
 			// every tenth pair to monitor the blind spots of targeted retrieval.
 			keep := 2
-			if len(ranks) > 2 && scores[ranks[1]]-scores[ranks[2]] < 0.01 {
+			if len(ranks) > 2 && scores[ranks[1]] == scores[ranks[2]] {
 				keep = 3
 			}
 			for _, j := range ranks[:min(len(ranks), keep)] {

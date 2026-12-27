@@ -2,11 +2,11 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -17,6 +17,7 @@ type StageProvider struct {
 }
 
 type ProcessOptions struct {
+	NoGraph      bool
 	NextOnly     bool
 	ReviewSeries bool
 	ExpectedStep string
@@ -33,6 +34,8 @@ type ProcessOptions struct {
 	collectSchema     bool
 	knowledgeSimple   *StageProvider
 	knowledgeFallback *StageProvider
+	knowledgePrior    *Settings
+	batchPlan         *documentBatchPlan
 }
 type CompletedStep struct {
 	Step
@@ -40,6 +43,7 @@ type CompletedStep struct {
 	Findings int    `json:"findings,omitempty"`
 }
 type ProcessResult struct {
+	Graph     *IndexResult    `json:"graph,omitempty"`
 	Status    string          `json:"status"`
 	Completed []CompletedStep `json:"completed"`
 	Next      *Step           `json:"next,omitempty"`
@@ -59,7 +63,7 @@ func (p WorkPlan) scope(parallel bool) string {
 	if p.Until != "" {
 		scope = append(scope, p.Until)
 	}
-	data, _ := json.Marshal(scope)
+	data, _ := wire.Marshal(scope)
 	return digest(data)
 }
 
@@ -116,14 +120,14 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 	var sources string
 	var previous Step
 	var reviews []Step
-	var deferred bool
 	for {
 		if tracker != nil && previous.Action != "" && (!opt.NextOnly || opt.ReviewSeries) {
 			if err := checkpoint(tracker.task(ctx, 0)); err != nil {
 				return result, err
 			}
 		}
-		p, err := planWorkspace(ctx, root, PlanOptions{Until: opt.Until, GroupSize: opt.GroupSize, Crosscheck: opt.Crosscheck, Reconcile: opt.Reconcile}, deferred)
+		plan := PlanOptions{finalGraph: !opt.NoGraph && !opt.ReviewSeries, Until: opt.Until, GroupSize: opt.GroupSize, Crosscheck: opt.Crosscheck, Reconcile: opt.Reconcile}
+		p, err := planWorkspace(ctx, root, plan)
 		if err != nil {
 			return result, err
 		}
@@ -135,12 +139,6 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		opt.Crosscheck = p.CrosscheckMode
 		opt.GroupSize = p.GroupSize
 		result.State = p.WorkspaceStatus
-		if p.IndexPhase == "deferred" && !deferred {
-			if err := QueueIndexes(root, p.IndexBackend); err != nil {
-				return result, err
-			}
-			deferred = true
-		}
 		if len(result.Completed) == 0 {
 			if err := verifyNext(result.State, opt.ExpectedStep); err != nil {
 				return result, err
@@ -154,7 +152,10 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 				reviews = p.Steps[:p.ReviewCount]
 				tracker.snapshot.ReviewTotal = len(reviews)
 			}
-		} else if opt.NextOnly && !collectStructureScans(previous, p.Next) && !(opt.ReviewSeries && continueReviews(previous, p.Next, reviews)) {
+		} else if opt.NextOnly && !collectStructureScans(previous, p.Next) && !(opt.ReviewSeries && continueReviews(p.Next, reviews)) {
+			if err := result.finishGraph(ctx, root, p, opt, tracker); err != nil {
+				return result, err
+			}
 			phase, result.Status, result.Next = "complete", "complete", p.Next
 			return result, nil
 		}
@@ -165,6 +166,9 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 			result.Status = "complete"
 			if p.Skipped > 0 {
 				result.Status = "partial"
+			}
+			if err := result.finishGraph(ctx, root, p, opt, tracker); err != nil {
+				return result, err
 			}
 			phase = result.Status
 			return result, nil
@@ -222,6 +226,13 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 			if stageOpt.BatchBytes == 0 {
 				stageOpt.BatchBytes = 16000
 			}
+			if old, ok := opt.Providers["analyze.knowledge.reuse"]; ok {
+				if old.Generate != nil || blank(old.Settings.Model) || old.Settings == stageOpt.Settings ||
+					old.Settings.Provider != stageOpt.Provider || old.Settings.Language != stageOpt.Language {
+					return result, errors.New("knowledge reuse requires a different read-only profile with the same provider and language")
+				}
+				stageOpt.knowledgePrior = &old.Settings
+			}
 			if simple, ok := opt.Providers["analyze.knowledge.simple"]; ok && simple.Settings.Model != stageOpt.Model {
 				if simple.Generate == nil || blank(simple.Settings.Model) || simple.Settings.Provider != stageOpt.Provider || simple.Settings.Language != stageOpt.Language {
 					return result, errors.New("simple knowledge extraction requires a model with the same provider and language")
@@ -250,23 +261,24 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 				tracker.model(stageOpt.Settings)
 			}
 		}
-		tracker.stage(p.Steps[:count])
+		tracker.stageWithPlan(p.Steps[:count], &p.WorkspaceStatus)
 		var pending *Task
 		stageCtx := ctx
-		if p.IndexPhase != "offline" && p.IndexPhase != "deferred" {
-			stageCtx, err = withIndexes(ctx, root, first.Action)
-			if unavailable(ctx, err) && p.CrosscheckMode != "adaptive" {
-				stageCtx, err = ctx, QueueIndexes(root, p.IndexBackend)
-				deferred = true
+		var plans []*documentBatchPlan
+		if count > 1 {
+			plans, err = tracker.planDocuments(stageCtx, root, p.Steps[:count], stageOpt)
+			if err != nil {
+				return result, err
 			}
-		}
-		if err != nil {
-			return result, err
 		}
 		err = workers(tracker.task(stageCtx, 0), count, opt.Workers, func(ctx context.Context, i int) error {
 			ctx = tracker.task(ctx, i)
 			step := p.Steps[i]
-			item, task, err := runStep(ctx, root, stageOpt, step, stageGenerate)
+			options := stageOpt
+			if plans != nil {
+				options.batchPlan, plans[i] = plans[i], nil
+			}
+			item, task, err := runStep(ctx, root, options, step, stageGenerate)
 			if err != nil {
 				return fmt.Errorf("%s %s: %w", step.Action, step.ID, err)
 			}
@@ -283,9 +295,6 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 				phase, result.Status = "blocked", "blocked"
 			}
 			return result, err
-		}
-		if first.Action == "project.indexes" && done[0].Index == "" {
-			deferred = true
 		}
 		opt.Ticket = ""
 		opt.Answer = nil
@@ -308,14 +317,10 @@ func collectStructureScans(previous Step, next *Step) bool {
 	return previous.Action == "analyze.structure" && next != nil && next.Action == "schema.discover" && next.Local
 }
 
-// Only follow an acceptance into its local refresh (including the last one)
-// or the next proposal the user selected. Never start discovery or a new draft.
-func continueReviews(previous Step, next *Step, remaining []Step) bool {
+// Continue only to the next proposal selected by the user.
+func continueReviews(next *Step, remaining []Step) bool {
 	if next == nil {
 		return false
-	}
-	if next.Action == "project.indexes" {
-		return previous.Action == "knowledge.review"
 	}
 	return len(remaining) > 0 && next.Action == "knowledge.review" &&
 		next.ID == remaining[0].ID && next.Change == remaining[0].Change
@@ -324,18 +329,6 @@ func continueReviews(previous Step, next *Step, remaining []Step) bool {
 func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, generate Generate) (CompletedStep, *Task, error) {
 	item := CompletedStep{Step: step}
 	switch step.Action {
-	case "project.indexes":
-		var r IndexResult
-		var err error
-		if opt.Crosscheck == "adaptive" {
-			r, err = ProjectIndexes(ctx, root, IndexOptions{})
-		} else {
-			r, err = refreshOptional(ctx, root, true)
-		}
-		if r.Index != nil {
-			item.Index = ".genesis/indexes.json"
-		}
-		return item, nil, err
 	case "project.markdown":
 		r, err := Project(root, step.ID)
 		item.Index = r.Index

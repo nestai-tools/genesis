@@ -74,25 +74,25 @@ genesis project read knowledge relations.json --json
 
 | Cel | Wejścia | Pliki w opublikowanym zestawie |
 | --- | --- | --- |
-| `catalog` | Zatwierdzone encje z UUID, typem, aliasami i odsyłaczami | `catalog.json` |
-| `relations` | Relacje bezpośrednie i zatwierdzone wnioski z dowodami | `relations.json` |
+| `catalog` | Zatwierdzone encje z UUID, typem, aliasami i odsyłaczami | `catalog.gfb` |
+| `relations` | Relacje bezpośrednie i zatwierdzone wnioski z dowodami | `relations.gfb` |
 | `knowledge` | Wyniki `catalog` i `relations` | Oba pliki JSON i `index.md` z podsumowaniem |
 
-Wybór `knowledge` uruchamia dwie niezależne definicje, a dopiero po ich walidacji składa indeks. Każdy cel ma własną publikację. Odczyt `project read knowledge catalog.json` zawsze dotyczy wersji wybranej dla `knowledge`. Osobne wywołanie `project build catalog` publikuje niezależny zestaw.
+Wybór `knowledge` uruchamia dwie niezależne definicje, a dopiero po ich walidacji składa indeks. Każdy cel ma własną publikację. Odczyt `project read knowledge catalog.gfb` zawsze dotyczy wersji wybranej dla `knowledge`. Osobne wywołanie `project build catalog` publikuje niezależny zestaw.
 
 Dotychczasowe `project knowledge` i automatyczny `process` nadal utrzymują standardowe widoki Markdown w Git i lokalne indeksy nawigacji. Nowy `project build` służy do jawnej publikacji wersjonowanego zestawu dla odbiorcy. Można aktualizować go niezależnie od przebiegu AI. Nowe cele CLI działają lokalnie bez modeli językowych.
 
 ## Bazy i odczyt
 
 ```bash
-genesis project build knowledge --backend both
+genesis project build knowledge --backend neo4j
 genesis project read knowledge --query "raport" --limit 5 --json
 genesis project build knowledge --backend none
 ```
 
-Pierwszy przebieg bez `--backend` tworzy tylko pliki. Kolejne zachowują poprzedni wybór dla tego celu. `neo4j`, `pgvector` i `both` wymagają odpowiednich [usług lokalnych](indexes.md). Przy `both` obie bazy muszą przejść walidację. `--backend none` świadomie publikuje wersję plikową. Nie zmienia ustawień zwykłego `project indexes`.
+Pierwszy przebieg bez `--backend` tworzy tylko pliki. Kolejne zachowują poprzedni wybór dla tego celu. `--backend neo4j` wymaga [lokalnego grafu](indexes.md). `--backend none` publikuje wersję plikową. Nie zmienia ustawień zwykłego `project indexes`.
 
-Bazy korzystają z danych tego samego workspace i jego mechanizmu indeksowania. Każdy adapter ma własny identyfikator generacji w manifeście, niezależny od `.genesis/indexes.json`. Oznacza to dodatkowe miejsce na indeksy, z możliwością wykorzystania istniejących wektorów. Zapytanie przeszukuje zakres danej publikacji i pomija propozycje robocze. Wbudowany zestaw `knowledge` obejmuje cały projekt. Zwraca wyniki oddzielnie dla każdego adaptera. Adresy dotyczą `published_commit`. Po zmianie dokumentu odczytaj cytat z tego commita albo opublikuj nową wersję. `graph` i `retrieve` nadal korzystają z bieżącej nawigacji.
+Adapter Neo4j ma własny identyfikator generacji w manifeście, niezależny od `.genesis/indexes.gfb`. Zapytanie przeszukuje zakres danej publikacji i pomija propozycje robocze. Wbudowany zestaw `knowledge` obejmuje cały projekt. Adresy dotyczą `published_commit`. Po zmianie dokumentu odczytaj cytat z tego commita albo opublikuj nową wersję. `graph` i `retrieve` nadal korzystają z bieżącej nawigacji.
 
 ## Zakres grafu i ponowne użycie wyników
 
@@ -120,9 +120,9 @@ Dla wersji plikowej wybierz `--backend none`. Drugi terminal z `genesis status -
 2. Runtime sprawdza identyfikatory, zależności, brak cykli i unikalność ścieżek w zestawie. Układa kroki warstwami. `--workers` ogranicza równoległość w obrębie warstwy.
 3. Dla każdej definicji oblicza skróty jej wejść i wyników bezpośrednich zależności. Zmiana kolekcji obejmuje również usunięcia. Identyczny wynik zatrzymuje dalsze przeliczenia zależne wyłącznie od jego treści. Jeżeli pochodzenie ma wpływać na decyzję, przekaż je w danych wynikowych.
 4. Po udanej walidacji zapisuje punkt wznowienia. W razie błędu uruchom ponownie tę samą komendę, również z `--rebuild`, jeżeli była użyta. Punkt wznowienia wymaga zgodności celu, commita, stanu wiedzy, poprzedniej generacji, trybu, definicji i wejść. Uszkodzony punkt zostaje pominięty.
-5. Adaptery przygotowują prywatne generacje. Runtime zapamiętuje każdy sprawdzony adapter osobno. Po przerwaniu wewnątrz jednego adaptera ten adapter może rozpocząć pracę od początku. Zapisane poprawne embeddingi nadal podlegają ponownemu wykorzystaniu.
+5. Jeśli włączono Neo4j, adapter przygotowuje prywatną generację. Runtime zapamiętuje zweryfikowany wynik. Po przerwaniu wewnątrz adaptera zapis może rozpocząć się od początku.
 6. Runtime zapisuje pliki do nowego katalogu. Po sprawdzeniu plików i adapterów Genesis porównuje HEAD i drzewa wejściowe pod blokadą. W przypadku zmiany źródła należy powtórzyć budowę. Drugi jednoczesny zapis tego samego celu jest odrzucany.
-7. Jedna atomowa podmiana `current.json` udostępnia komplet. Nieudana budowa przed tym krokiem zachowuje ostatni opublikowany zestaw. Identyczne ponowienie zwraca `current`, bez nowej generacji. `--rebuild` wymusza świeżą generację.
+7. Jedna atomowa podmiana `current.gfb` udostępnia komplet. Nieudana budowa przed tym krokiem zachowuje ostatni opublikowany zestaw. Identyczne ponowienie zwraca `current`, bez nowej generacji. `--rebuild` wymusza świeżą generację.
 
 Wynik `--json` podaje kolejność, decyzje i identyfikatory. `reuse` oznacza wynik z publikacji, `shared` sprawdzony wynik tej samej transformacji w bieżącym projekcie, `resume` ukończony krok przerwanej budowy, `build` pełne obliczenie, `delta` aktualizację przyrostową, `prepare` przygotowanie adaptera. Plan nie uruchamia definicji ani baz. `depends` oznacza, że decyzja wymaga wyniku poprzedniego kroku. `verify-or-prepare` zapowiada kontrolę adaptera.
 
@@ -137,7 +137,7 @@ projections/runtime/knowledge/
     └── index.md
 ```
 
-To lokalne pliki wynikowe w zarezerwowanym podkatalogu ignorowanym przez Git. Zapis pliku używa synchronizacji danych, zmiany nazwy i synchronizacji katalogu. Spójność opiera się na lokalnym systemie plików z obsługą blokad i atomowej zmiany nazwy. Plików `current.json` ani `cache/` nie edytuj ręcznie. Brak lub zmiana pliku w generacji zatrzyma odczyt. `--rebuild` przy poprawnym manifeście tworzy nowy katalog, zachowując poprzednią zawartość. W razie uszkodzenia samego manifestu zachowaj kopię i przywróć prawidłowy wskaźnik.
+To lokalne pliki wynikowe w zarezerwowanym podkatalogu ignorowanym przez Git. Zapis pliku używa synchronizacji danych, zmiany nazwy i synchronizacji katalogu. Spójność opiera się na lokalnym systemie plików z obsługą blokad i atomowej zmiany nazwy. Plików `current.gfb` ani `cache/` nie edytuj ręcznie. Brak lub zmiana pliku w generacji zatrzyma odczyt. `--rebuild` przy poprawnym manifeście tworzy nowy katalog, zachowując poprzednią zawartość. W razie uszkodzenia samego manifestu zachowaj kopię i przywróć prawidłowy wskaźnik.
 
 Starsze katalogi plików pozostają na dysku. `genesis gc` chroni aktywne generacje baz wskazane przez bieżące manifesty. Nieaktywne generacje baz podlegają zasadom retencji, więc starszy katalog plików nie gwarantuje bezterminowego dostępu do starych indeksów. `project status` sprawdza stan Git i pliki. Rzeczywista dostępność usług jest sprawdzana przy budowie lub zapytaniu.
 
@@ -229,4 +229,4 @@ go test ./internal/adapters/cli -run TestProjectionCommands
 GENESIS_TEST_INDEXES=1 go test ./analysis -run '^TestProjectionReleaseDatabases$' -count=1
 ```
 
-Ostatnia próba wymaga lokalnych Neo4j, pgvector i Qwen3. Używa fikcyjnego dokumentu w osobnym workspace. [Test integracyjny](../analysis/sdk_test.go) przerywa końcową walidację po przygotowaniu baz, sprawdza poprzedni zestaw, wznawia oba adaptery i wyszukuje w opublikowanych generacjach. [Test restartu](../projection/runtime_test.go) kończy proces w trakcie budowania grafu zależności i wznawia pracę w innym procesie.
+Ostatnia próba wymaga lokalnego Neo4j. Używa fikcyjnego dokumentu w osobnym projekcie. [Test integracyjny](../analysis/sdk_test.go) przerywa końcową walidację po przygotowaniu grafu, sprawdza poprzedni zestaw, wznawia publikację i wyszukuje w opublikowanej generacji. [Test restartu](../projection/runtime_test.go) kończy proces w trakcie budowania grafu zależności i wznawia pracę w innym procesie.

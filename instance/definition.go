@@ -13,7 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/projection"
 )
 
@@ -22,6 +23,9 @@ const Schema = "genesis.instance/v1"
 var identifier = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 func decode(raw []byte, v any) error {
+	if wire.IsFrame(raw) {
+		return wire.UnmarshalStrict(raw, v)
+	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
@@ -44,27 +48,39 @@ func ParseDefinition(raw []byte) (Definition, error) {
 	return d, d.Check()
 }
 
+func publishedTable(p projection.Published, name string) string {
+	for _, ext := range []string{wire.Extension, ".json"} {
+		if p.Files[name+ext] != "" {
+			return name + ext
+		}
+	}
+	return ""
+}
+func hasDefinition(p projection.Published) bool {
+	return publishedTable(p, "instance") != "" || publishedTable(p, "fields") != ""
+}
 func definition(p projection.Published, supplied *Definition) (Definition, error) {
 	var d Definition
+	instanceFile, fieldsFile := publishedTable(p, "instance"), publishedTable(p, "fields")
 	switch {
-	case p.Files["instance.json"] != "":
+	case instanceFile != "":
 		if supplied != nil {
-			return d, errors.New("the published instance.json owns the schema")
+			return d, fmt.Errorf("the published %s owns the schema", instanceFile)
 		}
 		var err error
-		d, err = ParseDefinition([]byte(p.Files["instance.json"]))
+		d, err = ParseDefinition([]byte(p.Files[instanceFile]))
 		if err != nil {
 			return d, err
 		}
 	case supplied != nil:
 		d = *supplied
-	case p.Files["fields.json"] != "":
+	case fieldsFile != "":
 		// Portable table output of grants.fields and similar recipes.
 		var rows []struct {
 			ID    string `json:"id"`
 			Label string `json:"label"`
 		}
-		if err := json.Unmarshal([]byte(p.Files["fields.json"]), &rows); err != nil {
+		if err := wire.Decode([]byte(p.Files[fieldsFile]), &rows); err != nil {
 			return d, err
 		}
 		d = Definition{Schema: Schema, Fields: map[string]Field{}}
@@ -72,7 +88,7 @@ func definition(p projection.Published, supplied *Definition) (Definition, error
 			if _, exists := d.Fields[row.ID]; exists {
 				return d, errors.New("duplicate field id")
 			}
-			d.Fields[row.ID] = Field{Label: row.Label, Type: "string", Sources: []string{"fields.json#" + row.ID}}
+			d.Fields[row.ID] = Field{Label: row.Label, Type: "string", Sources: []string{fieldsFile + "#" + row.ID}}
 		}
 	default:
 		base, err := PublishedGraph(p)
@@ -80,7 +96,7 @@ func definition(p projection.Published, supplied *Definition) (Definition, error
 			return d, err
 		}
 		if len(base.Nodes) == 0 {
-			return d, errors.New("provide a definition or publish instance.json, fields.json or a graph")
+			return d, errors.New("provide a definition or publish instance.gfb, fields.gfb or a graph")
 		}
 		d = Definition{Schema: Schema, GraphOnly: true, Extraction: "off", Fields: map[string]Field{}}
 	}
@@ -137,7 +153,7 @@ func (d Definition) Check() error {
 	}
 	for _, r := range d.Rules {
 		dst, ok := d.Fields[r.Target]
-		if !ok || len(r.Inputs) == 0 || r.Kind != "sum" && len(r.Inputs) != 1 || r.Kind != "required_if" && len(r.Equals) > 0 {
+		if !ok || len(r.Inputs) == 0 || r.Kind != "sum" && len(r.Inputs) != 1 || r.Kind != "required_if" && !r.Equals.IsZero() {
 			return errors.New("invalid rule target or arity")
 		}
 		for i, key := range r.Inputs {
@@ -174,9 +190,12 @@ func (d Definition) Check() error {
 }
 
 func numeric(t string) bool { return t == "number" || t == "integer" }
+
+var decimalLiteral = regexp.MustCompile("^-?(0|[1-9][0-9]*)([.][0-9]+)?$")
+
 func decimal(v string) *big.Rat {
 	// Bound the exponent as well as input length before parsing untrusted JSON.
-	if len(v) > 96 || strings.ContainsAny(v, "eE") || !json.Valid([]byte(v)) {
+	if len(v) > 96 || !decimalLiteral.MatchString(v) {
 		return nil
 	}
 	n, ok := new(big.Rat).SetString(v)
@@ -195,58 +214,47 @@ func (d Definition) field(path string) (Field, error) {
 	return f, nil
 }
 
-func (f Field) checkValue(raw json.RawMessage) (json.RawMessage, error) {
-	var buf bytes.Buffer
-	if err := json.Compact(&buf, raw); err != nil {
-		return nil, err
-	}
-	val := buf.Bytes()
+func (f Field) checkValue(val Scalar) (Scalar, error) {
 	switch f.Type {
 	case "number", "integer":
-		n := decimal(string(val))
+		amount, _ := val.Value().(json.Number)
+		n := decimal(string(amount))
 		if n == nil || f.Type == "integer" && !n.IsInt() {
-			return nil, errors.New("expected a decimal number of the declared type")
+			return Scalar{}, errors.New("expected a decimal number of the declared type")
 		}
 		if f.Min != nil && n.Cmp(decimal(f.Min.String())) < 0 || f.Max != nil && n.Cmp(decimal(f.Max.String())) > 0 {
-			return nil, errors.New("number outside limits")
+			return Scalar{}, errors.New("number outside limits")
 		}
 	case "boolean":
-		if string(val) != "true" && string(val) != "false" {
-			return nil, errors.New("expected boolean")
+		if _, ok := val.Value().(bool); !ok {
+			return Scalar{}, errors.New("expected boolean")
 		}
 	case "string", "date":
-		var s string
-		if val[0] != '"' || json.Unmarshal(val, &s) != nil {
-			return nil, errors.New("expected text")
+		s, ok := val.Value().(string)
+		if !ok {
+			return Scalar{}, errors.New("expected text")
 		}
 		if f.Type == "date" {
 			if _, err := time.Parse("2006-01-02", s); err != nil {
-				return nil, errors.New("expected YYYY-MM-DD")
+				return Scalar{}, errors.New("expected YYYY-MM-DD")
 			}
 		}
 		n := utf8.RuneCountInString(s)
 		if f.MaxLength > 0 && n > f.MaxLength || n < f.MinLength || len(f.Enum) > 0 && !slices.Contains(f.Enum, s) {
-			return nil, errors.New("text outside limits or choices")
+			return Scalar{}, errors.New("text outside limits or choices")
 		}
-		return json.Marshal(s)
 	default:
-		return nil, errors.New("invalid field type")
+		return Scalar{}, errors.New("invalid field type")
 	}
 	return val, nil
 }
 
-func equal(a, b json.RawMessage) bool {
-	if n := decimal(string(a)); n != nil {
-		m := decimal(string(b))
-		return m != nil && n.Cmp(m) == 0
+func equal(a, b Scalar) bool {
+	if x, ok := a.Value().(json.Number); ok {
+		y, ok := b.Value().(json.Number)
+		n, m := decimal(string(x)), decimal(string(y))
+		return ok && n != nil && m != nil && n.Cmp(m) == 0
 	}
-	return bytes.Equal(a, b)
+	return a == b
 }
-
-func textOf(v Value) string {
-	var s string
-	if json.Unmarshal(v.Data, &s) == nil {
-		return s
-	}
-	return string(v.Data)
-}
+func textOf(v Value) string { return v.Data.String() }

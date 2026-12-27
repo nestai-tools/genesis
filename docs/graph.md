@@ -2,7 +2,7 @@
 
 [Pełna składnia i limity](cli.md#genesis-graph) · [Indeksy lokalne](indexes.md) · [Nawigacja po kartach](navigation.md)
 
-Użyj `genesis graph`, gdy znasz nazwę postaci, obiektu lub pojęcia i chcesz prześledzić jego związki z innymi kartami. Komenda czyta lokalny Neo4j i pliki workspace. Nie wywołuje AI ani modelu embeddingowego. Uruchom polecenia w katalogu workspace z [aktualnym indeksem](#dostępność-i-aktualność).
+Użyj `genesis graph`, gdy znasz nazwę postaci, obiektu lub pojęcia i chcesz prześledzić jego związki z innymi kartami. Komenda czyta lokalny Neo4j i pliki workspace. Działa bez wywoływania AI. Uruchom polecenia w katalogu workspace z [aktualnym indeksem](#dostępność-i-aktualność).
 
 ## Od nazwy do drzewa
 
@@ -51,6 +51,6 @@ Pole `direction` opisuje relację względem rodzica. W `sources` znajdują się 
 genesis project indexes --status
 ```
 
-Wymagany jest aktualny indeks z backendem `neo4j` lub `both`. Jeżeli indeksów jeszcze nie ma, [uruchom usługi lokalne](indexes.md) i wykonaj `genesis project indexes --backend neo4j`. Jeśli używasz także pgvector, wybierz `--backend both`. Do odświeżenia aktywnych indeksów wystarcza `genesis project indexes`.
+Wymagany jest aktualny graf Neo4j. Po [uruchomieniu usługi](indexes.md) pełny przebieg aktualizuje graf na końcu analizy. Aby ponowić samą publikację, wykonaj `genesis project indexes --after-analysis`.
 
 Odczyt obejmuje zatwierdzone karty i powiązania dostępne w bieżącej generacji. Komenda weryfikuje powiązanie indeksu z workspace, stan plików w Git i adresy w Markdown. Przy `--quotes` porównuje cytat z dokładnym zakresem bajtów w bloku. Gdy podczas zapytania zmieni się generacja, ponów odczyt. Przy lokalnych zmianach danych sprawdź `git status` w workspace. Bez dostępu do aktualnego Neo4j możesz korzystać z `genesis search` i `genesis relations`.

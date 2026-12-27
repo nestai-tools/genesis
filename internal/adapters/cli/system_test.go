@@ -45,7 +45,7 @@ func TestSetupModesAndDefaults(t *testing.T) {
 	if _, err := genesis.Init(root, "demo"); err != nil {
 		t.Fatal(err)
 	}
-	if b, p, err := analysis.IndexTarget(root); err != nil || !p || b != "both" {
+	if b, p, err := analysis.IndexTarget(root); err != nil || p || b != "" {
 		t.Fatal(b, p, err)
 	}
 	if _, err := analysis.ProjectIndexes(t.Context(), root, analysis.IndexOptions{Disable: true}); err != nil {
@@ -88,7 +88,7 @@ func TestDoctorCanRunWithoutTools(t *testing.T) {
 	if r := runJSON[genesis.ServiceReport](t, "services", "status", "--json"); r.State != "unavailable" || r.Reason == "" {
 		t.Fatal(r)
 	}
-	if d.Checks["docker"] || d.Capabilities["core"] || d.Capabilities["services"] || d.Capabilities["ai"] || len(d.Suggestions) == 0 {
+	if !d.Checks["sqlite_fts5_trigram"] || !d.Capabilities["sqlite"] || d.Capabilities["ripgrep"] || d.Checks["docker"] || d.Capabilities["core"] || d.Capabilities["services"] || d.Capabilities["ai"] || len(d.Suggestions) == 0 {
 		t.Fatal(d)
 	}
 	var stderr bytes.Buffer

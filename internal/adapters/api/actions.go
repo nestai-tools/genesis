@@ -13,9 +13,11 @@ import (
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
 	"github.com/nestai-tools/genesis/instance"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 type call struct {
+	frame  wire.Element
 	Action string          `json:"action"`
 	Input  json.RawMessage `json:"input,omitempty"`
 	AI     bool            `json:"ai,omitempty"`
@@ -28,7 +30,7 @@ func readable(id string) bool {
 		return true
 	case "instance.graph-context", "instance.ask", "instance.graph.read", "instance.graph.export", "instance.list", "instance.read", "instance.history", "instance.impact", "instance.context":
 		return true
-	case "status", "plan", "list.documents", "history", "show", "diff", "search", "artifact", "relations", "timeline", "context", "retrieve", "graph", "ai.models", "schema.show", "schema.export", "project.list", "project.registry", "project.status", "project.read", "project.export":
+	case "status", "plan", "list.documents", "history", "show", "diff", "search", "artifact", "relations", "timeline", "context", "retrieve", "rg", "outline", "graph", "ai.models", "schema.show", "schema.export", "project.list", "project.registry", "project.status", "project.read", "project.export":
 		return true
 	}
 	return false
@@ -42,7 +44,7 @@ func writable(id string) bool {
 	case "source.page", "process", "analyze.structure", "analyze.knowledge", "analyze.media", "ask", "research",
 		"knowledge.review", "knowledge.accept", "knowledge.revise", "knowledge.crosscheck", "knowledge.discover", "knowledge.delta", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile",
 		"schema.use", "schema.import", "schema.override", "schema.discover", "schema.review", "schema.enrich",
-		"project.markdown", "project.media", "project.knowledge", "project.indexes", "project.use", "project.import", "project.build", "project.validate", "project.design", "project.review", "project.enhance":
+		"project.markdown", "project.media", "project.knowledge", "project.indexes", "project.sqlite", "project.use", "project.import", "project.build", "project.validate", "project.design", "project.review", "project.enhance":
 		return true
 	}
 	return false
@@ -77,13 +79,38 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 	if root == "" {
 		return
 	}
-	if len(c.Input) == 0 {
-		c.Input = json.RawMessage("{}")
-	}
-	var params map[string]json.RawMessage
-	if json.Unmarshal(c.Input, &params) != nil || params == nil {
-		problem(w, 400, "input must be a JSON object")
-		return
+	var in genesis.Input
+	params := map[string]bool{}
+	var decodeInput func() error
+	if isBinary(w) {
+		if c.frame.Valid() {
+			fields, err := c.frame.Object()
+			if err != nil {
+				problem(w, 400, "input must be an object")
+				return
+			}
+			for key, val := range fields {
+				params[key] = !val.Missing()
+			}
+			decodeInput = func() error { return decodeActionInput(c.frame, &in) }
+		}
+	} else {
+		if len(c.Input) == 0 {
+			c.Input = json.RawMessage("{}")
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(c.Input, &fields) != nil || fields == nil {
+			problem(w, 400, "input must be a JSON object")
+			return
+		}
+		for key, raw := range fields {
+			params[key] = string(raw) != "null" && string(raw) != `""`
+		}
+		decodeInput = func() error {
+			dec := json.NewDecoder(bytes.NewReader(c.Input))
+			dec.DisallowUnknownFields()
+			return dec.Decode(&in)
+		}
 	}
 	for name := range params {
 		if !slices.Contains(a.Optional, name) && !slices.Contains(a.Required, name) {
@@ -92,15 +119,12 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 		}
 	}
 	for _, name := range a.Required {
-		if raw, ok := params[name]; !ok || string(raw) == "null" || string(raw) == `""` {
+		if !params[name] {
 			problem(w, 400, "missing field "+name)
 			return
 		}
 	}
-	var in genesis.Input
-	dec := json.NewDecoder(bytes.NewReader(c.Input))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil {
+	if decodeInput != nil && decodeInput() != nil {
 		problem(w, 400, "invalid action input")
 		return
 	}
@@ -153,11 +177,13 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 		}
 		return genesis.Invoke(ctx, c.Action, in, generate)
 	}
+	// Markdown asks only read sources and recheck selected revisions after generation.
+	claim := exclusive(c.Action) && !(c.Action == "ask" && (in.Markdown || in.Hybrid) && !in.Refine)
 	if async {
-		s.start(w, r, c, root, run)
+		s.start(w, r, c, root, claim, run)
 		return
 	}
-	if exclusive(c.Action) {
+	if claim {
 		if !s.claim(root) {
 			problem(w, 409, "workspace busy")
 			return

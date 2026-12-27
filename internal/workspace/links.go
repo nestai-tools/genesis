@@ -79,7 +79,7 @@ func EditLinks(root, action, name string) ([]Link, error) {
 		return nil, errors.New("expected link, unlink or links")
 	}
 	r.Links[owner.InstanceID] = links
-	return links, writeJSON(path, r)
+	return links, writeRecord(path, r)
 }
 
 // Linked returns the local registration followed by its direct dependencies.

@@ -2,45 +2,54 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"os"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 // A pending request is local to the registered instance. In particular a
 // copied directory may not implicitly overwrite its parent's indexes.
-const pendingFile = ".genesis/index-pending.json"
+const pendingFile = ".genesis/index-pending.gfb"
 
 type request struct {
 	Space   string `json:"workspace_id"`
 	Backend string `json:"backend"`
+	// Automatic retries are pinned to the completed analysis. A subsequent
+	// add/review must not cause services sync to publish an intermediate graph.
+	Head string `json:"finished_head,omitempty"`
 }
 
 func pendingBackend(dir *os.Root) (string, error) {
-	raw, err := dir.ReadFile(pendingFile)
+	req, err := pendingRequest(dir)
+	return req.Backend, err
+}
+
+func pendingRequest(dir *os.Root) (request, error) {
+	raw, err := wire.Read(dir, pendingFile)
 	if os.IsNotExist(err) {
-		return "", nil
+		return request{}, nil
 	}
 	if err != nil {
-		return "", err
+		return request{}, err
 	}
 	var req request
-	if err = json.Unmarshal(raw, &req); err != nil {
-		return "", err
+	if err = wire.Decode(raw, &req); err != nil {
+		return request{}, err
 	}
 	space, err := indexes.Space(dir.Name())
 	if err != nil || space == "" || req.Space != space {
-		return "", err
+		return request{}, err
 	}
-	if req.Backend != "both" && req.Backend != "neo4j" && req.Backend != "pgvector" {
-		return "", errors.New("invalid backend in index-pending.json")
+	if req.Backend != indexes.Backend {
+		// Retired adapters cannot schedule new publications.
+		return request{}, nil
 	}
-	return req.Backend, nil
+	return req, nil
 }
 func IndexTarget(root string) (backend string, pending bool, err error) {
 	dir, err := os.OpenRoot(root)
@@ -72,17 +81,20 @@ func QueueIndexes(root, backend string) error {
 	if space == "" {
 		return errors.New("register workspace before scheduling indexes")
 	}
-	if backend != "both" && backend != "neo4j" && backend != "pgvector" {
+	if backend != indexes.Backend {
 		return errors.New("unsupported index backend")
 	}
-	raw, err := json.Marshal(request{space, backend})
+	return saveRequest(dir, request{Space: space, Backend: backend})
+}
+func saveRequest(dir *os.Root, req request) error {
+	raw, err := wire.Marshal(req)
 	if err != nil {
 		return err
 	}
-	return workspace.Publish(dir, pendingFile, append(raw, '\n'), false)
+	return workspace.Publish(dir, pendingFile, raw, false)
 }
 func clearPending(dir *os.Root) error {
-	err := dir.Remove(pendingFile)
+	err := wire.RemoveRecord(dir, pendingFile)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -101,7 +113,7 @@ func refreshOptional(ctx context.Context, root string, track bool) (IndexResult,
 		return IndexResult{}, err
 	}
 	if indexes.Reachable(ctx, backend) {
-		r, err := projectIndexes(ctx, root, IndexOptions{Backend: backend}, track)
+		r, err := syncIndexes(ctx, root, backend, track, pending)
 		if !unavailable(ctx, err) && !errors.Is(err, errNoStructure) {
 			return r, err
 		}
@@ -113,6 +125,47 @@ func refreshOptional(ctx context.Context, root string, track bool) (IndexResult,
 		err = QueueIndexes(root, backend)
 	}
 	return IndexResult{Status: "deferred"}, err
+}
+
+// SyncIndexes consumes a pending request, preserving its final-analysis pin.
+func SyncIndexes(ctx context.Context, root, backend string) (IndexResult, error) {
+	return syncIndexes(ctx, root, backend, true, true)
+}
+
+func syncIndexes(ctx context.Context, root, backend string, track, requirePending bool) (IndexResult, error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return IndexResult{}, err
+	}
+	req, err := pendingRequest(dir)
+	dir.Close()
+	if err != nil {
+		return IndexResult{}, err
+	}
+	if requirePending && (req.Backend == "" || req.Backend != backend) {
+		return IndexResult{}, errRequestChanged
+	}
+	opts := IndexOptions{Backend: backend, finalHead: req.Head}
+	if req.Backend != "" {
+		opts.consume = &req
+	}
+	return projectIndexes(ctx, root, opts, track)
+}
+
+var errRequestChanged = errors.New("pending graph request changed, run services sync again")
+
+func (opt IndexOptions) checkRequest(dir *os.Root) error {
+	if opt.consume == nil {
+		return nil
+	}
+	live, err := pendingRequest(dir)
+	if err != nil {
+		return err
+	}
+	if live != *opt.consume {
+		return errRequestChanged
+	}
+	return nil
 }
 
 var errNoStructure = errors.New("prepare the source structure first")

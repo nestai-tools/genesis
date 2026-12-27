@@ -113,7 +113,7 @@ func TestIsolationConcurrentEditsAndEvents(t *testing.T) {
 	if one.Revision != 2 || len(one.Values) != 1 {
 		t.Fatal(one)
 	}
-	if got := run(t, e, "update", Request{Revision: 2, Options: Options{Values: map[string]json.RawMessage{"x": one.Values["x"].Data}}}); got.Status != "unchanged" {
+	if got := run(t, e, "update", Request{Revision: 2, Options: Options{Values: map[string]Scalar{"x": one.Values["x"].Data}}}); got.Status != "unchanged" {
 		t.Fatal(got)
 	}
 	run(t, e, "record", Request{Revision: 2, Options: Options{Actor: "reader", Event: "scene.selected", Note: "tea"}})
@@ -125,10 +125,10 @@ func TestIsolationConcurrentEditsAndEvents(t *testing.T) {
 	if !slices.Equal(r.Impact, []string{"y", "z"}) || len(run(t, e, "read", Request{}).Values) != 0 {
 		t.Fatal(r)
 	}
-	if err := exec.Command("git", "-C", e.Root, "check-ignore", "-q", "instances/one/instance.json").Run(); err != nil {
+	if err := exec.Command("git", "-C", e.Root, "check-ignore", "-q", "instances/one/instance.gfb").Run(); err != nil {
 		t.Fatal("private state visible to git", err)
 	}
-	file := filepath.Join(e.Root, "instances", "one", "instance.json")
+	file := filepath.Join(e.Root, "instances", "one", "instance.gfb")
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)

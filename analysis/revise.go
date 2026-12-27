@@ -2,12 +2,11 @@ package analysis
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 )
 
@@ -29,12 +28,12 @@ func revisedBy(dir *os.Root, id string, changes []string, report string) bool {
 		if !changeID.MatchString(prev) {
 			continue
 		}
-		raw, err := dir.ReadFile("knowledge/superseded/" + prev + ".json")
+		raw, err := wire.Read(dir, "knowledge/superseded/"+prev+".gfb")
 		if err != nil {
 			continue
 		}
 		var a amendment
-		if json.Unmarshal(raw, &a) == nil && a.Next == id && a.Previous == prev && a.Patch.Report == report {
+		if wire.Decode(raw, &a) == nil && a.Next == id && a.Previous == prev && a.Patch.Report == report {
 			return true
 		}
 	}
@@ -43,11 +42,11 @@ func revisedBy(dir *os.Root, id string, changes []string, report string) bool {
 
 func closedChange(dir *os.Root, id string, pending map[string][]byte) (string, error) {
 	for _, status := range []string{"accepted", "superseded"} {
-		path := "knowledge/" + status + "/" + id + ".json"
+		path := "knowledge/" + status + "/" + id + ".gfb"
 		if _, ok := pending[path]; ok {
 			return status, nil
 		}
-		data, err := dir.ReadFile(path)
+		data, err := wire.Read(dir, path)
 		if os.IsNotExist(err) {
 			continue
 		}
@@ -55,7 +54,7 @@ func closedChange(dir *os.Root, id string, pending map[string][]byte) (string, e
 			return "", err
 		}
 		var entry struct{ Change, Previous, Next string }
-		if err := json.Unmarshal(data, &entry); err != nil {
+		if err := wire.Decode(data, &entry); err != nil {
 			return "", err
 		}
 		if status == "accepted" && entry.Change == id || status == "superseded" && entry.Previous == id && changeID.MatchString(entry.Next) {
@@ -106,7 +105,7 @@ func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, ve
 	if err = s.checkDelta(&d, known); err != nil {
 		return Result{}, err
 	}
-	raw, err := dir.ReadFile("knowledge/crosschecks/" + patch.Report + "/report.json")
+	raw, err := wire.Read(dir, "knowledge/crosschecks/"+patch.Report+"/report.gfb")
 	if err != nil {
 		return Result{}, err
 	}
@@ -115,7 +114,7 @@ func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, ve
 		Plan    CheckPlan     `json:"plan"`
 		Answers []CheckAnswer `json:"answers"`
 	}
-	if digest(raw) != patch.Report || json.Unmarshal(raw, &report) != nil || report.Schema != "genesis.crosscheck/v1" || !slices.Contains(report.Plan.Changes, id) {
+	if digest(raw) != patch.Report || wire.Decode(raw, &report) != nil || report.Schema != "genesis.crosscheck/v1" || !slices.Contains(report.Plan.Changes, id) {
 		return Result{}, fmt.Errorf("report does not verify this proposal")
 	}
 	edits := map[string]*string{}
@@ -135,7 +134,7 @@ func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, ve
 		}
 		*field = text
 	}
-	data, _ := json.Marshal(patch)
+	data, _ := wire.Marshal(patch)
 	key := digest(append([]byte(id), data...))
 	names := map[string]string{}
 	for _, a := range append(known, d.Artifacts...) {
@@ -178,7 +177,7 @@ func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, ve
 		default:
 			return Result{}, fmt.Errorf("finding %d requires a decision and cannot be imported as fact", n)
 		}
-		reply, _ := json.Marshal(map[string]any{f.Kind + "s": []any{record}})
+		reply, _ := wire.Marshal(map[string]any{f.Kind + "s": []any{record}})
 		if err := d.extend(s, s.blocks[f.Block-1:f.Block], nil, fmt.Sprintf("%s/%d", key, n), reply, names); err != nil {
 			return Result{}, fmt.Errorf("finding %d: %w", n, err)
 		}
@@ -196,11 +195,6 @@ func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, ve
 
 func DecodeKnowledgePatch(data []byte) (KnowledgePatch, error) {
 	var patch KnowledgePatch
-	if !json.Valid(data) {
-		return patch, fmt.Errorf("expected a JSON patch")
-	}
-	dec := json.NewDecoder(strings.NewReader(string(data)))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(&patch)
+	err := strictJSON(data, &patch)
 	return patch, err
 }

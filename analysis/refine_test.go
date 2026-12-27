@@ -101,7 +101,7 @@ func TestRefinePublishAndWithdrawal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Model a lost local queue immediately after the Git commit.
-	if err = os.Remove(filepath.Join(root, ".genesis", "refinements.json")); err != nil {
+	if err = os.Remove(filepath.Join(root, ".genesis", "refinements.gfb")); err != nil {
 		t.Fatal(err)
 	}
 	if r := refineOK(t, root, "list", decision, nil); len(r.Proposals) != 1 {
@@ -189,7 +189,7 @@ func TestRefineBoundedQueue(t *testing.T) {
 	if refineAnswers(t, root, false).RefinementLeads != 0 || refineAnswers(t, root, true).RefinementLeads != 1 || refineAnswers(t, root, true).RefinementLeads != 0 {
 		t.Fatal("opt-in dedup")
 	}
-	raw := read(t, filepath.Join(root, ".genesis", "refinements.json"))
+	raw := read(t, filepath.Join(root, ".genesis", "refinements.gfb"))
 	if strings.Contains(string(raw), "PRIVATE") || strings.Contains(string(raw), "Kota") {
 		t.Fatal("sensitive content in leads")
 	}
@@ -275,7 +275,7 @@ func TestInstanceRefinementPrivacy(t *testing.T) {
 		}
 		return r
 	}
-	invoke("instance.create", `{"id":"private-id","name":"knowledge","definition":{"schema":"genesis.instance/v1","fields":{"name":{"type":"string","label":"PRIVATE LABEL","sources":["catalog.json#`+c.Subject+`"]}}}}`)
+	invoke("instance.create", `{"id":"private-id","name":"knowledge","definition":{"schema":"genesis.instance/v1","fields":{"name":{"type":"string","label":"PRIVATE LABEL","sources":["catalog.gfb#`+c.Subject+`"]}}}}`)
 	invoke("instance.update", `{"id":"private-id","revision":1,"values":{"name":"PRIVATE ANSWER"}}`)
 	r := invoke("refine.discover", `{"instance_id":"private-id","path":"name"}`).(analysis.RefineResult)
 	if r.Task == nil || strings.Contains(strings.ToLower(r.Task.Prompt), "private") {

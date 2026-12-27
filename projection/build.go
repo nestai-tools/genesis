@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 const Schema = "genesis.projections/v1"
@@ -49,6 +51,9 @@ type Manifest struct {
 	Resources   map[string]Resource `json:"resources"`
 }
 type Generation struct {
+	// Legacy marks previous v1 inputs. A migration can reuse unchanged pages
+	// once while refreshing all cache keys in the output manifest.
+	Legacy   bool
 	Manifest Manifest
 	Files    map[string][]byte
 }
@@ -70,6 +75,16 @@ func ValidPath(name string) bool { return validPath.MatchString(name) }
 // Build evaluates a DAG in dependency order. A dependent only needs a new
 // render when its inputs or the outputs delivered to it have changed.
 func Build(ctx context.Context, snapshot string, pages []Page, previous Generation, rebuild bool) (Generation, Plan, error) {
+	return build(ctx, snapshot, pages, previous, rebuild, false)
+}
+
+// ReplayLegacy recomputes the original input digests for verification in a
+// disposable workspace. All new publications use Build.
+func ReplayLegacy(ctx context.Context, snapshot string, pages []Page, previous Generation, rebuild bool) (Generation, Plan, error) {
+	return build(ctx, snapshot, pages, previous, rebuild, true)
+}
+
+func build(ctx context.Context, snapshot string, pages []Page, previous Generation, rebuild, legacy bool) (Generation, Plan, error) {
 	result := Generation{Manifest: Manifest{Schema, snapshot, Estimator, "estimated", map[string]Resource{}}, Files: map[string][]byte{}}
 	plan := Plan{Index: "projections/index.md", Snapshot: snapshot, Pages: len(pages), Changed: []string{}, Removed: []string{}}
 	defs := map[string]Page{}
@@ -97,7 +112,6 @@ func Build(ctx context.Context, snapshot string, pages []Page, previous Generati
 			return fmt.Errorf("projection cycle at %s", name)
 		}
 		active[name] = true
-		deps := map[string]Output{}
 		meta := map[string]Resource{}
 		unique := map[string]bool{}
 		for _, dep := range p.Depends {
@@ -105,19 +119,53 @@ func Build(ctx context.Context, snapshot string, pages []Page, previous Generati
 				return err
 			}
 			meta[dep] = result.Manifest.Resources[dep]
-			deps[dep] = Output{string(result.Files[dep]), meta[dep]}
 			maps.Copy(unique, closure[dep])
 		}
-		input, err := json.Marshal([]any{p.Version, Estimator, p.Input, p.Depends, meta})
+		payload := []any{p.Version, Estimator, p.Input, p.Depends, meta}
+		var key string
+		var err error
+		if legacy {
+			var input []byte
+			input, err = json.Marshal(payload)
+			key = Hash(input)
+		} else {
+			key, err = wire.Digest(payload)
+		}
 		if err != nil {
 			return fmt.Errorf("%s input: %w", name, err)
 		}
-		key := Hash(input)
 		prev := previous.Manifest.Resources[name]
 		data := previous.Files[name]
-		if !rebuild && previous.Manifest.Schema == Schema && prev.Input == key && len(data) > 0 && Hash(data) == prev.Hash {
+		sameInput := prev.Input == key
+		if !rebuild && previous.Legacy && !legacy && len(data) > 0 {
+			// A changed dependency must invalidate its users. Other pages can
+			// retain their Markdown while the new input digests propagate.
+			oldDeps := make(map[string]Resource, len(meta))
+			unchanged := true
+			for name, dep := range meta {
+				old := previous.Manifest.Resources[name]
+				if old.Hash != dep.Hash || old.Tokens != dep.Tokens || old.Total != dep.Total {
+					unchanged = false
+					break
+				}
+				oldDeps[name] = old
+			}
+			if unchanged {
+				old, err := json.Marshal([]any{p.Version, Estimator, p.Input, p.Depends, oldDeps})
+				sameInput = err == nil && prev.Input == Hash(old)
+			}
+		}
+		var hash string
+		if !rebuild && previous.Manifest.Schema == Schema && sameInput && len(data) > 0 {
+			hash = Hash(data)
+		}
+		if hash != "" && hash == prev.Hash {
 			plan.Reused++
 		} else {
+			deps := make(map[string]Output, len(p.Depends))
+			for _, dep := range p.Depends {
+				deps[dep] = Output{string(result.Files[dep]), meta[dep]}
+			}
 			content, err := p.Render(deps)
 			if err != nil {
 				return fmt.Errorf("%s: %w", name, err)
@@ -126,9 +174,10 @@ func Build(ctx context.Context, snapshot string, pages []Page, previous Generati
 				return fmt.Errorf("invalid Markdown for %s", name)
 			}
 			data = []byte(Marker + content)
+			hash = Hash(data)
 			plan.Built++
 		}
-		r := Resource{Version: p.Version, Input: key, Depends: p.Depends, Hash: Hash(data), Tokens: Tokens(string(data))}
+		r := Resource{Version: p.Version, Input: key, Depends: p.Depends, Hash: hash, Tokens: (utf8.RuneCount(data) + 3) / 4}
 		r.Total = r.Tokens
 		for dep := range unique {
 			r.Total += result.Manifest.Resources[dep].Tokens

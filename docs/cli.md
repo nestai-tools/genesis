@@ -16,7 +16,7 @@
 | Ustawić profil i poprawić typy | [schema](#profile-i-schemat) |
 | Rozstrzygnąć tożsamość lub przeprowadzić audyt | [knowledge review · accept · crosscheck · revise](#decyzje-i-audyt) |
 | Powiązać dokumenty, zdarzenia i wydania | [knowledge discover · structural-discovery · temporal · temporal-discovery · reconcile · delta](#relacje-czas-i-zmiany) |
-| Odświeżyć Markdown, graf lub RAG | [project](#projekcje-i-indeksy) |
+| Szukać w Markdown i przeglądać odsyłacze | [project sqlite · rg · outline](#genesis-project-sqlite-genesis-rg-i-genesis-outline) |
 | Rozbudować graf instancji, wypełnić formularz lub zapisać sesję użytkownika | [instance](#instancje-projekcji) |
 | Zaprojektować projekcję i przenieść ją do nowego naboru | [design · registry · use · import · export · review · enhance](#definicje-i-biblioteki) |
 | Sprawdzić wynik aktualizacji po kolejnych dokumentach | [project validate](#genesis-project-validate) |
@@ -41,12 +41,13 @@ Samo `genesis`, `genesis help`, `genesis -h` i `genesis --help` wyświetlają li
 
 W blokach składni `<…>` oznacza wartość do podstawienia, `[…]` element opcjonalny, `|` wybór jednej możliwości, a `...` możliwość powtórzenia. Te znaki pomija się przy wpisywaniu komendy. Wielowyrazowe pytania, ścieżki i uzasadnienia ujmuj w cudzysłów. Nazwa podpolecenia zawsze poprzedza opcje, np. `genesis project indexes --workspace biblioteka`.
 
-**Dwie wspólne opcje** pominięto w większości bloków składni. Podawaj je po komendzie, np. `genesis status --workspace biblioteka --json`.
+**Wspólne opcje** pominięto w większości bloków składni. Podawaj je po komendzie, np. `genesis status --workspace biblioteka --json`.
 
 | Opcja | Znaczenie i dostępność |
 | --- | --- |
 | `--workspace <nazwa>` | Wybiera alias z rejestru. W katalogu projektu lub jego podkatalogu zwykle zbędna. Dotyczy operacji na projekcie i `ai models`. Wyjątki to `init`, `workspace register`, `workspace unregister`, `list --workspaces`, `gc`, `skills`, `ai status`, `ai test` i pomoc. |
-| `--json` | Zwraca dane na standardowym wyjściu. Dostępna poza `init`, grupą `workspace`, `show` i pomocą. `schema export` i wymiana z agentem zawsze zwracają JSON. `status --watch --json` zwraca strumień JSON Lines. |
+| `--json` | Zwraca dane na standardowym wyjściu. Obejmuje również `version`, `init` i grupę `workspace`. Polecenie `show` zwraca bajty wybranego pliku. Domyślny tekstowy format `schema export` i zadań agenta to JSON. `status --watch --json` zwraca strumień JSON Lines. |
+| `--flatbuffers` | [Binarna ramka GNS1](flatbuffers.md). Dostępna w poleceniach obsługujących `--json`. `watch` zwraca strumień ramek. |
 
 **Identyfikatory** rozróżniają dokument, jego wydanie, propozycję i obiekt wiedzy.
 
@@ -54,7 +55,7 @@ W blokach składni `<…>` oznacza wartość do podstawienia, `[…]` element op
 | --- | --- |
 | `<id>` | Stały identyfikator dokumentu nadany przez `add --id`. Odczyt przez `list --documents`. |
 | `<n>` przy `--revision` | Numer wydania dokumentu, np. `2` dla `r2`. Historię odczytasz przez `history`. |
-| `<sha>` w `knowledge` | Pełny SHA-256 propozycji z nazwy `knowledge/changes/<sha>.json`. Otwartych propozycji szukaj też w `plan --json` przy `knowledge.review`. |
+| `<sha>` w `knowledge` | Pełny SHA-256 propozycji z nazwy `knowledge/changes/<sha>.gfb`. Otwartych propozycji szukaj też w `plan --json` przy `knowledge.review`. |
 | `<uuid>` | Identyfikator artefaktu z `search`. Przy korekcie raportu użyj UUID konkretnej decyzji, zdarzenia lub wniosku z tego raportu. |
 | `<ticket>` | Token bieżącego zadania agenta. Zmiana danych lub opcji może unieważnić token. |
 
@@ -64,7 +65,7 @@ W blokach składni `<…>` oznacza wartość do podstawienia, `[…]` element op
 
 ```text
 genesis version
-genesis --version
+genesis --version [--flatbuffers | --json]
 genesis serve [--port 7890] [--root DIR | --workspace ALIAS ...] [--write [--allow-ai]]
 ```
 
@@ -83,7 +84,7 @@ genesis doctor
 genesis doctor --json
 ```
 
-Raport zawiera `checks` dla programów, logowania, Docker Engine, Compose i trzech usług oraz `capabilities` dla Core, PDF, DOC, AI, usług, RAG, grafu i Full. `suggestions` zawiera podpowiedzi. Brak opcjonalnego narzędzia jest wynikiem pomiaru. Kod 0 oznacza pomyślne wykonanie diagnostyki. Sprawdzenie logowania nie generuje odpowiedzi AI.
+Raport podaje dostępność programów, logowania, Docker Engine, Compose i usług. W `checks` sprawdź `rg` oraz `sqlite_fts5_trigram`. Test SQLite tworzy tymczasową tabelę w pamięci, dodaje tekst i sprawdza wynik zapytania. W `capabilities` znajdziesz m.in. `ripgrep`, `sqlite` i opcjonalne `graph`. `suggestions` zawiera podpowiedzi. Brak opcjonalnego narzędzia jest wynikiem pomiaru. Kod 0 oznacza pomyślne wykonanie diagnostyki. Sprawdzenie logowania nie generuje odpowiedzi AI.
 
 ### `genesis setup`
 
@@ -94,16 +95,16 @@ genesis setup --mode core|ai|full [--provider codex|claude] [--language pl]
               [--start] [--auto-start=true|false] [--json]
 ```
 
-Bez parametrów otwiera konfigurator terminalowy. Poza terminalem użyj `--mode` albo `--show`. Tryb `core` wymaga jawnego wyboru dostawcy przy wywołaniu AI. Domyślny `ai` pozwala użyć konfiguracji modelu projektu. W trybie `full` nowy workspace otrzymuje także zlecenie indeksowania w obu bazach. Dostawca i język ustawiają wartości początkowe dla kolejnych projektów.
+Bez parametrów otwiera konfigurator terminalowy. Poza terminalem użyj `--mode` albo `--show`. Tryb `core` wymaga jawnego wyboru dostawcy przy wywołaniu AI. Domyślny `ai` pozwala użyć konfiguracji modelu projektu. Tryb `full` pozwala skonfigurować dodatkowe usługi. Publikację indeksów w tych usługach uruchamia się osobno. Dostawca i język ustawiają wartości początkowe dla kolejnych projektów.
 
-`--start` uruchamia usługi po zapisaniu ustawień. `--auto-start` zapisuje zgodę na uruchamianie ich na żądanie. Obie opcje dotyczą Full. Domyślnie autostart jest wyłączony. `--auto-start=false` wyłącza go ponownie. `status`, `plan` i `process --dry-run` nie uruchamiają kontenerów.
+`--start` uruchamia Neo4j po zapisaniu ustawień. `--auto-start` zapisuje zgodę na uruchamianie grafu na żądanie. Obie opcje dotyczą Full. Domyślnie autostart jest wyłączony. `--auto-start=false` wyłącza go ponownie. `status`, `plan` i `process --dry-run` nie uruchamiają kontenera.
 
 ### `genesis services`
 
 ```text
 genesis services start [--json]
 genesis services status [--json]
-genesis services logs [pgvector|neo4j|embeddings] [--tail N] [--json]
+genesis services logs [neo4j] [--tail N] [--json]
 genesis services sync [--json]
 genesis services restart [--json]
 genesis services stop [--json]
@@ -111,19 +112,19 @@ genesis services stop [--json]
 
 | Operacja | Efekt |
 | --- | --- |
-| `start` | Uruchamia wspólny projekt `genesis-indexes`, czeka na gotowość kontenerów i ponawia zaległe aktualizacje. Pierwsze uruchomienie wymaga pobrania obrazów i wag. |
-| `status` | Odczytuje stan kontenerów, także zatrzymanych. Przy braku silnika zwraca `unavailable` i przyczynę w `reason`. |
-| `logs` | Pokazuje ostatnie wiersze z jednej usługi lub wszystkich. `--tail` przyjmuje 1–5000, domyślnie 100. |
-| `sync` | Ponawia zaległości dostępnych zarejestrowanych workspace bez uruchamiania kontenerów. Sprawdź `synced` i `pending` w wyniku. |
-| `restart` | Odtwarza kontenery, zachowuje wolumeny i ponawia synchronizację. |
-| `stop` | Zatrzymuje wspólne kontenery z zachowaniem danych. Przy aktywnym autostarcie następna operacja korzystająca z indeksów może je ponownie uruchomić. |
+| `start` | Uruchamia Neo4j we wspólnym projekcie `genesis-indexes`, czeka na gotowość kontenera i ponawia zaległe aktualizacje. Pierwsze uruchomienie pobiera obraz. |
+| `status` | Odczytuje stan kontenera. Przy braku silnika zwraca `unavailable` i przyczynę w `reason`. |
+| `logs` | Pokazuje ostatnie wiersze z Neo4j. `--tail` przyjmuje 1–5000, domyślnie 100. |
+| `sync` | Ponawia zaległe publikacje w dostępnych projektach bez uruchamiania Neo4j. Sprawdź `synced` i `pending` w wyniku. |
+| `restart` | Odtwarza kontener, zachowuje wolumen i ponawia synchronizację. |
+| `stop` | Zatrzymuje Neo4j z zachowaniem danych. Przy aktywnym autostarcie następna operacja korzystająca z grafu może ponownie uruchomić usługę. |
 
 ## Projekty i rejestr
 
 ### `genesis init`
 
 ```text
-genesis init [katalog] [--name <alias>] [--profile <profile>]...
+genesis init [katalog] [--name <alias>] [--profile <profile>]... [--flatbuffers | --json]
 ```
 
 Domyślny katalog to `.`. Tworzy lub odświeża workspace, inicjalizuje obsługę Git, rejestruje lokalizację i instaluje skille w projekcie. Domyślna nazwa pochodzi z katalogu. `--name` nadaje lokalny alias. `--profile` przyjmuje nazwy po przecinkach i może się powtarzać. Bez profilu w nowym projekcie krok odkrywania schematu pozostaje wyłączony.
@@ -138,8 +139,8 @@ Po aktualizacji programu ponów `init` w istniejącym katalogu. Zachowuje UUID p
 ### `genesis workspace register` i `genesis workspace unregister`
 
 ```text
-genesis workspace register [katalog] [--name <alias>] [--move | --copy]
-genesis workspace unregister <alias>
+genesis workspace register [katalog] [--name <alias>] [--move | --copy] [--flatbuffers | --json]
+genesis workspace unregister <alias> [--flatbuffers | --json]
 genesis workspace link <alias> [--workspace <projekt>]
 genesis workspace links [--workspace <projekt>]
 genesis workspace unlink <alias> [--workspace <projekt>]
@@ -161,11 +162,12 @@ genesis list --workspaces [--all] [--json]
 
 ```bash
 genesis list --workspaces --all
+genesis list workspaces --all --flatbuffers
 genesis list --documents
 genesis list --workspace biblioteka --tag drukarka-x,serwis --json
 ```
 
-`--documents` wybiera dokumenty bieżącego projektu. Podanie `--workspace`, `--tag` lub samego `--json` także wybiera dokumenty. Filtr wymaga **wszystkich** tagów. `--workspaces` sprawdza zarejestrowane katalogi. `--all` uwzględnia niedostępne wpisy i wymaga `--workspaces`. Lista projektów nie przyjmuje filtrów dokumentów. Kolumny `GRAPH` i `RAG` opisują zapisaną generację. Stan baz sprawdzisz przez `project indexes --status`.
+`--documents` wybiera dokumenty bieżącego projektu. Podanie `--workspace`, `--tag` lub samego `--json` także wybiera dokumenty. Filtr wymaga **wszystkich** tagów. `--workspaces` sprawdza zarejestrowane katalogi. `--all` uwzględnia niedostępne wpisy i wymaga `--workspaces`. Lista projektów nie przyjmuje filtrów dokumentów. Kolumna `SQLITE` informuje o obecności lokalnej bazy. `project sqlite --status` sprawdza zgodność wydań i podaje liczniki. Kolumna `GRAPH` podaje liczbę węzłów przypisanej generacji Neo4j. Kreska oznacza brak publikacji. Jej stan sprawdzisz przez `project indexes --status`. Dostępny jest też skrót `genesis list workspaces`.
 
 ### `genesis gc`
 
@@ -173,7 +175,7 @@ genesis list --workspace biblioteka --tag drukarka-x,serwis --json
 genesis gc [--apply] [--json]
 ```
 
-Zakres obejmuje lokalną instalację. `genesis gc` sprawdza obie bazy i odnotowuje pierwsze wykrycie nieużywanych danych. **`--apply` usuwa kwalifikujące się dane projekcji** po ponownym sprawdzeniu. Nie usuwa źródeł, historii Git ani lokalnej pamięci odpowiedzi AI. Najpierw przeczytaj [raport i zasady retencji](workspaces.md#sprzątanie).
+Zakres obejmuje lokalną instalację. `genesis gc` sprawdza generacje w Neo4j i odnotowuje pierwsze wykrycie nieużywanych danych. **`--apply` usuwa kwalifikujące się dane projekcji** po ponownym sprawdzeniu. Nie usuwa źródeł, historii Git ani lokalnej pamięci odpowiedzi AI. Najpierw przeczytaj [raport i zasady retencji](workspaces.md#sprzątanie).
 
 ## Dokumenty i wydania
 
@@ -183,7 +185,7 @@ Zakres obejmuje lokalną instalację. `genesis gc` sprawdza obie bazy i odnotowu
 genesis add <plik> --id <id> [--tag <tagi>]... [--tex <plik.tex>]
 ```
 
-Wczytuje jeden plik. Ścieżki są liczone od miejsca wywołania. Import zapisuje oryginał, metadane, tekst i dostępne osadzone obrazy. Działa lokalnie. Przy włączonych indeksach może odświeżyć projekcje.
+Wczytuje jeden plik. Ścieżki są liczone od miejsca wywołania. Import zapisuje oryginał, metadane, tekst i dostępne osadzone obrazy. Działa lokalnie. Po zmianie źródła Genesis wycofuje poprzednie bloki z indeksu SQLite. Nowe bloki trafiają do niego przy publikacji Markdown.
 
 | Opcja | Reguła |
 | --- | --- |
@@ -278,7 +280,7 @@ Pokazuje stan, przewidywane kroki i przybliżony rozmiar wejścia bez wywoływan
 ### `genesis process`
 
 ```text
-genesis process [--until structure|knowledge] [--crosscheck off|strict|adaptive]
+genesis process [--until structure|knowledge] [--crosscheck off|strict|adaptive] [--no-graph]
                 [--group-size <n>] [--reconcile] [--workers <n>]
                 [--batch-sections <n>] [--batch-bytes <n>] [--adaptive-batching]
                 [--discovery-fallback] [--dry-run | --next [--review-series] [--expect-step <token>]]
@@ -290,16 +292,17 @@ Bez ograniczeń uruchamia albo wznawia pełny przebieg. **Automatycznie zatwierd
 | --- | --- |
 | `--until structure` | Struktura, walidacja i Markdown dokumentów z tekstem. |
 | `--until knowledge` | Dodatkowo wymagane przygotowanie schematu i propozycje artefaktów w `knowledge/changes/`. Kończy przed przeglądem tożsamości. |
-| `--crosscheck off\|strict\|adaptive` | Audyt przed przeglądem. Domyślnie `off`. `strict` sprawdza pełny zakres. `adaptive` dobiera fragmenty przez indeksy i może uruchomić ich budowę. |
+| `--crosscheck off\|strict\|adaptive` | Audyt przed przeglądem. Domyślnie `off`. `strict` sprawdza pełny zakres. `adaptive` dobiera fragmenty na podstawie tekstu i lokalnych powiązań. |
 | `--group-size <n>` | Artefakty w grupie audytu, 1–100. Domyślnie 12 dla `strict`, 80 dla `adaptive`. |
 | `--reconcile` | Dodaje pełne porównanie źródeł po Temporal. Domyślnie wyłączone. Temporal Discovery jest odrębnym poleceniem. |
 
 | Tylko `process` | Jak używać |
 | --- | --- |
 | `--dry-run` | Podgląd bez uruchamiania analizy. |
+| `--no-graph` | Pomija automatyczną publikację grafu na końcu tego przebiegu. |
 | `--next` | Wykonuje pierwszy dostępny krok i kończy pracę. Jeden krok struktury lub ekstrakcji może objąć wiele dokumentów. Po strukturze automatycznie zbiera kompletne wyniki lokalnego wykrywania schematu (`local: true`). Krok `knowledge.review` może zatwierdzić propozycję. Opcja wyklucza `--dry-run`, `--until` i tryb agentowy. |
 | `--expect-step <token>` | Tylko z `--next`. Sprawdza token wybranego kroku z pulpitu i odmawia startu po zmianie kolejki. Dla integracji Go token wylicza `WorkspaceStatus.NextToken()`. |
-| `--review-series` | Tylko z `--next`, gdy plan zaczyna się od `knowledge.review`. Ocenia i automatycznie zatwierdza serię kolejnych propozycji ze startowego planu. Odświeża włączone indeksy po każdej akceptacji. Zatrzymuje się przed innym etapem. |
+| `--review-series` | Tylko z `--next`, gdy plan zaczyna się od `knowledge.review`. Ocenia i automatycznie zatwierdza serię kolejnych propozycji ze startowego planu. Po każdej akceptacji aktualizuje odpowiednie strony Markdown i wpisy SQLite. Zatrzymuje się przed innym etapem. |
 | `--workers <n>` | Limit jednoczesnych wywołań AI, 1–32, domyślnie 1. Obejmuje wszystkie dokumenty w tym przebiegu. |
 | `--batch-sections <n>` | Limit sąsiednich sekcji na partię ekstrakcji, od 1 do 16. Domyślnie 4. |
 | `--batch-bytes <n>` | Cel 1–64 000 bajtów na partię ekstrakcji, domyślnie 16 000. Cały blok może przekroczyć cel. |
@@ -339,7 +342,7 @@ genesis status --watch --workspace biblioteka --workers 8
 | Klawisz | Efekt |
 | --- | --- |
 | `←`, `→`, `Tab` | Wybór etapu na pasku `FLOW` lub powrót do dokumentów. |
-| `↑`, `↓` i `Enter` | Wybór dokumentu i jego szczegółów. Na dostępnym kroku `FLOW` klawisz `Enter` uruchamia ten krok w tle. Przy `Review` uruchamia AI i automatyczne zatwierdzanie [całej wyświetlonej serii](process.md#sterowanie-przebiegiem), łącznie z odświeżaniem indeksów. |
+| `↑`, `↓` i `Enter` | Wybór dokumentu i jego szczegółów. Na dostępnym kroku `FLOW` klawisz `Enter` uruchamia ten krok w tle. Przy `Review` uruchamia AI i automatyczne zatwierdzanie [całej wyświetlonej serii](process.md#sterowanie-przebiegiem) wraz z aktualizacją stron Markdown. |
 | `-`, `+` | Zmiana limitu w `WORKERS`. `LIVE` dotyczy aktywnego przebiegu, `NEXT` kolejnego startu z pulpitu. Zmniejszenie limitu pozwala dokończyć aktywne wywołania. |
 | `p`, `r`, spacja | Pauza, wznowienie lub przełączenie. Pauza wstrzymuje pobieranie nowych partii. Przy zablokowanym Temporal Discovery użyj `r`, następnie `Enter`. |
 | `b` | Mapa partii i szczegóły blokad. |
@@ -391,6 +394,8 @@ genesis schema show
 genesis schema use grants,legal --workspace nabor
 genesis schema show --workspace nabor --json
 ```
+
+Gdy rozmiar katalogu zablokował dodanie definicji, `genesis status` i `genesis schema show` pokazują osobne ostrzeżenie. Pole `schema_size_warning` w JSON podaje bieżący rozmiar aktywnego katalogu w bajtach, limit 96 000 bajtów, liczbę zablokowanych propozycji oraz liczbę różnych nazw typów i dokumentów, których dotyczą. Liczy się ostatnia decyzja dla każdej propozycji. W historii ma ona status `ambiguous` i autora `genesis`. Takie propozycje zakończyły już ocenę, więc liczba oczekujących może wynosić zero. Wiele propozycji może opisywać ten sam fakt. Wyszukaj `size limit` na liście w `genesis schema show`, aby sprawdzić ich identyfikatory.
 
 ### `genesis schema discover`, `genesis schema review` i `genesis schema enrich`
 
@@ -468,7 +473,7 @@ Wybierz dokładnie jeden tryb. Osobny audyt kończy się raportem. Włączenie p
 | `--auto` | Wywołuje dostawcę z opcjami AI, sprawdza wyniki i publikuje raport w `knowledge/crosschecks/`. `--workers` od 1 do 32, domyślnie 4. |
 | `--prepare` lub `--submit … --ticket …` | Wymiana planu i wyników z agentem. Zachowaj parametry grupowania. W tym trybie `--workers` steruje pracą lokalną. |
 
-`--mode strict` obejmuje pełny materiał, domyślnie po 12 artefaktów. `--mode adaptive` wymaga aktualnych indeksów i selekcjonuje fragmenty, domyślnie po 80 artefaktów. `--group-size` zmienia rozmiar grupy w zakresie 1–100. Tylko przy `--auto` opcja `--reuse-from` pozwala ponownie walidować zapisane partie z listy ustawień, np. `--reuse-from default:medium`. [Wznowienie z innym modelem](models.md) · [Koszty i pokrycie](crosscheck-cost.md).
+`--mode strict` obejmuje pełny materiał, domyślnie po 12 artefaktów. `--mode adaptive` selekcjonuje fragmenty lokalnie, domyślnie po 80 artefaktów. `--group-size` zmienia rozmiar grupy w zakresie 1–100. Tylko przy `--auto` opcja `--reuse-from` pozwala ponownie walidować zapisane partie z listy ustawień, np. `--reuse-from default:medium`. [Wznowienie z innym modelem](models.md) · [Koszty i pokrycie](crosscheck-cost.md).
 
 ```bash
 genesis knowledge crosscheck --workspace biblioteka --mode strict --plan
@@ -566,13 +571,13 @@ Te trzy polecenia domyślnie korzystają z AI. Wspólne opcje dostawcy to `--pro
 genesis project init NAZWA_LUB_KATALOG [--workspace NAZWA] [--from PLIK] [--no-git]
 genesis project publish KATALOG [--workspace <nazwa>] [--plan] [--rebuild]
 genesis project list [--workspace <nazwa>] [--json]
-genesis project build <nazwa> [--workers <n>] [--backend none|neo4j|pgvector|both] [--plan] [--rebuild] [--ai]
+genesis project build <nazwa> [--workers <n>] [--backend none|neo4j] [--plan] [--rebuild] [--ai]
 genesis project status <nazwa>
 genesis project read <nazwa> <plik>
 genesis project read <nazwa> --query <fraza> [--limit <n>]
 ```
 
-[Projection SDK i Runtime](projection-sdk.md) publikują razem pliki oraz wybrane indeksy. `project list` wyświetla wbudowane definicje i wybrane definicje bibliotek. Przy pierwszej budowie wspólnego wzoru przypnij go przez `project use`. Polecenie `project init NAZWA` tworzy [projekcję workspace](projection-sdk.md#projekcje-w-repozytorium-workspace) w `projections/NAZWA/`. Dla [samodzielnych projekcji](projection-sdk.md#samodzielna-projekcja) użyj `project init` i `project publish`. Cele `catalog` i `relations` produkują odpowiednio `catalog.json` i `relations.json`. Cel `knowledge` buduje oba i dodaje `index.md`.
+[Projection SDK i Runtime](projection-sdk.md) publikują razem pliki oraz wybrane indeksy. `project list` wyświetla wbudowane definicje i wybrane definicje bibliotek. Przy pierwszej budowie wspólnego wzoru przypnij go przez `project use`. Polecenie `project init NAZWA` tworzy [projekcję workspace](projection-sdk.md#projekcje-w-repozytorium-workspace) w `projections/NAZWA/`. Dla [samodzielnych projekcji](projection-sdk.md#samodzielna-projekcja) użyj `project init` i `project publish`. Cele `catalog` i `relations` produkują odpowiednio `catalog.gfb` i `relations.gfb`. Cel `knowledge` buduje oba i dodaje `index.md`.
 
 ```bash
 genesis project list
@@ -580,7 +585,7 @@ genesis project build knowledge --plan
 genesis project build knowledge --workers 2
 genesis project status knowledge --json
 genesis project read knowledge index.md
-genesis project build knowledge --backend both
+genesis project build knowledge --backend neo4j
 genesis project read knowledge --query "raport" --limit 5 --json
 ```
 
@@ -588,7 +593,7 @@ genesis project read knowledge --query "raport" --limit 5 --json
 | --- | --- |
 | `--plan` | Pokazuje kolejność, zakres ponownego użycia i zależności bez publikacji. |
 | `--workers` | Od 1 do 32 jednoczesnych definicji, domyślnie 4. |
-| `--backend` | Przy pierwszym uruchomieniu domyślnie `none`, później ostatni wybór dla tego celu. `both` wymaga obu baz. Ustawienie dotyczy tylko tej publikacji. |
+| `--backend` | Przy pierwszym uruchomieniu domyślnie `none`, później ostatni wybór dla tego celu. `neo4j` dołącza publikację grafu. Ustawienie dotyczy tylko tej publikacji. |
 | `--rebuild` | Wymusza ponowne zbudowanie całego zestawu. Wznawiając przerwany rebuild, powtórz tę opcję. |
 | `--ai` | Włącza pojedynczą budowę semantyczną z opcjami `--provider`, `--model`, `--effort` i `--language`. Dane do adnotacji trafiają do dostawcy. |
 | `--query` i `--limit` | Wyszukiwanie w opublikowanych indeksach zamiast odczytu pliku. Od 1 do 200 trafień na bazę, domyślnie 12. |
@@ -612,24 +617,36 @@ genesis project knowledge [--plan] [--rebuild]
 
 Buduje widoki zatwierdzonej wiedzy w `projections/`. Domyślnie wykorzystuje niezmienione strony. `--rebuild` przelicza wszystkie strony, `--plan` pokazuje zakres zmian bez publikacji. [Budowa i aktualizacja widoków](navigation.md#budowa-i-aktualizacja).
 
+### `genesis project sqlite`, `genesis rg` i `genesis outline`
+
+```bash
+genesis project sqlite [--status | --rebuild] [--workspace <nazwa>]
+genesis rg <tekst> [--engine auto|rg|sqlite|go] [--limit 1..1000]
+genesis outline <ścieżka-w-projekcie.md>
+```
+
+[SQLite FTS5](markdown.md) przechowuje lokalną projekcję plików Markdown. Bez opcji `project sqlite` synchronizuje zmiany. `--status` sprawdza pokrycie, a `--rebuild` odtwarza bazę. `rg` znajduje dosłowną frazę w wierszach, domyślnie do 50 wyników. `auto` używa ripgrep, a gdy go brakuje, skanuje pliki w Go. `outline` pokazuje nagłówki z numerami wierszy oraz odsyłacze w obu kierunkach.
+
 ### `genesis project indexes`
 
 ```text
-genesis project indexes [--backend both|neo4j|pgvector] [--rebuild]
+genesis project indexes [--backend neo4j] [--rebuild]
+genesis project indexes --after-analysis [--expect-sources <sha256>]
 genesis project indexes --status
 genesis project indexes --disable
 ```
 
-Po uruchomieniu [lokalnych usług](indexes.md) wywołanie bez opcji włącza lub odświeża indeksy. Obowiązuje poprzednio wybrany zestaw baz, przy pierwszym uruchomieniu `both`.
+Po uruchomieniu [lokalnej usługi Neo4j](indexes.md) wywołanie bez opcji publikuje lub odświeża graf bieżącego projektu.
 
 | Opcja | Działanie |
 | --- | --- |
-| `--backend` | `neo4j` odwzorowuje strukturę i powiązania, `pgvector` łączy pgvector z BM25 w PostgreSQL dla kart, sekcji, twierdzeń i kopii bloków źródłowych. `both` wybiera oba. [Instrukcja aktualizacji](indexes.md#aktualizacja-do-indeksu-v5). |
-| `--rebuild` | Tworzy nową generację z możliwością wykorzystania zachowanych wektorów. |
-| `--status` | Sprawdza zgodność wejść i opublikowanej generacji oraz stan podłączonych baz. `current` oznacza zgodność, `stale` wymaga odświeżenia, `offline` oznacza niedostępność usług, `deferred` oczekiwanie na synchronizację, `disabled` oznacza brak aktywnej generacji. Przy problemie z połączeniem możliwy jest błąd wykonania. |
-| `--disable` | Odłącza indeksy od tego workspace. Dane w bazach pozostają do czasu ewentualnego sprzątania. |
+| `--backend` | Jedyna dostępna wartość `neo4j` jest domyślna. Graf odwzorowuje strukturę dokumentów, karty, twierdzenia, relacje i odsyłacze do źródeł. |
+| `--rebuild` | Buduje nową generację grafu od początku. |
+| `--after-analysis` | Wymaga gotowej analizy, zatwierdzonych rewizji i spójnego zapisu Git. Opcjonalne `--expect-sources` przypina paczkę. Przerwa w działaniu usługi odracza publikację. |
+| `--status` | `current` oznacza zgodność, `stale` wymaga odświeżenia, `offline` oznacza niedostępność Neo4j, `deferred` oczekiwanie na synchronizację, `disabled` brak aktywnej generacji. Przy problemie z połączeniem możliwy jest błąd wykonania. |
+| `--disable` | Wyłącza automatyczną publikację do następnej ręcznej budowy. Usuwa lokalne wskazanie generacji i oczekujące zlecenie dla projektu. Graf pozostaje w bazie do czasu sprzątania. SQLite działa dalej. |
 
-`--status` i `--disable` to odrębne operacje. Każdą wykonuj bez `--backend` i `--rebuild`. Żeby potwierdzić aktualność obu baz po analizie, sprawdź status, wybrany backend i fazę. Faza `source` oznacza źródła, `draft` otwarte propozycje, `accepted` zatwierdzoną wiedzę. `current` może dotyczyć również fazy roboczej.
+`--status` i `--disable` to odrębne operacje. Każdą wykonuj bez `--backend` i `--rebuild`. Żeby potwierdzić aktualność grafu po analizie, sprawdź status, wybrany backend i fazę. Faza `source` oznacza źródła, `draft` otwarte propozycje, `accepted` zatwierdzoną wiedzę. `current` może dotyczyć również fazy roboczej.
 
 ```bash
 genesis project indexes --status --json
@@ -647,7 +664,7 @@ genesis project validate [--workspace <alias>] [--commit <SHA|HEAD>]... [--index
 | Opcja | Działanie |
 | --- | --- |
 | `--commit` | Domyślnie przechodzi przez zmiany zatwierdzonej wiedzy i syntez do `HEAD`. Własne punkty podaj od najstarszego do najnowszego. `--commit HEAD` ogranicza próbę do jednego stanu. |
-| `--indexes` | Buduje też dwie niezależne projekcje w przygotowanych lokalnych bazach Neo4j i pgvector. Oblicza wektory w Qwen3. Usuwa dane próby przy wyjściu. |
+| `--indexes` | Buduje dwie niezależne projekcje w przygotowanym Neo4j. Porównuje węzły, relacje oraz odpowiedzi na zapytania. Usuwa dane próby przy wyjściu. |
 | `--query` | Jedno zapytanie na wystąpienie opcji. Domyślnie używa nazwy pierwszego zatwierdzonego artefaktu. |
 | `--limit` | Porównuje do 12 trafień na zapytanie i tryb. Zakres 1–200. |
 | `--json` | Zwraca pomiary, skróty i różnice na standardowym wyjściu. Postęp trafia do stderr. |
@@ -701,10 +718,10 @@ CLI domyślnie tworzy [osobne repozytorium instancji](instances.md#osobne-repozy
 
 ```text
 genesis search <fraza> [--with-links] [--type <typ>] [--limit <n>] [--offset <n>]
-genesis retrieve <fraza> [--limit <n>] [--draft]
+genesis retrieve <fraza> [--limit <n>] [--draft] [--markdown]
 ```
 
-`search` wyszukuje tekstowo w zatwierdzonych kartach i sekcjach. `--type` filtruje artefakty po typie, np. `Character`. `retrieve` łączy wyniki wyszukiwania słów i wektorów z połączeniami w grafie. Trafienie w twierdzenie prowadzi do bloku źródłowego i może zawierać `assertion_id`. Bez aktualnego indeksu korzysta z plików. Domyślny limit to 12 trafień, `--limit` przyjmuje wartości 1–200. `--draft` dołącza materiały robocze. W JSON sprawdź `via`, `draft`, `path`, `revision` i `block`.
+`search` wyszukuje tekstowo w zatwierdzonych kartach i sekcjach. `--type` filtruje artefakty po typie, np. `Character`. `retrieve` wykorzystuje nazwy, aliasy, tekst i połączenia w aktualnym grafie. Trafienie w twierdzenie prowadzi do bloku źródłowego i może zawierać `assertion_id`. Bez aktualnego indeksu korzysta z plików. Domyślny limit to 12 trafień, `--limit` przyjmuje wartości 1–200. `--draft` dołącza materiały robocze. W `retrieve` i `context` opcja [`--markdown`](markdown.md) wyszukuje lokalnie bloki źródłowe, także przed zatwierdzeniem. W JSON sprawdź `via`, `draft`, `path`, `revision` i `block`.
 
 ### `genesis graph`
 
@@ -751,7 +768,7 @@ Dla `search`, `artifact`, `relations` i `timeline` domyślny `--limit` to 20, mi
 ### `genesis context`
 
 ```text
-genesis context <fraza-lub-uuid> [--type <typ>] [--budget <tokeny>]
+genesis context <fraza-lub-uuid> [--type <typ> | --markdown] [--budget <tokeny>]
 ```
 
 Zwraca Markdown z dowodami dla agenta. Dodatni `--budget` domyślnie wynosi 4000 szacowanych tokenów, po cztery znaki Unicode na token. Przy wyjściu tekstowym statystyki trafiają do `stderr`. Filtr typu wybiera artefakty określonej klasy. [Nawigacja po wiedzy](navigation.md).
@@ -772,14 +789,19 @@ genesis context "filtr" --budget 1200
 ### `genesis ask` i `genesis research`
 
 ```text
-genesis ask <pytanie> [--budget <tokeny>] [--with-links]
+genesis ask <pytanie> [--budget <tokeny>] [--with-links | --markdown [--expect-sources <sha256>]]
+genesis ask <pytanie> --hybrid [--budget <tokeny>] [--expect-sources <sha256>]
 genesis ask <pytanie> --instance ID [--view base|extension|merged] [--target NODE ...] [--budget N]
 genesis research <pytanie> [--budget <tokeny>] [--rounds <n>] [--timeout <czas>] [--trace]
 ```
 
 Opcja `--with-links` rozszerza `ask` o [bezpośrednie zależności](workspaces.md#połączenia-workspace). Wariant `ask --instance` przekazuje wybrany widok grafu dostawcy, domyślnie z prywatnymi dodatkami. Opcja `--prepare` przygotowuje zadanie lokalnie. Oba warianty wykluczają `--refine`.
 
-Oba polecenia przyjmują [opcje AI](#wspólne-opcje-ai) lub [tryb agentowy](#tryb-agentowy). Korzystają z zatwierdzonych źródeł bieżących wydań i pozostawiają wiedzę bez zmian. W trybie dostawcy pytanie, wybrane dane katalogu i fragmenty trafiają do modelu.
+Wariant [`ask --hybrid`](ask.md#pytanie-z-planem-i-grafem) najpierw planuje zapytania w językach źródeł. Łączy FTS5 i dostępny graf z odczytem Markdown. W ostatnim wywołaniu z `--submit` powtórz przez `--queries` pełny obiekt planu.
+
+Wariant `ask --markdown` wybiera bloki lokalnie, wraz z materiałami przed zatwierdzeniem. `--prepare` zwraca jedno zadanie. Przy odpowiedzi podaj `--ticket` i `--submit`. W tym wariancie pomiń `--queries` i `--refine`. Flaga `--expect-sources` pozwala ograniczyć pytanie do [określonej paczki](markdown.md#kontrola-wydania).
+
+Oba polecenia przyjmują [opcje AI](#wspólne-opcje-ai) lub [tryb agentowy](#tryb-agentowy). Domyślnie korzystają z zatwierdzonych źródeł bieżących wydań i pozostawiają wiedzę bez zmian. W trybie dostawcy pytanie, wybrane dane katalogu i fragmenty trafiają do modelu.
 
 | Opcja lub tryb | Kiedy użyć |
 | --- | --- |
@@ -854,6 +876,7 @@ genesis analyze serwis --workspace biblioteka --stage structure --submit answer.
 | `no_text` lub `skipped` | Sprawdź ekstrakcję i `documents/<id>/media/`. Skan może wymagać nowego wydania z tekstem. |
 | `STOPPED` przy `Last run` | To historia ostatniego przebiegu. Odczytaj aktualną kolejkę w `status` i `plan`. `PAUSED` oznacza działający proces czekający na wznowienie. |
 | `BLOCKED` i pusta kolejka | Sprawdź nazwę etapu oraz mapę `b`. Opcjonalne Temporal Discovery można [ponowić osobno](#genesis-knowledge-temporal-discovery). |
-| `index_warning` po imporcie lub `stale` w indeksach | Sprawdź lokalne usługi, wykonaj `genesis project indexes` i ponów `genesis project indexes --status`. |
+| `index_warning` po imporcie | Import jest zapisany. Sprawdź komunikat i odśwież lokalną bazę przez `genesis project sqlite`. |
+| `stale` w grafie | Wykonaj `genesis project indexes` i ponów `genesis project indexes --status`. |
 | `insufficient` w odpowiedzi | Odczytaj `reason` w JSON. Sprawdź akceptację bieżącego wydania, hasło i budżet źródeł. |
 | Nieaktualny token zadania | Przygotuj bieżące zadanie od nowa i użyj jego tokenu z właściwą odpowiedzią. |

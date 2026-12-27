@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func TestStructureRepairIsAtomic(t *testing.T) {
@@ -37,13 +38,13 @@ func TestStructureRepairIsAtomic(t *testing.T) {
 	if err != nil || len(r.Completed) != 2 || calls != 2 || last.Phase != "complete" {
 		t.Fatal(err, calls, last.Phase)
 	}
-	path := filepath.Join(root, "projection-inputs", "enhanced-document", "book", "r1", "structure.json")
+	path := filepath.Join(root, "projection-inputs", "enhanced-document", "book", "r1", "structure.gfb")
 	var st struct {
 		DocumentType string `json:"document_type"`
 		Sections     []any
 		Scans        []any `json:"schema_scans"`
 	}
-	if err := json.Unmarshal(read(t, path), &st); err != nil || st.DocumentType != "correct" || len(st.Sections) != 2 || len(st.Scans) != 1 {
+	if err := wire.Unmarshal(read(t, path), &st); err != nil || st.DocumentType != "correct" || len(st.Sections) != 2 || len(st.Scans) != 1 {
 		t.Fatal(err, st)
 	}
 	diag := string(read(t, filepath.Join(root, ".genesis", "analysis", ticket+".failures")))

@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/nestai-tools/genesis/internal/workspace"
-	"github.com/nestai-tools/genesis/projection/indexes"
 )
 
 func TestIdentityContextWithinBlock(t *testing.T) {
@@ -112,11 +111,10 @@ func TestIdentityReviewUsesGraphContextAndRechecksChangedNeighbors(t *testing.T)
 	root := t.TempDir()
 	r, _ := mergeFixture()
 	r.Matches = []Match{{"B", "A", "A"}}
-	sig := &indexes.Signals{
-		Labels: map[string]string{"x": "Innostart"}, Types: map[string]string{"x": "Program"},
-		Neighbors: map[string][]string{"B": {"x", "x"}},
-	}
-	ctx := context.WithValue(t.Context(), indexContextKey{}, sig)
+	r.relations = []relation{{Subject: "B", Target: "X"}, {Subject: "B", Target: "X"}}
+	r.Profiles["X"].Artifact.Label = "Innostart"
+	r.Profiles["X"].Artifact.Type = "Program"
+	ctx := t.Context()
 	opt := ReviewOptions{Settings: Settings{Model: "test", Language: "pl"}}
 	run := func(wantCalls int) {
 		t.Helper()
@@ -132,7 +130,7 @@ func TestIdentityReviewUsesGraphContextAndRechecksChangedNeighbors(t *testing.T)
 				return nil, fmt.Errorf("graph context changed the eligible matches")
 			}
 			m := input.Matches[0]
-			if got := input.Profiles[m.Incoming].Neighbors; !slices.Equal(got, []string{"Program / " + sig.Labels["x"]}) {
+			if got := input.Profiles[m.Incoming].Neighbors; !slices.Equal(got, []string{"Program / " + r.Profiles["X"].Artifact.Label}) {
 				return nil, fmt.Errorf("unexpected graph context %v", got)
 			}
 			return json.Marshal(map[string]any{"decisions": []Decision{{m.Incoming, m.Candidate, "high", "checked"}}})
@@ -146,7 +144,7 @@ func TestIdentityReviewUsesGraphContextAndRechecksChangedNeighbors(t *testing.T)
 	}
 	run(1)
 	run(0)
-	sig.Labels["x"] = "Inny program"
+	r.Profiles["X"].Artifact.Label = "Inny program"
 	run(1)
 }
 

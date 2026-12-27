@@ -2,10 +2,10 @@ package instance
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 
+	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection/indexes"
 )
@@ -26,7 +26,7 @@ func (e Engine) syncGraph(ctx context.Context, s *State, extra Graph) (*IndexSta
 		return nil, errors.New("invalid local instance binding")
 	}
 	// Copies can share a public graph while their private revisions diverge.
-	namespace := hash([]string{binding.InstanceID, s.Workspace, s.Projection, s.ID})
+	namespace := legacyHash([]string{binding.InstanceID, s.Workspace, s.Projection, s.ID})
 	store := e.Store
 	if local, ok := store.(Local); ok {
 		store, err = local.store(ctx, s.ID, false)
@@ -39,7 +39,7 @@ func (e Engine) syncGraph(ctx context.Context, s *State, extra Graph) (*IndexSta
 		if err != nil {
 			return nil, err
 		}
-		namespace = hash([]string{namespace, path})
+		namespace = legacyHash([]string{namespace, path})
 	}
 	extension, _ := graphView(Graph{}, extra, "extension")
 	items := []indexes.InstanceItem{}
@@ -47,17 +47,26 @@ func (e Engine) syncGraph(ctx context.Context, s *State, extra Graph) (*IndexSta
 		items = append(items, indexes.InstanceItem{ID: id, Kind: "base"})
 	}
 	for _, n := range extension.Nodes {
-		raw, _ := json.Marshal(n)
-		items = append(items, indexes.InstanceItem{ID: n.ID, Kind: "node", Type: n.Type, Label: n.Label, Data: string(raw)})
+		raw, err := wire.Marshal(n)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, indexes.InstanceItem{ID: n.ID, Kind: "node", Type: n.Type, Label: n.Label, Data: raw})
 	}
 	for _, a := range extension.Annotations {
-		raw, _ := json.Marshal(a)
-		items = append(items, indexes.InstanceItem{ID: a.ID, Kind: "annotation", Label: a.Key, Data: string(raw)},
+		raw, err := wire.Marshal(a)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, indexes.InstanceItem{ID: a.ID, Kind: "annotation", Label: a.Key, Data: raw},
 			indexes.InstanceItem{ID: "annotation/" + a.ID, Kind: "annotates", From: a.ID, To: a.Target})
 	}
 	for _, edge := range extension.Edges {
-		raw, _ := json.Marshal(edge)
-		items = append(items, indexes.InstanceItem{ID: edge.ID, Kind: "relation", From: edge.From, To: edge.To, Label: edge.Predicate, Data: string(raw)})
+		raw, err := wire.Marshal(edge)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, indexes.InstanceItem{ID: edge.ID, Kind: "relation", From: edge.From, To: edge.To, Label: edge.Predicate, Data: raw})
 	}
 	return db.SyncInstance(ctx, namespace, s.Generation, s.Revision, items)
 }

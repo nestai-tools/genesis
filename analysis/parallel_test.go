@@ -1,7 +1,6 @@
 package analysis_test
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/nestai-tools/genesis"
 	"github.com/nestai-tools/genesis/analysis"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func TestParallelStructure(t *testing.T) {
@@ -74,7 +74,7 @@ func TestParallelStructure(t *testing.T) {
 	if report.Blocks != 18 || report.Sections != 1 || report.SourceBytes != len(body) || report.CoveredBytes != len(body) {
 		t.Fatalf("coverage %+v", report)
 	}
-	for _, path := range []string{"projection-inputs/enhanced-document/book/r1/structure.json", "documents/book/index.md"} {
+	for _, path := range []string{"projection-inputs/enhanced-document/book/r1/structure.gfb", "documents/book/index.md"} {
 		if _, err := os.Stat(filepath.Join(root, path)); !os.IsNotExist(err) {
 			t.Fatalf("premature publication: %s", path)
 		}
@@ -89,7 +89,7 @@ func TestParallelStructure(t *testing.T) {
 		t.Fatal("lost merged range or metadata")
 	}
 	var disk analysis.Validation
-	if err := json.Unmarshal(read(t, filepath.Join(filepath.Dir(index), "validation.json")), &disk); err != nil || disk != *report {
+	if err := wire.Unmarshal(read(t, filepath.Join(filepath.Dir(index), "validation.gfb")), &disk); err != nil || disk != *report {
 		t.Fatalf("invalid validation report %+v %v", disk, err)
 	}
 	check := genesis.Input{Root: root, ID: "book", ValidateOnly: true}
@@ -98,8 +98,16 @@ func TestParallelStructure(t *testing.T) {
 		t.Fatalf("stored check %+v %v", stored, err)
 	}
 	path := filepath.Join(root, done.Path)
-	broken := strings.Replace(string(read(t, path)), `"last": 18`, `"last": 16`, 1)
-	if err := os.WriteFile(path, []byte(broken), 0600); err != nil {
+	var value map[string]any
+	if err := wire.Unmarshal(read(t, path), &value); err != nil {
+		t.Fatal(err)
+	}
+	value["sections"].([]any)[0].(map[string]any)["last"] = 16
+	broken, err := wire.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, broken, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := genesis.Invoke(t.Context(), "analyze.structure", check, nil); err == nil || !strings.Contains(err.Error(), "incomplete structure") {

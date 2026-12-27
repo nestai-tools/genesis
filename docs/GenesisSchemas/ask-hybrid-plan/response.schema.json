@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "queries": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8},
+    "graph_terms": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
+    "depth": {"type": "integer", "enum": [1, 2]},
+    "markdown_terms": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
+    "neighbors": {"type": "integer", "enum": [0, 1, 2]}
+  },
+  "required": ["queries", "graph_terms", "depth", "markdown_terms", "neighbors"],
+  "additionalProperties": false
+}

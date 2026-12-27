@@ -13,11 +13,11 @@ import (
 	"github.com/nestai-tools/genesis/analysis"
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
 	"github.com/nestai-tools/genesis/internal/platform"
+	"github.com/nestai-tools/genesis/internal/wire"
 )
 
 func sample(t *testing.T, body string) string {
 	t.Helper()
-	// A user's full-mode installation would enqueue indexing on every Init.
 	// Keep the service endpoint available for opt-in database tests only.
 	if os.Getenv("GENESIS_TEST_INDEXES") == "1" {
 		env, err := platform.EnvFile()
@@ -137,7 +137,7 @@ func TestAgentWorkflow(t *testing.T) {
 			End   int `json:"end_byte"`
 		}
 	}
-	if err := json.Unmarshal(data, &delta); err != nil {
+	if err := wire.Unmarshal(data, &delta); err != nil {
 		t.Fatal(err)
 	}
 	// Assertion and relation cite exactly the same bytes.
@@ -187,7 +187,7 @@ func TestResumeAndContinue(t *testing.T) {
 		t.Fatalf("%v %d %v", done, calls, err)
 	}
 	var st struct{ Sections []struct{ First, Last int } }
-	if err := json.Unmarshal(read(t, filepath.Join(root, done.Path)), &st); err != nil || len(st.Sections) != 1 || st.Sections[0].First != 1 || st.Sections[0].Last != 10 {
+	if err := wire.Unmarshal(read(t, filepath.Join(root, done.Path)), &st); err != nil || len(st.Sections) != 1 || st.Sections[0].First != 1 || st.Sections[0].Last != 10 {
 		t.Fatalf("bad merge %+v %v", st, err)
 	}
 }

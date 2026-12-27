@@ -40,6 +40,8 @@ type Input struct {
 	Indexes            bool                              `json:"indexes,omitempty"`
 	ValidationProgress func(string)                      `json:"-"`
 	Until              string                            `json:"until,omitempty"`
+	NoGraph            bool                              `json:"no_graph,omitempty"`
+	AfterAnalysis      bool                              `json:"after_analysis,omitempty"`
 	NextOnly           bool                              `json:"next_only,omitempty"`
 	ReviewSeries       bool                              `json:"review_series,omitempty"`
 	ExpectedStep       string                            `json:"expected_step,omitempty"`
@@ -60,6 +62,10 @@ type Input struct {
 	IndexStatus        bool                              `json:"index_status,omitempty"`
 	Disable            bool                              `json:"disable,omitempty"`
 	Draft              bool                              `json:"draft,omitempty"`
+	Markdown           bool                              `json:"markdown,omitempty"`
+	Hybrid             bool                              `json:"hybrid,omitempty"`
+	HybridPlan         *analysis.HybridPlan              `json:"hybrid_plan,omitempty"`
+	ExpectedSources    string                            `json:"expected_sources,omitempty"`
 	TeX                string                            `json:"tex,omitempty"`
 	Patch              analysis.KnowledgePatch           `json:"patch,omitempty"`
 	Root               string                            `json:"root,omitempty"`
@@ -126,19 +132,14 @@ func Invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	result, err := invoke(ctx, action, in, generate)
 	if r, ok := result.(analysis.RefineResult); ok && r.Published > 0 {
 		// Earlier batches may have committed even if a later call failed.
-		if refreshErr := analysis.RefreshIndexes(ctx, in.Root); refreshErr != nil {
-			return result, errors.Join(err, refreshErr)
-		}
 		return result, errors.Join(err, analysis.RefreshRecipes(ctx, in.Root))
 	}
 	if err != nil {
 		return result, err
 	}
-	// Process schedules its own refresh after each group of parallel writes.
-	refresh := false
+	// Update declared file projections independently of optional search services.
+	var refresh bool
 	switch r := result.(type) {
-	case analysis.Result:
-		refresh = action == "knowledge.revise" && r.Status == "proposed"
 	case analysis.Review:
 		refresh = r.Status == "accepted" && (action == "knowledge.accept" || in.Auto || len(in.Override) > 0)
 	case analysis.DiscoveryResult:
@@ -147,10 +148,7 @@ func Invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		refresh = r.Status == "complete"
 	}
 	if refresh {
-		err = analysis.RefreshIndexes(ctx, in.Root)
-		if err == nil && action != "knowledge.revise" {
-			err = analysis.RefreshRecipes(ctx, in.Root)
-		}
+		err = analysis.RefreshRecipes(ctx, in.Root)
 	}
 	return result, err
 }
@@ -213,8 +211,23 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	case "project.validate":
 		return analysis.ValidateProjections(ctx, in.Root, analysis.ValidateOptions{Commits: in.Commits, Indexes: in.Indexes, Queries: in.Queries, Limit: in.Limit, Progress: in.ValidationProgress})
 	case "project.indexes":
-		return analysis.ProjectIndexes(ctx, in.Root, analysis.IndexOptions{Backend: in.Backend, Rebuild: in.Rebuild, Status: in.IndexStatus, Disable: in.Disable})
+		return analysis.ProjectIndexes(ctx, in.Root, analysis.IndexOptions{Backend: in.Backend, Rebuild: in.Rebuild, Status: in.IndexStatus, Disable: in.Disable, AfterAnalysis: in.AfterAnalysis, ExpectedSources: in.ExpectedSources})
+	case "project.sqlite":
+		if in.IndexStatus && in.Rebuild {
+			return nil, fmt.Errorf("choose either status or rebuild")
+		}
+		if in.IndexStatus {
+			return analysis.SQLiteState(ctx, in.Root)
+		}
+		return analysis.ProjectSQLite(ctx, in.Root, in.Rebuild)
+	case "rg":
+		return analysis.FindMarkdown(ctx, in.Root, in.Query, in.Backend, in.Limit)
+	case "outline":
+		return analysis.MarkdownOutline(ctx, in.Root, in.Path)
 	case "retrieve":
+		if in.Markdown {
+			return analysis.RetrieveMarkdown(ctx, in.Root, in.Query, in.Limit)
+		}
 		return analysis.Retrieve(ctx, in.Root, in.Query, in.Limit, in.Draft)
 	case "graph":
 		return analysis.ExploreGraph(ctx, in.Root, in.GraphOptions(), in.Quotes)
@@ -261,7 +274,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 			return analysis.KnowledgeDelta(ctx, in.Root, analysis.DeltaOptions{WorkflowOptions: opt, ID: in.ID, From: in.From, To: in.To}, generate)
 		}
 		return analysis.Process(ctx, in.Root, analysis.ProcessOptions{Until: in.Until, NextOnly: in.NextOnly, ReviewSeries: in.ReviewSeries, ExpectedStep: in.ExpectedStep, Providers: in.Providers, WorkflowOptions: opt, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile, GroupSize: in.GroupSize, Parallel: in.Parallel,
-			BatchSections: in.BatchSections, BatchBytes: in.BatchBytes, AdaptiveBatching: in.AdaptiveBatching}, generate)
+			NoGraph: in.NoGraph, BatchSections: in.BatchSections, BatchBytes: in.BatchBytes, AdaptiveBatching: in.AdaptiveBatching}, generate)
 	case "schema.show", "schema.export":
 		r, err := analysis.ShowSchema(in.Root)
 		if action == "schema.export" && err == nil {
@@ -383,9 +396,9 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	case "research":
 		return analysis.Research(ctx, in.Root, analysis.ResearchOptions{Refine: in.Refine, Settings: in.Settings, Query: in.Query, Budget: in.Budget, Rounds: in.Rounds, Ticket: in.Ticket, Answer: in.Answer, History: in.History}, generate)
 	case "ask":
-		return analysis.Ask(ctx, in.Root, analysis.AskOptions{Refine: in.Refine, Settings: in.Settings, Query: in.Query, Budget: in.Budget, Queries: in.Queries, Ticket: in.Ticket, Answer: in.Answer}, generate)
+		return analysis.Ask(ctx, in.Root, analysis.AskOptions{Hybrid: in.Hybrid, HybridPlan: in.HybridPlan, Markdown: in.Markdown, ExpectedSources: in.ExpectedSources, Refine: in.Refine, Settings: in.Settings, Query: in.Query, Budget: in.Budget, Queries: in.Queries, Ticket: in.Ticket, Answer: in.Answer}, generate)
 	case "search", "artifact", "relations", "timeline", "context":
-		return analysis.Navigate(ctx, in.Root, action, analysis.NavigationOptions{Chronological: in.Chronological, From: in.From, To: in.To, Query: in.Query, ID: in.ID, Type: in.Type, Depth: in.Depth, Limit: in.Limit, Offset: in.Offset, Budget: in.Budget})
+		return analysis.Navigate(ctx, in.Root, action, analysis.NavigationOptions{Markdown: in.Markdown, Chronological: in.Chronological, From: in.From, To: in.To, Query: in.Query, ID: in.ID, Type: in.Type, Depth: in.Depth, Limit: in.Limit, Offset: in.Offset, Budget: in.Budget})
 	default:
 		return nil, fmt.Errorf("unknown Genesis action %q", action)
 	}
