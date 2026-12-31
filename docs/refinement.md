@@ -15,7 +15,7 @@ genesis refine run --mode auto-review --limit 4 --budget 8000 --ai
 genesis refine list
 ```
 
-Wynik `reviewed` oznacza pozytywną recenzję. W tym trybie dopiero jawne `accept` publikuje zmianę. `genesis process` nie uruchamia doskonalenia. Własny backend może wywoływać `refine.run` po zakończeniu obsługi pytań. Genesis nie uruchamia pełnego Cross-check ani Reconcile.
+Wynik `reviewed` oznacza pozytywną recenzję. W tym trybie dopiero jawne `accept` publikuje zmianę. `genesis process` nie uruchamia doskonalenia. Własny backend może wywoływać `refine.run` po zakończeniu obsługi pytań. Genesis nie uruchamia w tym trybie porównania Reconcile.
 
 ## Przegląd bez osobnego dostawcy
 

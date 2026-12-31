@@ -88,7 +88,7 @@ Wydania nie mają podpisu Apple Developer ID ani poświadczenia Apple. Jeśli ma
 
 **Pięć PDF-ów, jeden zbiór, jedno pytanie.** W bibliotece zepsuła się drukarka. Zgłoszenie, instrukcja, katalog części, stan magazynu i przydział serwisantów są w osobnych plikach. Sprawdź, jak Genesis łączy te informacje.
 
-**[Pobierz pięć PDF-ów (ZIP)](docs/examples/library-pl.zip?raw=true)**, rozpakuj archiwum i otwórz terminal w katalogu z PDF-ami. Przykład wymaga Gita, Popplera i [skonfigurowanego dostawcy AI](#analiza-ai). Sprawdzisz je przez `genesis doctor`. Docker jest opcjonalny.
+**[Pobierz pięć PDF-ów (ZIP)](docs/examples/library-pl.zip?raw=true)**, rozpakuj archiwum i otwórz terminal w katalogu z PDF-ami. Do importu PDF-ów potrzebujesz Gita i Popplera. [Dostawca AI](#analiza-ai) będzie potrzebny od kroku 2. Konfigurację sprawdzisz przez `genesis doctor`. Docker jest opcjonalny.
 
 ### 1. Utwórz zbiór i dodaj dokumenty
 
@@ -103,6 +103,8 @@ genesis list --workspace library
 ```
 
 Ostatnie polecenie pokaże pięć dokumentów w zbiorze `library`. Wszystkie swoje zbiory wyświetlisz przez `genesis list --workspaces`.
+
+**Możesz tu zakończyć pracę bez użycia AI.** Każde `add` zachowuje oryginał, a wydobyty tekst zapisuje w `sources/<id>/content.md`. [Wybierz zakres dalszej pracy](#dodawanie-plików-do-istniejącego-projektu) w dogodnym momencie.
 
 ### 2. Uruchom analizę całego zbioru
 
@@ -139,6 +141,27 @@ Gdy dodasz kolejne wydanie instrukcji z tym samym `--id manual`, zobaczysz histo
 
 Rejestr sprawdzisz przez `genesis list --workspaces --all`. Po przeniesieniu, skopiowaniu lub aktualizacji projektu wykonaj w nim `genesis init`. Kopia zachowuje UUID projektu w `genesis.init.json`, dostaje osobny identyfikator lokalny i może współdzielić zgodne indeksy do czasu zmiany danych. `genesis workspace register .` rejestruje katalog, `genesis workspace unregister <alias>` usuwa alias, a `genesis gc` pokazuje nieużywane projekcje.
 
+### Dodawanie plików do istniejącego projektu
+
+Gdy do pięciu dokumentów dochodzi protokół naprawy, dodaj go pod nowym ID. Dla kolejnego wydania tego samego protokołu zachowaj ID.
+
+```bash
+genesis add protokol.pdf --id naprawa --workspace library
+genesis plan --workspace library
+```
+
+Oba polecenia działają lokalnie. Plan pokazuje oczekujące kroki w całym projekcie i przybliżoną liczbę tokenów wejściowych. Możesz dodać więcej plików, zanim uruchomisz analizę.
+
+| Cel | Co zrobić po imporcie | Wynik |
+| --- | --- | --- |
+| Lekki import bez AI | Zakończ po `add` | Oryginał, metadane, tekst w Markdown i dostępne obrazy. Wspólne karty pozostają bez zmian. |
+| Przeszukiwać tekst sekcji | `genesis process --workspace library --until structure` | AI dzieli tekst na sekcje. Po publikacji można je znaleźć przez `retrieve --markdown`. Dokument nadal czeka na integrację. |
+| Połączyć wiedzę z całym projektem | `genesis process --workspace library` | Genesis wykonuje brakujące etapy, automatycznie zatwierdza bieżące propozycje, również z wcześniejszych uruchomień, i odświeża powiązania oraz widoki. |
+
+**Pełny przebieg jest przyrostowy.** Jeśli pięć wcześniejszych dokumentów ma aktualną strukturę i zatwierdzoną wiedzę, Genesis przygotuje strukturę i wyodrębni wiedzę tylko z protokołu. Po potwierdzeniu tożsamości drukarki jej karta będzie zawierać cytaty także z protokołu. Uzgadnianie relacji i chronologii może objąć starsze źródła, a rozszerzenie schematu może wymagać uzupełnienia wybranych sekcji. Koszt AI zależy więc również od powiązań w zbiorze.
+
+Krok z `--until structure` jest opcjonalny. Jeśli chcesz najpierw [przejrzeć propozycje](#praca-etapami), użyj `--until knowledge`. [Opis etapów, kosztu i wznowienia](docs/process.md#dodawanie-dokumentów).
+
 ### Obsługiwane pliki
 
 | Format | Co warto wiedzieć |
@@ -146,7 +169,8 @@ Rejestr sprawdzisz przez `genesis list --workspaces --all`. Po przeniesieniu, sk
 | MD, TXT, CSV, HTML, JSON, XML | Genesis zachowuje oryginał i przygotowuje tekst do analizy. |
 | EPUB, DOCX, ODT, DOC | Starszy format DOC wymaga `wvWare`. |
 | XLSX, XLSM, ODS | Import obejmuje adresy komórek, zapisane wartości i formuły. |
-| PDF | Zainstaluj Poppler z `pdftotext` i `pdfimages`. Skany bez warstwy tekstowej pozostają w stanie `no_text` do czasu dodania wydania z tekstem. |
+| PDF | Zainstaluj Poppler z `pdftotext` i `pdfimages`. Do [OCR](docs/ocr.md) skanów potrzebujesz również `pdftoppm`. |
+| PNG, JPG, JPEG | [Opcjonalny OCR](docs/ocr.md) odczytuje tekst przy imporcie lub budowie struktury. |
 | TeX, PDF + TeX | Połącz PDF ze źródłem TeX z tego samego wydania, aby zachować wzory. |
 
 ```bash
@@ -162,10 +186,15 @@ Uruchom `genesis setup`, aby ustawić domyślną konfigurację użytkownika. Spr
 | Tryb | Zastosowanie | Przykład |
 | --- | --- | --- |
 | Core | Pliki lokalne i Git. Wywołanie AI wymaga wskazania dostawcy lub użycia zewnętrznego agenta. | `genesis setup --mode core` |
-| AI | Analiza przez zalogowany Codex CLI lub Claude Code. | `genesis setup --mode ai --provider codex --language pl` |
+| AI | Analiza przez Codex CLI, Claude Code lub własny serwer API. | `genesis setup --mode ai --provider codex --language pl` |
 | Full | AI i konfiguracja opcjonalnych usług zewnętrznych. | `genesis setup --mode full --provider claude --language pl` |
 
-Zaloguj się przez `codex login` lub `claude auth login`. Sprawdź lokalnie stan logowania, wybór modeli i plan pracy. W pliku `genesis.models.json` możesz zmienić model i poziom rozumowania dla każdego etapu.
+Aby użyć [własnego serwera API](docs/models.md#własny-serwer-api) skonfigurowanego
+w Grantozie, uruchom `genesis ai connect --grantoza /sciezka/do/grantoza`, a następnie
+`genesis ai test --provider api`. Do analizy dodaj `--provider api`.
+Połączenie zachowuje dotychczasowego domyślnego dostawcę.
+
+Dla klientów CLI zaloguj się przez `codex login` lub `claude auth login`. Sprawdź lokalnie stan logowania, wybór modeli i plan pracy. W pliku `genesis.models.json` możesz zmienić model i poziom rozumowania dla każdego etapu.
 
 ```bash
 genesis ai status
@@ -229,8 +258,7 @@ Otwórz pulpit w drugim terminalu. Zobaczysz postęp, czas pracy, przewidywany c
 ### Profile i dodatkowe kontrole
 
 - **Profile** podpowiadają AI, czego szukać. Użyj `genesis init call --profile grants` dla naboru lub `genesis schema use technical --workspace library` dla instrukcji. Dostępne są też `auto`, `generic`, `legal`, `literature` i `scientific`. Wynik sprawdzisz przez `genesis schema show --workspace library`.
-- **Cross-check** szuka brakujących powiązań artefaktów z tekstem przed przeglądem. Dodaj do `plan` lub `process` opcję `--crosscheck strict` dla pełnego zakresu albo `--crosscheck adaptive` dla fragmentów wybranych na podstawie tekstu, cytatów i relacji.
-- **Reconcile** porównuje twierdzenia o tym samym obiekcie w różnych źródłach. Dodaj `--reconcile` do `plan`, aby oszacować zakres, lub do `process`, aby włączyć porównanie. Reconcile i Cross-check są domyślnie wyłączone.
+- **Reconcile** porównuje twierdzenia o tym samym obiekcie w różnych źródłach. Dodaj `--reconcile` do `plan`, aby oszacować zakres, lub do `process`, aby włączyć porównanie. Domyślnie ta opcja jest wyłączona.
 - **Temporal Discovery** uruchamiasz osobno po Temporal. Sprawdź zakres przez `genesis knowledge temporal-discovery --workspace library --plan`. Usuń `--plan`, aby AI połączyło opisy zdarzeń, zawęziło daty oraz wskazało sprzeczności i wątki. Wyniki znajdziesz w `projections/chronology/discovery.md`.
 
 ## Wyszukiwanie

@@ -35,7 +35,7 @@ func runProjections(command string, args []string, out, stderr io.Writer) int {
 	}
 	f.StringVar(&selected, "workspace", "", "Registered workspace.")
 	if assisted || command == "build" {
-		f.StringVar(&in.Provider, "provider", "", "AI provider (codex or claude).")
+		f.StringVar(&in.Provider, "provider", "", "AI provider (codex, claude or api).")
 		f.StringVar(&in.Model, "model", "", "Override stage model.")
 		f.StringVar(&in.Effort, "effort", "", "Reasoning effort.")
 		f.StringVar(&in.Language, "language", "", "Output language.")

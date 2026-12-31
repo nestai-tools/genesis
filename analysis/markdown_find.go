@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/nestai-tools/genesis/internal/workspace"
@@ -26,6 +27,17 @@ type MarkdownLine struct {
 type MarkdownMatches struct {
 	Engine  string         `json:"engine"`
 	Matches []MarkdownLine `json:"matches"`
+}
+
+func foldRune(r rune) rune {
+	if r < 128 {
+		return unicode.ToUpper(r)
+	}
+	smallest := r
+	for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+		smallest = min(smallest, next)
+	}
+	return smallest
 }
 
 // Use the same simple Unicode case folding for indexed and direct scans.

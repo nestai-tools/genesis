@@ -38,6 +38,14 @@ func LoadModels(root string, defaults analysis.Settings) (Models, error) {
 	if err := json.Unmarshal(builtInModels, &models); err != nil {
 		return nil, err
 	}
+	// All API stages use the selected server model unless explicitly overridden.
+	model := apiModel()
+	if model == "" {
+		model = "default"
+	}
+	for _, choices := range models {
+		choices["api"] = StageModel{Model: model, Effort: "default"}
+	}
 	// An explicitly pinned workspace model takes precedence over built-ins.
 	// Older init files contain "default" and a generic high effort.
 	if defaults.Model != "" && defaults.Model != "default" {
@@ -71,6 +79,8 @@ func LoadModels(root string, defaults analysis.Settings) (Models, error) {
 	if custom == nil || dec.Decode(new(any)) != io.EOF {
 		return nil, errors.New("expected a single object in genesis.models.json")
 	}
+	// Older workspace overrides can contain a retired stage. Ignore it on load.
+	delete(custom, "knowledge.crosscheck")
 	for stage, choices := range custom {
 		if _, ok := models[stage]; !ok || len(choices) == 0 {
 			return nil, fmt.Errorf("genesis.models.json: invalid or empty stage %q", stage)
@@ -79,11 +89,11 @@ func LoadModels(root string, defaults analysis.Settings) (Models, error) {
 			if _, ok := models[stage][name]; !ok || !validModelName(c.Model) {
 				return nil, fmt.Errorf("genesis.models.json: invalid provider or model for %s/%s", stage, name)
 			}
-			if !validModelEffort(c.Effort) {
+			if !validModelEffort(name, c.Effort) {
 				return nil, fmt.Errorf("genesis.models.json: invalid effort for %s/%s", stage, name)
 			}
 			if old := c.ReuseFrom; old != nil && (stage != "analyze.knowledge" || !validModelName(old.Model) ||
-				!validModelEffort(old.Effort) || old.Model == c.Model && old.Effort == c.Effort) {
+				!validModelEffort(name, old.Effort) || old.Model == c.Model && old.Effort == c.Effort) {
 				return nil, fmt.Errorf("genesis.models.json: invalid reuse_from for %s/%s", stage, name)
 			}
 			models[stage][name] = c
@@ -104,7 +114,10 @@ func validModelName(name string) bool {
 	return strings.TrimSpace(name) != "" && !strings.HasPrefix(name, "-") && !strings.ContainsAny(name, " \t\r\n")
 }
 
-func validModelEffort(effort string) bool {
+func validModelEffort(provider, effort string) bool {
+	if provider == "api" && effort == "max" {
+		return true
+	}
 	switch effort {
 	case "default", "low", "medium", "high", "xhigh":
 		return true

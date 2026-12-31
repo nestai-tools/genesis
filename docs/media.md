@@ -2,7 +2,7 @@
 
 ## Zapis przy imporcie
 
-`genesis add` zachowuje osadzone obrazy lokalnie obok widoku dokumentu. Możesz otworzyć spis jeszcze przed analizą struktury. Import nie uruchamia AI, OCR ani pobierania plików z sieci. Pomija MIDI i MusicXML. Kopia oryginalnego dokumentu w `sources/` pozostaje kompletna.
+`genesis add` zachowuje osadzone obrazy lokalnie obok widoku dokumentu. Możesz otworzyć spis jeszcze przed analizą struktury. Domyślnie import działa lokalnie, bez AI. [OCR](ocr.md) wymaga osobnego włączenia. Pomija MIDI i MusicXML. Kopia oryginalnego dokumentu w `sources/` pozostaje kompletna.
 
 ```bash
 genesis add ./scan.pdf --workspace library --id scan
@@ -22,7 +22,7 @@ W starszych projektach `genesis project media` odczytuje także `manifest.json` 
 
 ## Obsługiwane źródła
 
-- PDF wymaga `pdftotext` i `pdfimages` z Popplera. Genesis zachowuje strumienie JPEG, a pozostałe rastry zapisuje jako PNG. Zapisuje numer strony i typ, w tym maski. Nie renderuje całych stron ani grafiki wektorowej. Strona złożona z kilku obrazów zachowa kilka wpisów. PDF bez warstwy tekstowej można zaimportować i odtworzyć. Analiza tekstu wymaga tekstu, a `knowledge crosscheck` pomija skany i wypisuje powód.
+- PDF wymaga `pdftotext` i `pdfimages` z Popplera. Genesis zachowuje strumienie JPEG, a pozostałe rastry zapisuje jako PNG. Zapisuje numer strony i typ, w tym maski. Nie renderuje całych stron ani grafiki wektorowej. Strona złożona z kilku obrazów zachowa kilka wpisów. PDF bez warstwy tekstowej można zaimportować i odtworzyć. Przy wyłączonym OCR `process` pomija dokument bez tekstu. `status` oznacza go jako `no_text`.
 - EPUB, DOCX, XLSX, XLSM, ODT i ODS zachowują pliki JPEG, PNG, GIF, WebP, BMP i TIFF w oryginalnym kodowaniu. W EPUB Genesis śledzi `img` i `image` w HTML lub XHTML w kolejności czytania. Dla pozostałych plików zachowuje ścieżkę w pakiecie. Nie rozwija adresów internetowych, danych `data:` ani grafiki SVG. Starszy binarny DOC obsługuje wyłącznie ekstrakcję tekstu.
 - Na dokument obowiązuje limit 10 000 wystąpień i 1 GiB wyodrębnionych danych obrazów przed usunięciem duplikatów. W PDF obowiązują też limity 100 mln pikseli na obraz, 4 mld łącznie oraz 5 minut na pracę `pdfimages`. Niebezpieczna ścieżka w archiwum, nieznana sygnatura pliku o obsługiwanym rozszerzeniu lub przekroczenie limitu przerywa operację przed publikacją.
 - Zmiana wydania usuwa z bieżącego widoku zarządzane pliki poprzedniej wersji. Git przechowuje wcześniejsze obrazy razem z dokumentem. Genesis zachowuje prywatne notatki w katalogu i zgłasza konflikt, jeśli doszło do ręcznej edycji obrazu. Przed udostępnieniem repozytorium uwzględnij zawartość skanów.

@@ -38,7 +38,7 @@ type HierarchyPass struct {
 type DiscoveryReport struct {
 	Schema         string         `json:"schema"`
 	Snapshot       string         `json:"snapshot_sha256"`
-	Crosscheck     string         `json:"crosscheck_sha256,omitempty"`
+	LegacyReport   string         `json:"crosscheck_sha256,omitempty"`
 	Model          Settings       `json:"model"`
 	Fallback       *Settings      `json:"fallback,omitempty"`
 	FallbackGroups []int          `json:"fallback_groups,omitempty"`
@@ -59,8 +59,10 @@ type DiscoveryResult struct {
 	Ambiguous     int              `json:"ambiguous"`
 }
 
-func (r *DiscoveryReport) result() DiscoveryResult {
-	out := DiscoveryResult{Comparisons: r.Comparisons, Status: "complete", Report: r, Index: discoveryPath(r.Snapshot) + "index.md"}
+func (r DiscoveryReport) result() DiscoveryResult {
+	// Keep the archive reference only in the stored record for validation.
+	r.LegacyReport = ""
+	out := DiscoveryResult{Comparisons: r.Comparisons, Status: "complete", Report: &r, Index: discoveryPath(r.Snapshot) + "index.md"}
 	for _, p := range r.Proposals {
 		switch p.verdict() {
 		case "accept":
@@ -88,22 +90,15 @@ func discoveryView(ctx context.Context, dir *os.Root, inv *inventory) (*View, er
 	if docs == 0 {
 		return nil, errors.New("discovery needs an approved text document")
 	}
-	known := map[string]bool{}
-	for _, a := range inv.graph.Artifacts {
-		known[a.ID] = true
-	}
-	if err := inv.checkCoverage(dir, known, docs); err != nil {
-		return nil, err
-	}
 	return inv.view(ctx, dir)
 }
 
 // Inspect membership locally. Only Structural Discovery asks a model about
 // missing parents, including those with no suitable existing container.
-func (v *View) discoveryWork(ctx context.Context, dir *os.Root, check string, b SchemaBundle, yield func(discoveryGroup)) (HierarchyAudit, error) {
+func (v *View) discoveryWork(ctx context.Context, b SchemaBundle, yield func(discoveryGroup)) (HierarchyAudit, error) {
 	if v.discovery == nil {
 		pack := discoveryPacker{yield: yield}
-		if err := v.eachDiscoveryGroup(ctx, dir, check, pack.push); err != nil {
+		if err := v.eachDiscoveryGroup(ctx, pack.push); err != nil {
 			return HierarchyAudit{}, err
 		}
 		pack.flush()
@@ -167,7 +162,7 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 			return err
 		}
 		schemaHash = schema.Hash
-		audit, err := v.discoveryWork(ctx, dir, inv.crosscheckID(), schema.Active, func(g discoveryGroup) { groups = append(groups, g) })
+		audit, err := v.discoveryWork(ctx, schema.Active, func(g discoveryGroup) { groups = append(groups, g) })
 		if err != nil {
 			return err
 		}
@@ -203,7 +198,7 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 			}
 			return nil
 		}
-		report = DiscoveryReport{Schema: "genesis.discovery/v1", Snapshot: v.base, Crosscheck: inv.crosscheckID(), Model: opt.Settings, Groups: len(groups), Proposals: []Inference{}}
+		report = DiscoveryReport{Schema: "genesis.discovery/v1", Snapshot: v.base, Model: opt.Settings, Groups: len(groups), Proposals: []Inference{}}
 		report.Comparisons = out.Comparisons
 		return nil
 	})
@@ -253,8 +248,8 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 		if err != nil {
 			return err
 		}
-		if schema.Hash != schemaHash || v.base != report.Snapshot || inv.crosscheckID() != report.Crosscheck {
-			return errors.New("knowledge or cross-check changed during discovery, prepare again")
+		if schema.Hash != schemaHash || v.base != report.Snapshot {
+			return errors.New("knowledge changed during discovery, prepare again")
 		}
 		if v.discovery != nil {
 			return errors.New("discovery decisions changed, prepare again")
@@ -277,7 +272,7 @@ func Discover(ctx context.Context, root string, opt DiscoveryOptions, generate G
 }
 
 func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups []discoveryGroup, opt WorkflowOptions, generate Generate) (*Task, error) {
-	key := r.Snapshot + "/" + r.Crosscheck
+	key := r.Snapshot + "/"
 	var cache *comparisonCache
 	if generate != nil {
 		var err error
@@ -392,7 +387,7 @@ func (v *View) applyDiscovery(dir *os.Root, r *DiscoveryReport, raw []byte) erro
 	if r.Comparisons != 0 && (r.Comparisons < r.Groups || r.Comparisons > 4*r.Groups) {
 		return errors.New("invalid discovery comparison count")
 	}
-	findings, err := v.findings(dir, r.Crosscheck)
+	legacy, err := v.archivedRelations(dir, r.LegacyReport)
 	if err != nil {
 		return err
 	}
@@ -429,8 +424,8 @@ func (v *View) applyDiscovery(dir *os.Root, r *DiscoveryReport, raw []byte) erro
 		if p.verdict() != "accept" {
 			continue
 		}
-		g := discoveryGroup{Existing: v.Rows[p.Subject], Findings: findings[p.Subject]}
-		if g.direct(p.PremiseRelation) || p.History[0].Decision == "explicit" || len(p.History) == 1 && p.Confidence != "high" {
+		g := discoveryGroup{Existing: v.Rows[p.Subject]}
+		if legacy[p.key()] || g.direct(p.PremiseRelation) || p.History[0].Decision == "explicit" || len(p.History) == 1 && p.Confidence != "high" {
 			return fmt.Errorf("cannot publish explicit, duplicate or unconfirmed inference %s", p.ID)
 		}
 		f := Fact{ID: p.ID, Kind: "inferred", Subject: p.Subject, Target: p.Target, Predicate: p.Predicate, Sources: sources, Reason: p.Reason, Confidence: p.Confidence}
@@ -487,9 +482,6 @@ func (r *DiscoveryReport) markdown(dir *os.Root, v *View) []byte {
 	fmt.Fprintf(&b, "# Relation Discovery · %d\n\n[Indeks wiedzy](../../index.md) · [Raport FlatBuffers](report.gfb)", len(r.Proposals))
 	if r.Fallback != nil {
 		fmt.Fprintf(&b, " · Fallback %s (%d groups)", plain(r.Fallback.Model), len(r.FallbackGroups))
-	}
-	if r.Crosscheck != "" {
-		fmt.Fprintf(&b, " · [Cross-check](../../crosschecks/%s/index.md)", r.Crosscheck)
 	}
 	b.WriteString("\n\n")
 	for _, p := range r.Proposals {

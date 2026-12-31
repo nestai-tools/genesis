@@ -95,12 +95,12 @@ type ProjectionProgress struct {
 	SharedFiles   int     `json:"shared_files,omitempty"`
 }
 type TaskProgress struct {
+	OCRPages     []int              `json:"ocr_pages,omitempty"`
 	Projection   ProjectionProgress `json:"projection,omitzero"`
 	GlobalTypes  int                `json:"global_schema_types,omitempty"`
 	Revision     int                `json:"revision,omitempty"`
 	StructureSHA string             `json:"structure_sha256,omitempty"`
 	Extracted    Counts             `json:"extracted,omitzero"`
-	Check        CheckProgress      `json:"crosscheck,omitzero"`
 	Synthesis    SynthesisProgress  `json:"synthesis,omitzero"`
 	Discovery    DiscoveryProgress  `json:"discovery,omitzero"`
 	Extraction   ExtractionProgress `json:"extraction,omitzero"`
@@ -241,6 +241,9 @@ func (s WorkspaceStatus) LiveProgress(root string) (*Progress, error) {
 		}
 	} else if err != nil {
 		return nil, err
+	}
+	if p.Stage == "knowledge.crosscheck" || p.Stage == "knowledge.verify" {
+		return nil, nil
 	}
 	p.readLegacyReview()
 	if err := controlStatus(dir, &p); err != nil {

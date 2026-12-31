@@ -32,7 +32,7 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	var in genesis.Input
 	var prepare, dry, watch, retryBlocked bool
 	var view watchOptions
-	var submit string
+	var submit, ocrConfig, ocrApproval string
 	command := strings.ReplaceAll(action, ".", " ")
 	flags := flag.NewFlagSet("genesis "+command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -68,7 +68,7 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		flags.IntVar(&view.workers, "workers", 1, "Initial AI worker limit for a step started in watch (1..32). Use -/+ to change a live run.")
 		flags.BoolVar(&watch, "watch", false, "Open the terminal dashboard (arrows and Enter for next step, p pause, r resume, q quit). With --json, stream workspace snapshots as JSON Lines.")
 		flags.BoolVar(&view.ai, "ai", false, "With --watch, ask AI once to compose the dashboard from aggregate metrics.")
-		flags.StringVar(&view.provider, "provider", "", "Layout provider for --watch --ai (codex or claude).")
+		flags.StringVar(&view.provider, "provider", "", "Layout provider for --watch --ai (codex, claude or api).")
 		flags.BoolVar(&view.a2ui, "a2ui", false, "With --watch, stream A2UI 1.0 messages as JSON Lines.")
 	}
 	if delta {
@@ -76,16 +76,18 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		flags.IntVar(&in.To, "to", 0, "Later accepted revision (default current).")
 	}
 	if action == "plan" || action == "process" {
-		flags.Func("until", "Stop after the specified stage (structure or knowledge).", func(value string) error {
+		flags.StringVar(&ocrConfig, "ocr-config", os.Getenv("GENESIS_OCR_CONFIG"), "Absolute path to OCR settings, or off.")
+		if action == "process" {
+			flags.StringVar(&ocrApproval, "approve-ocr", "", "Approve the external OCR scope printed by --dry-run.")
+		}
+		flags.Func("until", "Stop after publishing searchable sections (structure) or drafting proposals (knowledge), before approval.", func(value string) error {
 			if value != "structure" && value != "knowledge" {
 				return fmt.Errorf("expected structure or knowledge")
 			}
 			in.Until = value
 			return nil
 		})
-		flags.StringVar(&in.Crosscheck, "crosscheck", "off", "Optional audit: off, strict (full coverage) or adaptive (local evidence and matching text).")
 		flags.BoolVar(&in.Reconcile, "reconcile", false, "Include full comparison of claims about shared subjects across documents after Temporal.")
-		flags.IntVar(&in.GroupSize, "group-size", 0, "Artifacts per cross-check group (1..100, strict 12, adaptive 80).")
 	}
 	if action == "process" {
 		flags.BoolVar(&in.NextOnly, "next", false, "Run only the next planned step, grouping independent documents for structure and extraction.")
@@ -94,7 +96,7 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		flags.StringVar(&in.ExpectedStep, "expect-step", "", "With --next, require this plan token from the dashboard.")
 		flags.IntVar(&in.BatchSections, "batch-sections", 0, "Group 1..16 neighboring sections per extraction call (default 4).")
 		flags.IntVar(&in.BatchBytes, "batch-bytes", 0, "Target source bytes per extraction batch (1..64000, default 16000, never cuts a block).")
-		flags.BoolVar(&in.AdaptiveBatching, "adaptive-batching", false, "Adapt cross-check and revision comparison batches. Extraction and identity review already use batching by default.")
+		flags.BoolVar(&in.AdaptiveBatching, "adaptive-batching", false, "Adapt revision comparison batches. Extraction and identity review already use batching by default.")
 		flags.BoolVar(&dry, "dry-run", false, "Preview the plan offline.")
 		flags.BoolVar(&in.Parallel, "parallel", false, "Prepare independent analysis assignments for an agent.")
 	}
@@ -103,7 +105,7 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	}
 	if execute {
 		flags.IntVar(&in.Workers, "workers", 1, "Concurrent provider calls (1..32).")
-		flags.StringVar(&in.Provider, "provider", "", "Local provider (codex or claude).")
+		flags.StringVar(&in.Provider, "provider", "", "Local provider (codex, claude or api).")
 		flags.StringVar(&in.Model, "model", "", "Model ID.")
 		flags.StringVar(&in.Language, "language", "", "Output language.")
 		flags.StringVar(&in.Effort, "effort", "", "Reasoning effort.")
@@ -161,9 +163,6 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		if action == "status" && f.Name == "workers" {
 			watchWorkers = true
 		}
-		if f.Name == "group-size" && in.GroupSize == 0 {
-			in.GroupSize = -1
-		}
 		if (f.Name == "batch-sections" || f.Name == "batch-bytes") && f.Value.String() == "0" {
 			invalidSize = true
 		}
@@ -182,8 +181,7 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	}
 	badAgent := prepare && submit != "" || (submit == "") != (in.Ticket == "") ||
 		agent && (dry || in.Provider != "" || in.Effort != "") || in.Parallel && !agent
-	badSize := execute && (in.Workers < 1 || in.Workers > 32) ||
-		(action == "process" || action == "plan") && (in.GroupSize < 0 || in.GroupSize > 100)
+	badSize := execute && (in.Workers < 1 || in.Workers > 32)
 	override := len(in.Override) > 0
 	if override && (agent || in.Provider != "" || strings.TrimSpace(in.Reason) == "") || !override && in.Reason != "" {
 		fmt.Fprintln(stderr, "Use --override with --reason and without a provider or agent ticket.")
@@ -250,6 +248,12 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 	if (action == "process" || reviewable || strings.HasPrefix(action, "schema.")) && generate != nil && !*asJSON {
 		ctx = progressContext(ctx, stderr)
 	}
+	if ocrConfig != "" {
+		ctx, err = analysis.WithOCR(ctx, ocrConfig, ocrApproval)
+		if err != nil {
+			return fail(stderr, command, err)
+		}
+	}
 	result, err := genesis.Invoke(ctx, action, in, generate)
 	if err != nil {
 		return fail(stderr, command, err)
@@ -264,10 +268,18 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		showStatus(stdout, r)
 	case analysis.WorkPlan:
 		showStatus(stdout, r.WorkspaceStatus)
-		fmt.Fprintf(stdout, "\nEstimated input ~%d tokens", r.Tokens)
-		if r.CrosscheckMode != "off" {
-			fmt.Fprintf(stdout, " · %d known artifact/document pairs", r.Pairs)
+		if p := r.OCR; p != nil {
+			fmt.Fprintf(stdout, "OCR · %s · %d pages\n", p.Engine, p.Pages)
+			for _, d := range r.Documents {
+				if pages := p.Documents[d.ID]; len(pages) > 0 {
+					fmt.Fprintf(stdout, "  %s · %v\n", d.ID, pages)
+				}
+			}
+			if p.Approval != "" {
+				fmt.Fprintf(stdout, "External OCR · %s · --approve-ocr %s\n", p.Endpoint, p.Approval)
+			}
 		}
+		fmt.Fprintf(stdout, "\nEstimated input ~%d tokens", r.Tokens)
 		fmt.Fprintln(stdout)
 		for i, s := range r.Steps {
 			fmt.Fprintf(stdout, "%2d. %s %s", i+1, s.Action, s.ID)
@@ -276,9 +288,6 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 			}
 			if s.To > 0 {
 				fmt.Fprintf(stdout, " r%d → r%d", s.From, s.To)
-			}
-			if s.Action == "knowledge.crosscheck" && r.CrosscheckMode == "adaptive" {
-				fmt.Fprintf(stdout, " (full scan estimate, preview selection with knowledge crosscheck --mode adaptive --group-size %d --plan)", r.GroupSize)
 			}
 			if s.Local {
 				fmt.Fprint(stdout, " (local · reuse structure scans)")
@@ -430,15 +439,11 @@ func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
 			fmt.Fprintln(out, "Using Markdown · run genesis services start to restore Neo4j.")
 		}
 	}
-	fmt.Fprintf(out, "Process cross-check · %s\n", r.CrosscheckMode)
 	reconcile := "off"
 	if r.ReconcileEnabled {
 		reconcile = "on"
 	}
 	fmt.Fprintf(out, "Process reconcile · %s\n", reconcile)
-	if r.Crosscheck != "" {
-		fmt.Fprintf(out, "Saved cross-check · %d findings · %s\n", r.Findings, r.Crosscheck)
-	}
 	if r.Temporal != "" {
 		fmt.Fprintf(out, "Temporal · %s\n", r.Temporal)
 	}
@@ -464,9 +469,6 @@ func showStatus(out io.Writer, r analysis.WorkspaceStatus) {
 		options := ""
 		if r.Until != "" {
 			options += " --until " + r.Until
-		}
-		if r.CrosscheckMode != "" && r.CrosscheckMode != "off" {
-			options += " --crosscheck " + r.CrosscheckMode
 		}
 		if r.ReconcileEnabled {
 			options += " --reconcile"

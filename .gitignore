@@ -7,7 +7,11 @@
 /bin/genesis
 /bin/genesis-before-*
 
-# Optional local Docker credentials
+# Local credentials and panel settings
+.env
+.env.*
+!.env.example
+.panel/
 indexes.env
 
 /bin/genesis.exe

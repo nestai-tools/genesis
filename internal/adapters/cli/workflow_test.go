@@ -23,20 +23,19 @@ func TestWorkflowCLI(t *testing.T) {
 	}
 	write("demo/genesis.models.json", `{"knowledge.crosscheck":{"codex":{"model":"example","effort":"low"}}}`)
 	models := runJSON[ai.Models](t, "ai", "models", "--workspace", "demo", "--provider", "codex", "--json")
-	if len(models["knowledge.crosscheck"]) != 1 || models["knowledge.crosscheck"]["codex"].Model != "example" {
+	if models["knowledge.crosscheck"] != nil || models["knowledge.review"] == nil {
 		t.Fatal(models)
 	}
 	write("input.txt", "Żółta łódź.")
 	runJSON[map[string]any](t, "add", "input.txt", "--workspace", "demo", "--id", "note", "--json")
 	plan := runJSON[analysis.WorkPlan](t, "plan", "--workspace", "demo", "--json")
 	preview := runJSON[analysis.WorkPlan](t, "process", "--workspace", "demo", "--dry-run", "--json")
-	off := runJSON[analysis.WorkPlan](t, "plan", "--workspace", "demo", "--crosscheck", "off", "--json")
-	if plan.ReconcileEnabled || plan.CrosscheckMode != "off" || !reflect.DeepEqual(plan, off) || !reflect.DeepEqual(plan, preview) || plan.Next == nil || plan.Next.Action != "analyze.structure" {
+	if plan.ReconcileEnabled || !reflect.DeepEqual(plan, preview) || plan.Next == nil || plan.Next.Action != "analyze.structure" {
 		t.Fatal(preview)
 	}
 	with := runJSON[analysis.WorkPlan](t, "plan", "--workspace", "demo", "--reconcile", "--json")
 	withPreview := runJSON[analysis.WorkPlan](t, "process", "--workspace", "demo", "--dry-run", "--reconcile", "--json")
-	if !with.ReconcileEnabled || with.CrosscheckMode != "off" || !reflect.DeepEqual(with, withPreview) {
+	if !with.ReconcileEnabled || !reflect.DeepEqual(with, withPreview) {
 		t.Fatal(with, withPreview)
 	}
 	var hint bytes.Buffer
@@ -45,7 +44,7 @@ func TestWorkflowCLI(t *testing.T) {
 		t.Fatal(hint.String())
 	}
 	requested := runJSON[analysis.ProcessResult](t, "process", "--workspace", "demo", "--reconcile", "--prepare")
-	if !requested.State.ReconcileEnabled || requested.State.CrosscheckMode != "off" {
+	if !requested.State.ReconcileEnabled {
 		t.Fatal(requested)
 	}
 	pending := runJSON[analysis.ProcessResult](t, "process", "--workspace", "demo", "--prepare")

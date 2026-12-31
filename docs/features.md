@@ -31,7 +31,7 @@ genesis status --workspace biblioteka
 genesis plan --workspace biblioteka
 ```
 
-Pierwszy import zwraca `revision: 1`. W `status` zobaczysz `needs_structure`, a w planie jako pierwszy krok `analyze.structure`. Możesz już porównać wydania.
+`add` działa lokalnie i zachowuje oryginał oraz tekst w `sources/serwis/content.md`. Pierwszy import zwraca `revision: 1`. W `status` zobaczysz `needs_structure`, a w planie jako pierwszy krok `analyze.structure`. Możesz już porównać wydania.
 
 ```bash
 printf '# Serwis\n\nKontrola filtra co 45 dni.\n' > wydanie-2.md
@@ -53,16 +53,19 @@ W polu `patch` zobaczysz usunięcie wiersza z „30 dni” i dodanie „45 dni�
 | Wejście | Co zachowuje Genesis |
 | --- | --- |
 | PDF | Oryginał, tekst, strony, bloki i osadzone rastry. Potrzebne są `pdftotext` i `pdfimages` z Popplera. |
+| JPG, JPEG, PNG | Oryginał oraz tekst po włączeniu [OCR](ocr.md). |
 | TeX oraz PDF z `--tex` | Źródło ze wzorami. Przy parze plików użyj [tego samego wydania](tex.md). |
 | DOC, DOCX, ODT, EPUB | Tekst dokumentu. Binarny DOC wymaga `wvWare`. W EPUB ważna jest kolejność czytania z pakietu. |
 | XLSX, XLSM, ODS | Arkusze, adresy komórek, zapisane wartości i formuły. |
 | TXT, MD, CSV, HTML, JSON, XML | Znormalizowany tekst i odwołania do fragmentów. |
 
-[Import obrazów](media.md) zachowuje także skany bez tekstu. Dokument `no_text` czeka na wydanie z warstwą tekstową. Opcjonalna analiza mediów dopasowuje opisy na podstawie tekstu, nagłówków i podpisów. Genesis obecnie pomija OCR, rozpoznawanie zawartości obrazu, MIDI i MusicXML.
+[Import obrazów](media.md) zachowuje także skany bez tekstu. Dla dokumentu `no_text` włącz [OCR](ocr.md) lub dodaj wydanie z warstwą tekstową. Opcjonalna analiza mediów dopasowuje opisy na podstawie tekstu, nagłówków i podpisów. Genesis pomija MIDI i MusicXML.
 
 ## Od źródła do wiedzy
 
 W powyższym przykładzie analiza obejmie aktualne wydanie, czyli `r2`. Sprawdź [profile dostawców](models.md) przez `genesis ai models --workspace biblioteka`. `genesis ai status` sprawdza lokalne logowanie CLI.
+
+Możesz zakończyć pracę po imporcie lub [wybrać dalszy zakres](process.md#dodawanie-dokumentów). Do czytania i wyszukiwania sekcji wystarczy `genesis process --workspace biblioteka --until structure`. Pełny `process` sam przygotuje brakujące sekcje i włączy wiedzę do projektu. Zachowa aktualne wyniki starszych dokumentów i uwzględni je przy analizie wspólnych powiązań.
 
 **Przed uruchomieniem** uwzględnij, że `process` przekazuje fragmenty i opisy wybranemu dostawcy, korzysta z limitu konta i automatycznie zatwierdza bieżące propozycje, również przygotowane wcześniej. Możesz zamiast tego [prowadzić analizę etapami](README.md#przepływ-w-terminalu) i [sprawdzić propozycję przed akceptacją](knowledge.md).
 
@@ -80,10 +83,9 @@ Dla Claude Code użyj `--provider claude`. Po przerwaniu powtórz polecenie z ty
 | 4. Powiązania i czas | [Discovery](GenesisSchemas/discovery/README.md) szuka wniosków, gdy różne dokumenty mają odpowiednie wspólne artefakty. [Temporal](GenesisSchemas/temporal/README.md) porządkuje zdarzenia. | Przy `inferred` sprawdź przesłanki z różnych źródeł. Rozróżnij czas zdarzenia i pozycję w tekście. |
 | 5. Zmiany i widoki | Od drugiego zatwierdzonego wydania dokumentu powstaje [raport zmian wiedzy](GenesisSchemas/knowledge-delta/README.md). Genesis aktualizuje zależne projekcje, w tym lokalny indeks Markdown. | Porównaj rewizje `SOURCE` i `KNOWLEDGE` w `status`. Sprawdź pominięcia i ostrzeżenia. |
 
-Plan zmienia się wraz z dostępnymi danymi. Podczas ekstrakcji z dostawcą AI Genesis automatycznie [grupuje sekcje i wykorzystuje wcześniejsze wyniki](process.md#wartości-i-kolejne-wersje-dokumentu). [Wybór zakresu](cli.md#plan-i-przetwarzanie) pozwala zatrzymać się po strukturze lub przed zatwierdzeniem wiedzy. Dwie dodatkowe kontrole w `process` są **domyślnie wyłączone**.
+Plan zmienia się wraz z dostępnymi danymi. Podczas ekstrakcji z dostawcą AI Genesis automatycznie [grupuje sekcje i wykorzystuje wcześniejsze wyniki](process.md#wartości-i-kolejne-wersje-dokumentu). [Wybór zakresu](cli.md#plan-i-przetwarzanie) pozwala zatrzymać się po strukturze lub przed zatwierdzeniem wiedzy.
 
-- [Cross-check](process.md#opcjonalny-cross-check) przed przeglądem szuka brakujących powiązań kart z tekstem. `--crosscheck strict` sprawdza pełny zakres, `--crosscheck adaptive` wybiera część materiału na podstawie nazw, relacji i adresów cytatów.
-- [Reconcile](process.md#opcjonalny-reconcile) porównuje informacje o tym samym obiekcie w różnych źródłach. Dodaj `--reconcile` do `plan`, aby oszacować zakres, lub do `process`, aby zlecić porównanie.
+[Reconcile](process.md#opcjonalny-reconcile) porównuje informacje o tym samym obiekcie w różnych źródłach. Dodaj `--reconcile` do `plan`, aby oszacować zakres, lub do `process`, aby zlecić porównanie. Domyślnie porównanie jest wyłączone.
 
 Po Temporal możesz osobno uruchomić [Temporal Discovery](cli.md#genesis-knowledge-temporal-discovery). Łączy opisy zdarzeń, znajduje wątki i sygnalizuje sprzeczności. Zwykła kolejka może być pusta, nawet jeśli ta opcjonalna analiza czeka na ponowienie.
 
@@ -187,9 +189,8 @@ Poniżej podano składnię po słowie `genesis` oraz identyfikator przekazywany 
 | `analyze <id> --stage structure` | `analyze.structure` | Podział na sekcje, walidacja i publikacja indeksu dokumentu. |
 | `analyze <id> --stage media` | `analyze.media` | Dopasowanie obrazów do kontekstu tekstowego. |
 | `analyze <id> --stage knowledge` | `analyze.knowledge` | Propozycja wiedzy z cytatami, gotowa do recenzji. |
-| `knowledge crosscheck --plan` | `knowledge.crosscheck` | Zakres audytu. Zamiast `--plan` użyj `--auto` dla osobnego raportu AI. |
 | `knowledge review <sha>` | `knowledge.review` | Przegląd decyzji. `--auto` rozstrzyga i zatwierdza, `--override` z uzasadnieniem koryguje decyzję. |
-| `knowledge revise <sha> --patch <file>` | `knowledge.revise` | Nowa propozycja z poprawkami i własnym skrótem. |
+| `knowledge revise <sha> --patch <file>` | `knowledge.revise` | Korekta propozycji na podstawie zachowanego raportu weryfikacji. |
 | `knowledge accept <sha>` | `knowledge.accept` | Zatwierdzenie propozycji, w razie potrzeby z `--decisions <file>`. |
 | `knowledge discover` | `knowledge.discover` | Odkrywanie i recenzja relacji między dokumentami. [Podział grup i `--discovery-fallback`](process.md#wznowienie-relation-discovery). |
 | `knowledge temporal` | `knowledge.temporal` | Zdarzenia, przedziały i powiązania czasowe z dowodami. |

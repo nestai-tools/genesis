@@ -72,13 +72,10 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	calls := 0
 	gen := func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
 		_, raw, _ := strings.Cut(task.Prompt, "Input JSON\n")
 		var g struct {
 			Stage, Document string
-			Artifacts       []struct{ ID, Label string }
-			Items           []struct{ Number int }
 		}
 		if err := json.Unmarshal([]byte(raw), &g); err != nil {
 			return nil, err
@@ -101,41 +98,18 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 			if g.Document == "second" {
 				return []byte(strings.ReplaceAll(knowledge, "Alicja", "Dorota")), nil
 			}
-			return []byte(strings.Replace(knowledge, `"quote":"Alicja"`, `"quote":"Alicja spotkała"`, 1)), nil
-		}
-		if g.Stage == "crosscheck-review" {
-			// A saved audit must not cause another process to apply its suggestions by default.
-			plain, err := analysis.Plan(ctx, root, analysis.PlanOptions{})
-			if err != nil {
-				return nil, err
-			}
-			if plain.Crosscheck == "" || plain.CrosscheckMode != "off" || plain.Next == nil || plain.Next.Action != "knowledge.review" {
-				return nil, fmt.Errorf("unexpected default after audit: %+v", plain.Next)
-			}
-			if len(g.Items) != 1 {
-				return nil, fmt.Errorf("expected a single addition")
-			}
-			return []byte(fmt.Sprintf(`{"verdicts":[{"number":%d,"decision":"accept","confidence":"high","reason":"Direct quotation."}]}`, g.Items[0].Number)), nil
-		}
-		if strings.Contains(string(task.Schema), `"findings"`) {
-			calls++
-			if g.Document == "book" {
-				for _, a := range g.Artifacts {
-					if a.Label == "Alicja" {
-						return []byte(fmt.Sprintf(`{"findings":[{"kind":"assertion","artifact":"%s","predicate":"wiek","value":"6","name":"","target":"","block":1,"quote":"Alicja miała sześć lat.","note":"Podano wiek."}]}`, a.ID)), nil
-					}
-				}
-			}
+			reply := strings.Replace(knowledge, `"quote":"Alicja"`, `"quote":"Alicja spotkała"`, 1)
+			return []byte(strings.Replace(reply, `"assertions":[`, `"assertions":[{"subject":"a","predicate":"wiek","value":"6","block":1,"quote":"Alicja miała sześć lat."},`, 1)), nil
 		}
 		return workflowModel(ctx, task)
 	}
-	opt := analysis.ProcessOptions{Crosscheck: "adaptive"}
+	opt := analysis.ProcessOptions{}
 	res, err := analysis.Process(ctx, root, opt, gen)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 2 || res.State.Counts.Assertions != 3 || res.Status != "complete" || res.State.IndexPhase != "accepted" || res.Graph == nil || res.Graph.Status != "published" {
-		t.Fatal(calls, res.State)
+	if res.State.Counts.Assertions != 3 || res.Status != "complete" || res.State.IndexPhase != "accepted" || res.Graph == nil || res.Graph.Status != "published" {
+		t.Fatal(res.State)
 	}
 	for _, step := range res.Completed {
 		if step.Action == "project.indexes" {
@@ -213,37 +187,13 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	if err != nil || len(again.Completed) != 0 {
 		t.Fatal(again, err)
 	}
-	// A standalone check can run after Process is satisfied, without changing
-	// accepted knowledge or executing another stage.
-	preview, err := analysis.Crosscheck(ctx, root, analysis.CheckOptions{Mode: "adaptive"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	generateChecks := func(_ context.Context, task analysis.Task) (json.RawMessage, error) {
-		if !strings.Contains(string(task.Schema), `"findings"`) {
-			return nil, fmt.Errorf("unexpected workflow stage")
-		}
-		return []byte(`{"findings":[]}`), nil
-	}
-	check, err := analysis.AutoCrosscheck(ctx, root, analysis.CheckOptions{Mode: "adaptive", Workers: 2}, analysis.Settings{Model: "sample"}, generateChecks)
-	if err != nil || check.Status != "reviewed" || check.Index == "" || check.Plan != nil || check.Ticket != preview.Ticket || check.Batches == 0 || check.Batches != preview.Batches || check.Selected != preview.Selected {
-		t.Fatal(check, err)
-	}
 	after, err := analysis.ProjectIndexes(ctx, root, analysis.IndexOptions{Status: true})
 	if err != nil || after.Status != "current" || after.Index.Generation != status.Index.Generation {
 		t.Fatal(after, err)
 	}
 	auto, err := analysis.Plan(ctx, root, analysis.PlanOptions{})
-	if err != nil || auto.CrosscheckMode != "off" || auto.ReconcileEnabled || auto.Reconcile != "" || auto.Crosscheck == "" || auto.Pending != 0 {
+	if err != nil || auto.ReconcileEnabled || auto.Reconcile != "" || auto.Pending != 0 {
 		t.Fatal(auto, err)
-	}
-	auto, err = analysis.Plan(ctx, root, analysis.PlanOptions{Crosscheck: "adaptive"})
-	if err != nil || auto.GroupSize != 80 || auto.CrosscheckMode != "adaptive" || auto.Pending != 0 {
-		t.Fatal(auto, err)
-	}
-	plan, err := analysis.Plan(ctx, root, analysis.PlanOptions{Crosscheck: "strict"})
-	if err != nil || plan.GroupSize != 12 || plan.Next == nil || plan.Next.Action != "knowledge.crosscheck" {
-		t.Fatal("adaptive must not satisfy strict", plan, err)
 	}
 	ask, err := analysis.Ask(ctx, root, analysis.AskOptions{Query: "Ile lat miała Alicja?"}, func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
 		if strings.Contains(string(task.Schema), `"queries"`) {
@@ -317,7 +267,7 @@ func TestLocalIndexesWorkflow(t *testing.T) {
 	}
 	// Even a new revision in an indexed workspace must not request an audit by default.
 	without, err := analysis.Plan(ctx, root, analysis.PlanOptions{})
-	if err != nil || without.IndexBackend != "" || without.CrosscheckMode != "off" || without.Pairs != 0 {
+	if err != nil || without.IndexBackend != "" {
 		t.Fatal(without, err)
 	}
 	for _, s := range without.Steps {

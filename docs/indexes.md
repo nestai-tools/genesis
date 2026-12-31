@@ -1,6 +1,6 @@
 # Lokalna wyszukiwarka i opcjonalny graf Neo4j
 
-Do pracy z dokumentami wystarcza [SQLite FTS5 i ripgrep](markdown.md). Genesis aktualizuje lokalną bazę razem z publikacją sekcji Markdown. Można wyszukiwać tekst i sprawdzać odsyłacze w trakcie opracowywania pozostałych dokumentów. Import, podział na partie, analiza, audyt i chronologia nie wymagają serwera baz danych.
+Do pracy z dokumentami wystarcza [SQLite FTS5 i ripgrep](markdown.md). Genesis aktualizuje lokalną bazę razem z publikacją sekcji Markdown. Można wyszukiwać tekst i sprawdzać odsyłacze w trakcie opracowywania pozostałych dokumentów. Import, podział na partie, analiza i chronologia nie wymagają serwera baz danych.
 
 [Neo4j](graph.md) przydaje się, gdy chcesz prześledzić powiązania między kartami, przejść przez kilka relacji albo odczytać cytaty uzasadniające te relacje. Graf jest odbudowywalną projekcją. Pliki projektu pozostają podstawą weryfikacji wyników.
 
@@ -85,15 +85,6 @@ Porównuj te same dokumenty i ten sam stan wiedzy. Zmierz osobno start usługi, 
 
 Po przygotowaniu Neo4j testy integracyjne można uruchomić przez `GENESIS_TEST_INDEXES=1 go test -count=1 -run 'TestLocalIndexesWorkflow|TestIncrementalNeo4j|TestFinalGraphDocumentUpdates' ./analysis ./projection/indexes`. Używają tymczasowych danych i kontrolowanych odpowiedzi modelu.
 
-## Koszt i pokrycie Cross-check
+## Jak sprawdzić jakość wyszukiwania
 
-[Kiedy uruchomić audyt](crosscheck-cost.md) wyjaśnia wybór trybu i interpretację kosztu.
-
-`genesis knowledge crosscheck --mode adaptive --plan` oblicza liczbę wybranych partii i par artefakt–blok lokalnie. Zarówno plan, jak i audyt korzystają z bieżących plików.
-
-- `strict` przegląda wszystkie bloki wszystkich opracowanych dokumentów, domyślnie grupami po 12 artefaktów. `--adaptive-batching` pozwala na większe okna i dzielenie trudnych partii bez zmniejszania zakresu.
-- `adaptive` grupuje domyślnie do 80 artefaktów. Korzysta z nazw, aliasów, wcześniejszych cytatów i relacji. Genesis odczytuje wybrane bloki z bieżących wydań dokumentów.
-- Oba tryby obsługują `--group-size 1..100`. Zakres kontroli selektywnej znajduje się w `plan.selected_windows` [raportu](GenesisSchemas/crosscheck/README.md). Kontrola selektywna może pominąć pośrednie odwołania. Raport `adaptive` nigdy nie zaspokaja żądania `strict`. Pełny aktualny raport może zastąpić selektywny.
-- Przy jawnie zleconym audycie w `process` etap `knowledge.verify` poddaje nowe wzmianki, twierdzenia i relacje z otwartych propozycji osobnej recenzji AI. Tylko akceptacja z wysoką pewnością może trafić do korekty. Niejednoznaczności i konflikty pozostają w raporcie. [Historia decyzji](GenesisSchemas/crosscheck-review/README.md) pozwala odtworzyć zmianę.
-
-Do oszacowania kosztu użyj [porównania planów audytu](crosscheck-cost.md#jak-oszacować-koszt-dla-własnych-dokumentów). Jakość wyszukiwania sprawdź osobno. Wybierz pytania o dokładną nazwę, alias i opis bez użycia nazwy. Dla każdego ustal oczekiwany dokument i blok. Sprawdź ich pozycję w `retrieve --json` oraz treść cytatu po otwarciu źródła. Zachowaj identyczny limit wyników i stan wiedzy przy porównywaniu różnych konfiguracji.
+Wybierz pytania o dokładną nazwę, alias i opis bez użycia nazwy. Dla każdego ustal oczekiwany dokument i blok. Sprawdź ich pozycję w `retrieve --json` oraz treść cytatu po otwarciu źródła. Zachowaj identyczny limit wyników i stan wiedzy przy porównywaniu różnych konfiguracji.

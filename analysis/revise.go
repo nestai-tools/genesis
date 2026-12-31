@@ -16,28 +16,9 @@ type KnowledgePatch struct {
 	Include     []int             `json:"include,omitempty"`
 }
 type amendment struct {
-	Verification *checkAudit    `json:"verification,omitempty"`
-	Previous     string         `json:"previous"`
-	Next         string         `json:"next"`
-	Patch        KnowledgePatch `json:"patch"`
-}
-
-// An amendment adds verified facts, leaving the checked artifact set intact.
-func revisedBy(dir *os.Root, id string, changes []string, report string) bool {
-	for _, prev := range changes {
-		if !changeID.MatchString(prev) {
-			continue
-		}
-		raw, err := wire.Read(dir, "knowledge/superseded/"+prev+".gfb")
-		if err != nil {
-			continue
-		}
-		var a amendment
-		if wire.Decode(raw, &a) == nil && a.Next == id && a.Previous == prev && a.Patch.Report == report {
-			return true
-		}
-	}
-	return false
+	Previous string         `json:"previous"`
+	Next     string         `json:"next"`
+	Patch    KnowledgePatch `json:"patch"`
 }
 
 func closedChange(dir *os.Root, id string, pending map[string][]byte) (string, error) {
@@ -68,9 +49,6 @@ func closedChange(dir *os.Root, id string, pending map[string][]byte) (string, e
 // ReviseChange creates a new proposal, never an approval. Corrections can
 // change wording only. Additional facts require a verified source quotation.
 func ReviseChange(ctx context.Context, root, id string, patch KnowledgePatch) (Result, error) {
-	return reviseChange(ctx, root, id, patch, nil)
-}
-func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, verification *checkAudit) (Result, error) {
 	if !changeID.MatchString(patch.Report) || len(patch.Corrections)+len(patch.Include) == 0 {
 		return Result{}, fmt.Errorf("expected a report SHA-256 and at least one edit")
 	}
@@ -105,16 +83,11 @@ func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, ve
 	if err = s.checkDelta(&d, known); err != nil {
 		return Result{}, err
 	}
-	raw, err := wire.Read(dir, "knowledge/crosschecks/"+patch.Report+"/report.gfb")
+	report, err := readArchivedReport(dir, patch.Report)
 	if err != nil {
 		return Result{}, err
 	}
-	var report struct {
-		Schema  string        `json:"schema"`
-		Plan    CheckPlan     `json:"plan"`
-		Answers []CheckAnswer `json:"answers"`
-	}
-	if digest(raw) != patch.Report || wire.Decode(raw, &report) != nil || report.Schema != "genesis.crosscheck/v1" || !slices.Contains(report.Plan.Changes, id) {
+	if !slices.Contains(report.Plan.Changes, id) {
 		return Result{}, fmt.Errorf("report does not verify this proposal")
 	}
 	edits := map[string]*string{}
@@ -142,7 +115,7 @@ func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, ve
 	}
 	type entry struct {
 		document string
-		finding  Finding
+		finding  archivedFinding
 	}
 	var all []entry
 	for _, answer := range report.Answers {
@@ -190,7 +163,7 @@ func reviseChange(ctx context.Context, root, id string, patch KnowledgePatch, ve
 	if err = ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	return s.propose(lock, &d, Result{ID: s.id, Revision: s.rev.Number, Stage: "knowledge", Batches: len(d.Run.Batches)}, false, &amendment{Previous: id, Patch: patch, Verification: verification})
+	return s.propose(lock, &d, Result{ID: s.id, Revision: s.rev.Number, Stage: "knowledge", Batches: len(d.Run.Batches)}, false, &amendment{Previous: id, Patch: patch})
 }
 
 func DecodeKnowledgePatch(data []byte) (KnowledgePatch, error) {

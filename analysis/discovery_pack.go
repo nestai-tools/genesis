@@ -50,7 +50,7 @@ func packComparisons(parts []discoveryGroup) discoveryGroup {
 	if len(parts) == 1 {
 		return parts[0]
 	}
-	out := discoveryGroup{parts: parts, Stage: parts[0].Stage, Via: parts[0].Via, Labels: map[string]string{}, Findings: []discoveryFinding{}}
+	out := discoveryGroup{parts: parts, Stage: parts[0].Stage, Via: parts[0].Via, Labels: map[string]string{}}
 	// A quote can support several distinct relations. Share an edge only when
 	// endpoints, predicate and original evidence all match.
 	type edge struct{ subject, predicate, target, evidence string }
@@ -61,11 +61,6 @@ func packComparisons(parts []discoveryGroup) discoveryGroup {
 		for _, label := range g.Context {
 			if !slices.Contains(out.Context, label) {
 				out.Context = append(out.Context, label)
-			}
-		}
-		for _, f := range g.Findings {
-			if !slices.Contains(out.Findings, f) {
-				out.Findings = append(out.Findings, f)
 			}
 		}
 		c := comparisonWindow{ID: i + 1}

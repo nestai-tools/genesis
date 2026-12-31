@@ -152,7 +152,6 @@ func newData(s analysis.WorkspaceStatus, prev Data, now time.Time) Data {
 		"reused":    fmt.Sprintf("%d reused batches", t.Reused),
 		"pending":   fmt.Sprintf("%d pending steps", s.Pending),
 		"evidence":  fmt.Sprintf("%d current evidence items", s.ActiveEvidence),
-		"findings":  fmt.Sprintf("%d check findings", s.Findings),
 	}
 	var text string
 	switch {

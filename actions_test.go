@@ -67,9 +67,9 @@ func TestAgentInstallAndRefresh(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"snapshot", "restore", "branch", "merge"} {
+	for _, name := range []string{"snapshot", "restore", "branch", "merge", "knowledge.crosscheck"} {
 		if seen[name] {
-			t.Errorf("unexpected Git action %q", name)
+			t.Errorf("unexpected action %q", name)
 		}
 		if _, err := genesis.Invoke(t.Context(), name, genesis.Input{Root: root, Name: "test"}, nil); err == nil || !strings.Contains(err.Error(), "unknown Genesis action") {
 			t.Errorf("unexpected invocation result for %q: %v", name, err)

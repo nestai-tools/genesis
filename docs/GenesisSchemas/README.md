@@ -27,8 +27,6 @@ W trybie równoległym dostawca może przekazać [odpowiedź ze słownikiem cyta
 | [Assertion](assertion/README.md) | Jaką wartość przypisano obiektowi? | Marta → spotkała → „Jana” |
 | [Relation](relation/README.md) | Jak połączono dwa obiekty? | UUID Marty → spotkała → UUID Jana |
 | [Review](review/README.md) | Kto rozstrzygnął niejednoznaczność i dlaczego? | Dwa urządzenia o tej samej nazwie mają różne numery seryjne |
-| [Weryfikacja uzupełnień](crosscheck-review/README.md) | Które uwagi z kontroli można dołączyć do propozycji? | Decyzja, pewność i powód |
-| [Crosscheck](crosscheck/README.md) | Które dokumenty i grupy sprawdzono? | Uwaga z dosłownym cytatem |
 | [Relation Discovery](discovery/README.md) | Jaka relacja wynika z kilku dokumentów? | Kolejność publikacji ustalona z dat w dwóch tomach |
 | [Event](event/README.md) | Kiedy zaszło zdarzenie lub obowiązywał dany stan? | Publikacja w latach 1761–1780 |
 | [Globalna recenzja hierarchii](structural-global-review/README.md) | Które przypisania wymagają korekty po połączeniu partii? | Ta sama sekcja rozpoznana pod dwiema nazwami typów |

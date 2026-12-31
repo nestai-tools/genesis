@@ -288,3 +288,50 @@ func TestLargeLiteralPathList(t *testing.T) {
 		}
 	}
 }
+
+func TestInitRetiresOnlyUnmodifiedInstalledInstructions(t *testing.T) {
+	r := testRepo(t)
+	receipt := filepath.Join(r.root, ".genesis/skills.gfb")
+	data, err := os.ReadFile(receipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hashes map[string]string
+	if err := wire.Unmarshal(data, &hashes); err != nil {
+		t.Fatal(err)
+	}
+	const old = "older installed content"
+	const file = "/skills/genesis-crosscheck/SKILL.md"
+	for _, agent := range []string{".agents", ".claude"} {
+		name := agent + file
+		path := filepath.Join(r.root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, path, old)
+		hashes[name] = fmt.Sprintf("%x", sha256.Sum256([]byte(old)))
+	}
+	raw, err := wire.Marshal(hashes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, receipt, string(raw))
+	if _, err := r.checkpoint("old skills", []string{".agents" + file, ".claude" + file}); err != nil {
+		t.Fatal(err)
+	}
+	custom := write(t, filepath.Join(r.root, ".claude"+file), "my instructions")
+	for range 2 {
+		if _, err := Init(r.root); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(r.root, ".agents"+file)); !os.IsNotExist(err) {
+			t.Fatal("old instructions still present", err)
+		}
+		if got, err := os.ReadFile(custom); err != nil || string(got) != "my instructions" {
+			t.Fatal("customization lost", err)
+		}
+		if got := mustGit(t, r, "ls-files", "--", ".agents"+file); got != "" {
+			t.Fatal("retired file is still tracked", got)
+		}
+	}
+}

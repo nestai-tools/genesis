@@ -62,13 +62,6 @@ func TestKnowledgeStageDetails(t *testing.T) {
 	s := fixture(1)
 	task := &s.Progress.Tasks[0]
 	text := func() string { return strings.Join(KnowledgeRows(s, 120, false), "\n") }
-	s.Progress.Stage = "knowledge.crosscheck"
-	task.Check = analysis.CheckProgress{Artifacts: 30, Checked: 20, Findings: 12, NewRelations: 5, Conflicts: 4, Ambiguous: 3}
-	for _, want := range []string{"20/30 checked", "5 new relations", "4 conflicts", "3 ambiguous"} {
-		if !strings.Contains(text(), want) {
-			t.Fatal(text())
-		}
-	}
 	s.Progress.Stage = "knowledge.review"
 	task.Review = analysis.ReviewProgress{Candidates: 12, Reviewed: 10, Merges: 8, Uncertain: 1, Automatic: 1, Reused: 3}
 	for _, want := range []string{"10/12 candidates reviewed", "8 merges", "1 uncertain", "1 kept by rules", "3 reused"} {

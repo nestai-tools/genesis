@@ -29,10 +29,6 @@ func (r *localRefs) shorten(g discoveryGroup) discoveryGroup {
 		labels[r.encode(id)] = g.Labels[id]
 	}
 	g.Labels = labels
-	g.Findings = slices.Clone(g.Findings)
-	for i, f := range g.Findings {
-		g.Findings[i].Artifact, g.Findings[i].Target = r.encode(f.Artifact), r.encode(f.Target)
-	}
 	g.Proposals = slices.Clone(g.Proposals)
 	for i, p := range g.Proposals {
 		p.ID, p.Via = r.encode(p.ID), r.encode(p.Via)

@@ -55,15 +55,6 @@ func (s WorkspaceStatus) WithProgress(p *Progress) WorkspaceStatus {
 	return s
 }
 
-type CheckProgress struct {
-	Artifacts    int `json:"artifacts"`
-	Checked      int `json:"checked"`
-	Findings     int `json:"findings"`
-	NewRelations int `json:"new_relations"`
-	Conflicts    int `json:"conflicts"`
-	Ambiguous    int `json:"ambiguous"`
-}
-
 type ReviewProgress struct {
 	Automatic      int `json:"automatic,omitempty"`
 	Reused         int `json:"reused_decisions,omitempty"`
@@ -87,86 +78,5 @@ func (r *ReviewProgress) count(choice Decision, change int) {
 	}
 	if choice.Confidence == "medium" || choice.Confidence == "low" {
 		r.Uncertain += change
-	}
-}
-
-type relationKey struct{ subject, predicate, target string }
-
-func (p *CheckPlan) rememberRelations(relations []relation) {
-	for _, r := range relations {
-		p.knownRelations[relationKey{r.Subject, r.Predicate, r.Target}] = true
-	}
-}
-
-type checkReporter func(group int, blocks []InputBlock, findings []Finding)
-
-// Windows partition the text, including when a table or parent is split.
-// A group is checked only after all of its bytes in ALL documents pass.
-// reportTask serializes this state across workers, including queued retries.
-func (plan *CheckPlan) reporter(ctx context.Context) checkReporter {
-	if _, ok := ctx.Value(taskKey{}).(taskReporter); !ok {
-		return nil
-	}
-	size := 0
-	for _, doc := range plan.Documents {
-		for _, b := range doc.Blocks {
-			size += len(b.Text)
-		}
-	}
-	left := make([]int, len(plan.Groups))
-	total := 0
-	for i, group := range plan.Groups {
-		left[i] = size
-		total += len(group)
-	}
-	remaining := map[string]int{}
-	if plan.Mode == "adaptive" {
-		left = make([]int, len(plan.Windows))
-		docs := map[string]CheckDocument{}
-		for _, d := range plan.Documents {
-			docs[d.ID] = d
-		}
-		for i, w := range plan.Windows {
-			for _, b := range docs[w.Document].Blocks[w.First-1 : w.Last] {
-				left[i] += len(b.Text)
-			}
-			for _, id := range w.Artifacts {
-				remaining[id]++
-			}
-		}
-	}
-	reportTask(ctx, func(p *TaskProgress) { p.Check.Artifacts = total })
-	return func(group int, blocks []InputBlock, findings []Finding) {
-		reportTask(ctx, func(p *TaskProgress) {
-			c := &p.Check
-			for _, b := range blocks {
-				left[group-1] -= len(b.Text)
-			}
-			if left[group-1] == 0 && plan.Mode == "adaptive" {
-				for _, id := range plan.Windows[group-1].Artifacts {
-					remaining[id]--
-					if remaining[id] == 0 {
-						c.Checked++
-					}
-				}
-			} else if left[group-1] == 0 {
-				c.Checked += len(plan.Groups[group-1])
-			}
-			c.Findings += len(findings)
-			for _, f := range findings {
-				switch f.Kind {
-				case "conflict":
-					c.Conflicts++
-				case "ambiguous":
-					c.Ambiguous++
-				case "relation":
-					key := relationKey{f.Artifact, f.Predicate, f.Target}
-					if !plan.knownRelations[key] {
-						plan.knownRelations[key] = true
-						c.NewRelations++
-					}
-				}
-			}
-		})
 	}
 }

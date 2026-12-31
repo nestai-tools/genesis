@@ -49,7 +49,7 @@ func runSystem(command string, args []string, out, stderr io.Writer) int {
 			}
 		}
 	case "setup":
-		usage = "Usage: genesis setup [--show | --mode core|ai|full [--provider codex|claude] [--language pl] [--start] [--auto-start]] [--json]"
+		usage = "Usage: genesis setup [--show | --mode core|ai|full [--provider codex|claude|api] [--language pl] [--start] [--auto-start]] [--json]"
 		f.StringVar(&mode, "mode", "", "Core, AI or Full (lowercase).")
 		f.StringVar(&provider, "provider", "", "Default provider for new workspaces.")
 		f.StringVar(&language, "language", "", "Default AI language for new workspaces.")
@@ -78,7 +78,7 @@ func runSystem(command string, args []string, out, stderr io.Writer) int {
 			return writeResultJSON(out, stderr, command, d)
 		}
 		fmt.Fprintf(out, "GENESIS · %s · %s · %s\n%s\n", d.Platform, d.Config.Mode, d.Config.Provider, d.Path)
-		for _, key := range []string{"git", "pdftotext", "pdfimages", "wvWare", "codex", "codex_login", "claude", "claude_login", "docker", "compose", "docker_engine", "neo4j"} {
+		for _, key := range []string{"git", "pdftotext", "pdfimages", "wvWare", "codex", "codex_login", "claude", "claude_login", "api_login", "docker", "compose", "docker_engine", "neo4j"} {
 			state := "missing or unavailable"
 			if d.Checks[key] {
 				state = "OK"
@@ -249,10 +249,16 @@ func (m *installer) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "1", "2", "3":
 			i = int(key.Code - '1')
 		case "p", "left", "right":
-			if m.cfg.Provider == "codex" {
-				m.cfg.Provider = "claude"
-			} else {
-				m.cfg.Provider = "codex"
+			providers := []string{"codex", "claude", "api"}
+			for i, name := range providers {
+				if name == m.cfg.Provider {
+					step := 1
+					if key.String() == "left" {
+						step = len(providers) - 1
+					}
+					m.cfg.Provider = providers[(i+step)%len(providers)]
+					break
+				}
 			}
 		case "a":
 			if i == 2 {
@@ -278,7 +284,7 @@ func (m *installer) View() tea.View {
 	var b strings.Builder
 	fmt.Fprintln(&b, accent.Render("◆ GENESIS   /   SETUP")+"   "+m.diagnosis.Platform)
 	fmt.Fprintln(&b, "Available · "+capabilities(m.diagnosis))
-	for i, line := range []string{"Core   Files, Git, Markdown and local search", "AI     Core + Codex or Claude analysis", "Full   AI + optional Neo4j graph publication"} {
+	for i, line := range []string{"Core   Files, Git, Markdown and local search", "AI     Core + Codex, Claude or API analysis", "Full   AI + optional Neo4j graph publication"} {
 		label := fmt.Sprintf("%d   %s", i+1, line)
 		if m.cfg.Mode == modes[i] {
 			label = accent.Render("› " + label)

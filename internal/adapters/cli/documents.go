@@ -1,18 +1,27 @@
 package cli
 
 import (
+	"context"
 	"encoding/csv"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/nestai-tools/genesis/analysis"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/nestai-tools/genesis"
 )
 
-const addUsage = `Usage: genesis add <file> --id <id> [--workspace <name>] [--tag <tags>]... [--tex <source.tex>] [--json]
-Formats: PDF, TeX, DOC, DOCX, ODT, XLSX, XLSM, ODS, EPUB, TXT, MD, CSV, HTML, JSON, XML.
+const addUsage = `Usage: genesis add <file> --id <id> [--workspace <name>] [--tag <tags>]... [--tex <source.tex>] [--ocr-config <path>] [--json]
+       genesis add <file> --attachment --json [--ocr-config <path>] [--approve-ocr <approval>]
+--attachment returns Markdown pages without adding the file to any workspace or running knowledge analysis.
+Imports locally without AI unless OCR is explicitly configured. Use genesis process --until structure for searchable sections.
+Use genesis process to integrate the workspace and approve pending proposals.
+Formats: PDF, JPG, PNG, TeX, DOC, DOCX, ODT, XLSX, XLSM, ODS, EPUB, TXT, MD, CSV, HTML, JSON, XML.
 With a PDF, --tex uses the supplied TeX for analysis while retaining the PDF and images.
 PDF, EPUB and Office packages save embedded raster images locally in documents/<id>/media/.`
 const listUsage = `Usage:
@@ -41,6 +50,9 @@ func runAdd(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, addUsage) }
 	id := flags.String("id", "", "Document identifier.")
+	attachment := flags.Bool("attachment", false, "Read a standalone attachment as Markdown.")
+	config := flags.String("ocr-config", os.Getenv("GENESIS_OCR_CONFIG"), "OCR settings file for this import, or off.")
+	approval := flags.String("approve-ocr", "", "Approve a specific external OCR plan.")
 	tex := flags.String("tex", "", "TeX source for this PDF.")
 	selected := flags.String("workspace", "", "Registered workspace to import into.")
 	var tags []string
@@ -60,6 +72,19 @@ func runAdd(args []string, stdout, stderr io.Writer) int {
 	if err := flags.Parse(flags.Args()[1:]); err != nil {
 		return flagExitCode(err)
 	}
+	if *attachment {
+		if flags.NArg() != 0 || !*asJSON || *selected != "" || *tex != "" || *id != "" || len(tags) != 0 {
+			fmt.Fprintln(stderr, addUsage)
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		out, err := analysis.ReadAttachment(ctx, path, *config, *approval)
+		if err != nil {
+			return fail(stderr, "add", err)
+		}
+		return writeResultJSON(stdout, stderr, "add", out)
+	}
 	if flags.NArg() != 0 || *id == "" {
 		fmt.Fprintln(stderr, addUsage)
 		return 2
@@ -69,10 +94,21 @@ func runAdd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "genesis add: %v\n", err)
 		return 1
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, err = analysis.WithOCR(ctx, *config, *approval)
+	if err != nil {
+		return fail(stderr, "add", err)
+	}
 	result, err := genesis.AddWithTeX(root, path, *id, tags, *tex)
 	if err != nil {
 		fmt.Fprintf(stderr, "genesis add: %v\n", err)
 		return 1
+	}
+	if *config != "" && *config != "off" {
+		if err = analysis.OCRDocument(ctx, root, result.ID, result.Revision); err != nil {
+			return fail(stderr, "add", err)
+		}
 	}
 	if *asJSON {
 		return writeResultJSON(stdout, stderr, "add", result)

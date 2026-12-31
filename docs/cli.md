@@ -14,7 +14,7 @@
 | Śledzić pracę, zmienić liczbę workerów lub zrobić pauzę | [status · watch · A2UI](#stan-i-sterowanie) |
 | Opracować jeden dokument | [analyze](#analiza-dokumentu) |
 | Ustawić profil i poprawić typy | [schema](#profile-i-schemat) |
-| Rozstrzygnąć tożsamość lub przeprowadzić audyt | [knowledge review · accept · crosscheck · revise](#decyzje-i-audyt) |
+| Rozstrzygnąć tożsamość lub poprawić propozycję | [knowledge review · accept · revise](#decyzje-i-korekty) |
 | Powiązać dokumenty, zdarzenia i wydania | [knowledge discover · structural-discovery · temporal · temporal-discovery · reconcile · delta](#relacje-czas-i-zmiany) |
 | Szukać w Markdown i przeglądać odsyłacze | [project sqlite · rg · outline](#genesis-project-sqlite-genesis-rg-i-genesis-outline) |
 | Rozbudować graf instancji, wypełnić formularz lub zapisać sesję użytkownika | [instance](#instancje-projekcji) |
@@ -91,7 +91,7 @@ Raport podaje dostępność programów, logowania, Docker Engine, Compose i usł
 ```text
 genesis setup
 genesis setup --show [--json]
-genesis setup --mode core|ai|full [--provider codex|claude] [--language pl]
+genesis setup --mode core|ai|full [--provider codex|claude|api] [--language pl]
               [--start] [--auto-start=true|false] [--json]
 ```
 
@@ -182,10 +182,12 @@ Zakres obejmuje lokalną instalację. `genesis gc` sprawdza generacje w Neo4j i 
 ### `genesis add`
 
 ```text
-genesis add <plik> --id <id> [--tag <tagi>]... [--tex <plik.tex>]
+genesis add <plik> --id <id> [--tag <tagi>]... [--tex <plik.tex>] [--ocr-config <ścieżka|off>]
 ```
 
-Wczytuje jeden plik. Ścieżki są liczone od miejsca wywołania. Import zapisuje oryginał, metadane, tekst i dostępne osadzone obrazy. Działa lokalnie. Po zmianie źródła Genesis wycofuje poprzednie bloki z indeksu SQLite. Nowe bloki trafiają do niego przy publikacji Markdown.
+Domyślnie wczytuje jeden plik lokalnie, bez wywoływania AI. [OCR skanów](ocr.md) można włączyć dla importu lub później przy budowie struktury. Podaj ścieżkę względem miejsca wywołania. Genesis zapisuje oryginał, metadane, tekst w `sources/<id>/content.md` oraz dostępne obrazy. Nowe wydanie wycofuje poprzednie bloki z indeksu SQLite.
+
+Po imporcie możesz zakończyć pracę lub sprawdzić `genesis plan`. `genesis process --until structure` publikuje przeszukiwalne sekcje w Markdown i SQLite. `genesis process` sam przygotowuje brakujące sekcje, a następnie integruje wiedzę w całym projekcie. [Zakres i koszt przetwarzania](process.md#dodawanie-dokumentów).
 
 | Opcja | Reguła |
 | --- | --- |
@@ -200,7 +202,7 @@ genesis add ./tom.pdf --tex ./tom.tex --id tom --workspace biblioteka
 
 Wynik `imported` oznacza nowe wydanie. `existing` zwraca numer rozpoznanego wydania. Ponowne dodanie treści z historii nie przestawia aktywnego wydania na wcześniejsze. Jeśli chcesz tylko dodać tagi, ponów import tego samego pliku z `--tag`.
 
-Obsługiwane formaty to PDF, TeX, DOC, DOCX, ODT, XLSX, XLSM, ODS, EPUB, TXT, MD, CSV, HTML/HTM, JSON i XML. PDF wymaga `pdftotext` i `pdfimages`, a DOC programu `wvWare`. Dla skanu bez tekstu stan `no_text` oznacza potrzebę dostarczenia warstwy tekstowej. [Formaty](features.md#jakie-pliki-można-dodać) · [Obrazy](media.md) · [Wzory](tex.md).
+Obsługiwane formaty to PDF, PNG, JPG, JPEG, TeX, DOC, DOCX, ODT, XLSX, XLSM, ODS, EPUB, TXT, MD, CSV, HTML/HTM, JSON i XML. PDF wymaga `pdftotext` i `pdfimages`, a DOC programu `wvWare`. Dla skanu w stanie `no_text` włącz [OCR](ocr.md) lub dodaj wydanie z tekstem. [Formaty](features.md#jakie-pliki-można-dodać) · [Obrazy](media.md) · [Wzory](tex.md).
 
 ### `genesis history`, `genesis show` i `genesis diff`
 
@@ -238,9 +240,10 @@ Podaj ID dokumentu oraz fizyczny numer strony od 1, łącznie z okładką. Genes
 ## Modele i skille
 
 ```text
-genesis ai models [--workspace <alias>] [--provider codex|claude] [--json]
-genesis ai status [--provider codex|claude] [--json]
-genesis ai test --provider codex|claude [--model <model>] [--effort <poziom>] [--json]
+genesis ai connect --grantoza <katalog> [--model <id>] [--json]
+genesis ai models [--workspace <alias>] [--provider codex|claude|api] [--json]
+genesis ai status [--provider codex|claude|api] [--json]
+genesis ai test --provider codex|claude|api [--model <model>] [--effort <poziom>] [--json]
 genesis skills [--json]
 ```
 
@@ -253,26 +256,25 @@ genesis skills [--json]
 
 ### Wspólne opcje AI
 
-Poniższe cztery opcje dotyczą `process`, `analyze`, `schema discover/review/enrich`, `knowledge review --auto`, `knowledge crosscheck --auto`, `knowledge discover/structural-discovery/temporal/temporal-discovery/reconcile/delta`, `diff --knowledge`, `ask` oraz `research`. W blokach składni przy tych poleceniach podano tylko dodatkowe opcje. Osobne zasady dotyczą `ai test` i układu `status --watch --ai`.
+Poniższe cztery opcje dotyczą `process`, `analyze`, `schema discover/review/enrich`, `knowledge review --auto`, `knowledge discover/structural-discovery/temporal/temporal-discovery/reconcile/delta`, `diff --knowledge`, `ask` oraz `research`. W blokach składni przy tych poleceniach podano tylko dodatkowe opcje. Osobne zasady dotyczą `ai test` i układu `status --watch --ai`.
 
 | Flaga | Działanie |
 | --- | --- |
-| `--provider codex\|claude` | Uruchamia lokalny klient wybranego dostawcy. Zwykle wynika z `ai.provider` w `genesis.init.json`, początkowo `codex`. |
+| `--provider codex\|claude\|api` | Wybiera klienta CLI lub serwer API. Zwykle wynika z `ai.provider` w `genesis.init.json`, początkowo `codex`. |
 | `--model <model>` | Nazwa lub identyfikator modelu. Jeśli pominiesz flagę, Genesis dobiera model dla etapu i dostawcy. |
-| `--effort <poziom>` | `low`, `medium`, `high` lub `xhigh` zależnie od modelu. Profile etapów obsługują też `default`, które pozostawia wybór klientowi. |
+| `--effort <poziom>` | `low`, `medium`, `high`, `xhigh` lub `max` (tylko API) zależnie od modelu. Profile etapów obsługują też `default`, które pozostawia wybór klientowi. |
 | `--language <język>` | Język opisów i odpowiedzi, np. `pl` lub `en`. Cytaty zachowują brzmienie źródła. |
 
 Jawne ustawienia `process` obejmują cały przebieg. Jeśli chcesz przypisać różne modele poszczególnym etapom, użyj [genesis.models.json](models.md). Przed uruchomieniem sprawdź ustawienia przez `genesis ai models --workspace biblioteka`.
 
-**Przekazywanie danych.** W trybie dostawcy odpowiednie fragmenty, cytaty, pytania i opisy obiektów mogą trafić przez Codex CLI lub Claude Code do wybranej usługi. Koszt zależy od liczby wywołań, ponowień i modelu. `--json` zmienia format wyniku. Do zaplanowania pracy służy `plan`, do wymiany z bieżącym agentem [tryb agentowy](#tryb-agentowy).
+**Przekazywanie danych.** W trybie dostawcy odpowiednie fragmenty, cytaty, pytania i opisy obiektów mogą trafić przez Codex CLI, Claude Code lub API do wybranej usługi. Koszt zależy od liczby wywołań, ponowień i modelu. `--json` zmienia format wyniku. Do zaplanowania pracy służy `plan`, do wymiany z bieżącym agentem [tryb agentowy](#tryb-agentowy).
 
 ## Plan i przetwarzanie
 
 ### `genesis plan`
 
 ```text
-genesis plan [--until structure|knowledge] [--crosscheck off|strict|adaptive]
-             [--group-size <n>] [--reconcile]
+genesis plan [--until structure|knowledge] [--reconcile]
 ```
 
 Pokazuje stan, przewidywane kroki i przybliżony rozmiar wejścia bez wywoływania dostawcy. Kolejka zmienia się po publikacji wyników. Szacunek nie uwzględnia wszystkich przyszłych grup, recenzji ani ponowień. `genesis process --dry-run` korzysta z tego samego planera.
@@ -280,20 +282,20 @@ Pokazuje stan, przewidywane kroki i przybliżony rozmiar wejścia bez wywoływan
 ### `genesis process`
 
 ```text
-genesis process [--until structure|knowledge] [--crosscheck off|strict|adaptive] [--no-graph]
-                [--group-size <n>] [--reconcile] [--workers <n>]
+genesis process [--until structure|knowledge] [--no-graph]
+                [--ocr-config <ścieżka|off>] [--approve-ocr <zgoda>]
+                [--reconcile] [--workers <n>]
                 [--batch-sections <n>] [--batch-bytes <n>] [--adaptive-batching]
                 [--discovery-fallback] [--dry-run | --next [--review-series] [--expect-step <token>]]
 ```
 
-Bez ograniczeń uruchamia albo wznawia pełny przebieg. **Automatycznie zatwierdza propozycje wiedzy**, także przygotowane wcześniej. Żeby przejrzeć je samodzielnie, zatrzymaj się na `--until knowledge`. Zwykła kolejność to struktura → przygotowanie schematu przy aktywnym profilu → ekstrakcja → uzgodnienie tożsamości i akceptacja → odkrywanie relacji → chronologia → porównanie wydań. Genesis pomija zbędne kroki i odświeża aktywne projekcje w miarę zmian.
+Pełny przebieg obejmuje zaległą pracę w całym projekcie. Zachowuje gotową strukturę i zatwierdzone wyniki ekstrakcji dla niezmienionych wydań. Wspólne analizy mogą sięgać do wcześniejszych źródeł. **Automatycznie zatwierdza propozycje wiedzy**, także przygotowane wcześniej. Żeby przejrzeć je samodzielnie, zatrzymaj się na `--until knowledge`. Zwykła kolejność to struktura → przygotowanie schematu przy aktywnym profilu → ekstrakcja → uzgodnienie tożsamości i akceptacja → odkrywanie relacji → chronologia → porównanie wydań. Genesis pomija zbędne kroki i odświeża aktywne projekcje w miarę zmian.
 
 | Opcje wspólne z `plan` | Zakres |
 | --- | --- |
-| `--until structure` | Struktura, walidacja i Markdown dokumentów z tekstem. |
+| `--ocr-config <ścieżka|off>` | [OCR przed budową struktury](ocr.md). Plan podaje numery stron. Wykonanie przez usługę zewnętrzną wymaga dodatkowo `--approve-ocr`. |
+| `--until structure` | Podział na sekcje, walidacja, publikacja Markdown i aktualizacja SQLite. Bez ekstrakcji wiedzy i akceptacji propozycji. |
 | `--until knowledge` | Dodatkowo wymagane przygotowanie schematu i propozycje artefaktów w `knowledge/changes/`. Kończy przed przeglądem tożsamości. |
-| `--crosscheck off\|strict\|adaptive` | Audyt przed przeglądem. Domyślnie `off`. `strict` sprawdza pełny zakres. `adaptive` dobiera fragmenty na podstawie tekstu i lokalnych powiązań. |
-| `--group-size <n>` | Artefakty w grupie audytu, 1–100. Domyślnie 12 dla `strict`, 80 dla `adaptive`. |
 | `--reconcile` | Dodaje pełne porównanie źródeł po Temporal. Domyślnie wyłączone. Temporal Discovery jest odrębnym poleceniem. |
 
 | Tylko `process` | Jak używać |
@@ -306,7 +308,7 @@ Bez ograniczeń uruchamia albo wznawia pełny przebieg. **Automatycznie zatwierd
 | `--workers <n>` | Limit jednoczesnych wywołań AI, 1–32, domyślnie 1. Obejmuje wszystkie dokumenty w tym przebiegu. |
 | `--batch-sections <n>` | Limit sąsiednich sekcji na partię ekstrakcji, od 1 do 16. Domyślnie 4. |
 | `--batch-bytes <n>` | Cel 1–64 000 bajtów na partię ekstrakcji, domyślnie 16 000. Cały blok może przekroczyć cel. |
-| `--adaptive-batching` | Rozszerza obsługę partii podczas kontroli krzyżowej i porównywania wydań. Samo użycie tej flagi nie włącza audytu. Ekstrakcja wiedzy i [przegląd tożsamości](knowledge.md#równoległa-kontrola-scaleń) korzystają z partii domyślnie. |
+| `--adaptive-batching` | Pozwala dzielić partie podczas porównywania wydań. Ekstrakcja wiedzy i [przegląd tożsamości](knowledge.md#równoległa-kontrola-scaleń) korzystają z partii domyślnie. |
 | `--discovery-fallback` | W razie wyczerpania prób Relation Discovery pozwala na dodatkową próbę modelem `knowledge.verify` tego samego dostawcy. Tylko w trybie dostawcy. |
 | `--parallel` | Podział pracy dla koordynatora w [trybie agentowym](#tryb-agentowy). |
 
@@ -328,9 +330,9 @@ Po sprawdzeniu propozycji wybierz `genesis process --workspace biblioteka --next
 
 ```text
 genesis status [--json]
-genesis status --watch [--workers <n>] [--ai [--provider codex|claude]]
+genesis status --watch [--workers <n>] [--ai [--provider codex|claude|api]]
 genesis status --watch --json
-genesis status --watch --a2ui [--ai [--provider codex|claude]]
+genesis status --watch --a2ui [--ai [--provider codex|claude|api]]
 ```
 
 `status` pokazuje stan dokumentów, kolejkę, postęp i liczniki. Samo otwarcie `--watch` nie uruchamia analizy. Uruchom podgląd w drugim terminalu.
@@ -430,7 +432,7 @@ genesis schema import profil.json --workspace nabor-kopia
 
 [Próba z naborem](profiles.md) · [Kontrakt profilu](GenesisSchemas/profile/README.md).
 
-## Decyzje i audyt
+## Decyzje i korekty
 
 ### `genesis knowledge review` i `genesis knowledge accept`
 
@@ -458,35 +460,13 @@ genesis knowledge review "$change" --workspace biblioteka \
 
 [Historia decyzji i korekty](knowledge.md#sprawdzenie-i-zmiana-decyzji) · [Format przeglądu](GenesisSchemas/review/README.md).
 
-### `genesis knowledge crosscheck`
-
-```text
-genesis knowledge crosscheck [--mode strict|adaptive] [--group-size <n>] [--workers <n>]
-    (--plan | --auto [--reuse-from <model:effort,...>] | --prepare | --submit <plik> --ticket <token>)
-```
-
-Wybierz dokładnie jeden tryb. Osobny audyt kończy się raportem. Włączenie poprawek wymaga odrębnej decyzji.
-
-| Tryb | Działanie |
-| --- | --- |
-| `--plan` | Lokalnie oblicza zakres, liczbę partii i pokrycie par artefakt–blok. |
-| `--auto` | Wywołuje dostawcę z opcjami AI, sprawdza wyniki i publikuje raport w `knowledge/crosschecks/`. `--workers` od 1 do 32, domyślnie 4. |
-| `--prepare` lub `--submit … --ticket …` | Wymiana planu i wyników z agentem. Zachowaj parametry grupowania. W tym trybie `--workers` steruje pracą lokalną. |
-
-`--mode strict` obejmuje pełny materiał, domyślnie po 12 artefaktów. `--mode adaptive` selekcjonuje fragmenty lokalnie, domyślnie po 80 artefaktów. `--group-size` zmienia rozmiar grupy w zakresie 1–100. Tylko przy `--auto` opcja `--reuse-from` pozwala ponownie walidować zapisane partie z listy ustawień, np. `--reuse-from default:medium`. [Wznowienie z innym modelem](models.md) · [Koszty i pokrycie](crosscheck-cost.md).
-
-```bash
-genesis knowledge crosscheck --workspace biblioteka --mode strict --plan
-genesis knowledge crosscheck --workspace biblioteka --mode adaptive --plan
-```
-
 ### `genesis knowledge revise`
 
 ```text
 genesis knowledge revise <sha> --patch <plik.json>
 ```
 
-Tworzy poprawioną propozycję na podstawie zweryfikowanego raportu. W pliku `report` oznacza nazwę katalogu raportu, `include` zawiera numery wybranych uwag od 1. Wynikiem jest JSON z nową propozycją. Do kolejnego `review` i `accept` użyj **nowego** skrótu. [Dopuszczalne poprawki i przebieg](knowledge.md).
+Tworzy poprawioną propozycję na podstawie zachowanego raportu weryfikacji ze starszego projektu. W pliku `report` oznacza nazwę katalogu raportu, `include` zawiera numery wybranych uwag od 1. Wynikiem jest JSON z nową propozycją. Do kolejnego `review` i `accept` użyj **nowego** skrótu. [Dopuszczalne poprawki i przebieg](knowledge.md).
 
 ## Relacje, czas i zmiany
 
@@ -563,7 +543,7 @@ Wszystkie przyjmują `--workspace` i `--json`. `registry` wskazuje pochodzenie, 
 
 `design` przygotowuje propozycję, domyślnie `1.0.0`. `--base` wybiera rodzica, `--profile` przyjmuje nazwy profili rozdzielone przecinkiem, `--auto` włącza aktualizację po zatwierdzeniu wiedzy. `--apply` instaluje propozycję bez wymuszania migracji. `review` sprawdza aktualny opublikowany zestaw w 1–32 wątkach, domyślnie 4. `enhance` korzysta z recenzji bieżącej generacji lub dodatkowego celu i zapisuje propozycję o wyższym numerze wersji.
 
-Te trzy polecenia domyślnie korzystają z AI. Wspólne opcje dostawcy to `--provider codex|claude`, `--model`, `--effort` i `--language`. Do obsługi we własnym agencie użyj `--prepare`, a następnie zastąp tę opcję przez `--submit <plik> --ticket <hash>` z tymi samymi pozostałymi argumentami. Odpowiedź `task` zawiera kolejne zadanie. Wyniki `proposed` i `reviewed` zawierają `path`. Wynik `installed` lub `current` po `--apply` potwierdza przypięcie.
+Te trzy polecenia domyślnie korzystają z AI. Wspólne opcje dostawcy to `--provider codex|claude|api`, `--model`, `--effort` i `--language`. Do obsługi we własnym agencie użyj `--prepare`, a następnie zastąp tę opcję przez `--submit <plik> --ticket <hash>` z tymi samymi pozostałymi argumentami. Odpowiedź `task` zawiera kolejne zadanie. Wyniki `proposed` i `reviewed` zawierają `path`. Wynik `installed` lub `current` po `--apply` potwierdza przypięcie.
 
 ### Publikowanie zestawów projekcji
 
@@ -862,7 +842,6 @@ genesis analyze serwis --workspace biblioteka --stage structure --submit answer.
 
 | Polecenie | Wymiana |
 | --- | --- |
-| [knowledge crosscheck](knowledge.md#kontrola-przez-zewnętrznego-agenta) | `--prepare` zwraca `plan` i `ticket` na najwyższym poziomie. Prześlij komplet ocen przez `--submit checks.json --ticket "$ticket"`. Pomiń `--auto` i ustawienia dostawcy. |
 | [ask](ask.md#praca-w-bieżącej-sesji) | Po `--prepare` odeślij plan przez `--submit plan.json --ticket "$ticket1"`. Przy odpowiedzi użyj `--queries plan.json --submit answer.json --ticket "$ticket2"`. |
 | [research](research.md#obsługa-bez-osobnego-dostawcy) | Po `--prepare` zachowaj cały wynik `pending`. Podawaj `--state pending.json --submit reply.json`, opcjonalnie `--ticket <token>`. W każdej rundzie zastąp stan ostatnim pełnym wynikiem. Pomiń też `--model`. |
 
@@ -873,7 +852,7 @@ genesis analyze serwis --workspace biblioteka --stage structure --submit answer.
 | Objaw | Co sprawdzić |
 | --- | --- |
 | Nie znaleziono workspace | `genesis list --workspaces --all`, alias, obecność `genesis.init.json` i [stan rejestru](workspaces.md#diagnostyka). |
-| `no_text` lub `skipped` | Sprawdź ekstrakcję i `documents/<id>/media/`. Skan może wymagać nowego wydania z tekstem. |
+| `no_text` lub `skipped` | Sprawdź ekstrakcję i `documents/<id>/media/`. Włącz [OCR](ocr.md) lub dodaj nowe wydanie z tekstem. |
 | `STOPPED` przy `Last run` | To historia ostatniego przebiegu. Odczytaj aktualną kolejkę w `status` i `plan`. `PAUSED` oznacza działający proces czekający na wznowienie. |
 | `BLOCKED` i pusta kolejka | Sprawdź nazwę etapu oraz mapę `b`. Opcjonalne Temporal Discovery można [ponowić osobno](#genesis-knowledge-temporal-discovery). |
 | `index_warning` po imporcie | Import jest zapisany. Sprawdź komunikat i odśwież lokalną bazę przez `genesis project sqlite`. |

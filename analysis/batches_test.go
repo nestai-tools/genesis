@@ -35,51 +35,6 @@ func TestSectionRangesKeepWholeBlocks(t *testing.T) {
 	}
 }
 
-func TestAdaptiveCheckSplitsWithoutSkippingBlocks(t *testing.T) {
-	root := t.TempDir()
-	doc := CheckDocument{ID: "doc"}
-	for i := 1; i <= 5; i++ {
-		doc.Blocks = append(doc.Blocks, InputBlock{ID: i, Text: fmt.Sprint("word", i)})
-	}
-	target := "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"
-	var findings []Finding
-	makeBatch := func() workflowBatch {
-		return checkBatch(doc, CheckAnswer{Group: 1, Artifacts: []string{target}}, []artifact{{ID: target}}, doc.Blocks, map[string]bool{target: true}, &findings, true, nil)
-	}
-	var seen []int
-	attempts := 0
-	generate := func(ctx context.Context, task Task) (json.RawMessage, error) {
-		attempts++
-		var in struct{ Blocks []InputBlock }
-		_, raw, _ := strings.Cut(task.Prompt, "Input JSON\n")
-		if err := json.Unmarshal([]byte(raw), &in); err != nil {
-			return nil, err
-		}
-		if len(in.Blocks) == 5 {
-			return nil, context.DeadlineExceeded
-		}
-		for _, b := range in.Blocks {
-			seen = append(seen, b.ID)
-		}
-		return []byte(fmt.Sprintf(`{"findings":[{"kind":"mention","block":%d,"quote":%q,"artifact":%q,"name":%q,"predicate":"","target":"","value":"","note":"literal"}]}`, in.Blocks[0].ID, in.Blocks[0].Text, target, in.Blocks[0].Text)), nil
-	}
-	earlier := Settings{Provider: "codex", Model: "previous", Effort: "medium"}
-	for _, opt := range []WorkflowOptions{
-		{Workers: 2, Settings: earlier},
-		{Workers: 2, Settings: earlier},
-		{Workers: 2, Settings: Settings{Provider: "codex", Model: "next", Effort: "low"}, checkPrior: []Settings{{Model: "another"}, earlier}},
-	} {
-		findings = nil
-		_, err := exchanges(t.Context(), root, "crosscheck", "snapshot", opt, generate, []workflowBatch{makeBatch()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(findings) != 2 || findings[0].Block != 1 || findings[1].Block != 3 || attempts != 3 || !slices.Equal(seen, []int{1, 2, 3, 4, 5}) {
-			t.Fatal(findings, attempts, seen)
-		}
-	}
-}
-
 func TestCorruptBatchFailsClosed(t *testing.T) {
 	root := t.TempDir()
 	dir, err := os.OpenRoot(root)
@@ -173,46 +128,5 @@ func TestQueueDoesNotRetryFatalFailures(t *testing.T) {
 				t.Fatal(calls, err)
 			}
 		})
-	}
-}
-
-func TestCheckTableResumesInOrder(t *testing.T) {
-	root := t.TempDir()
-	doc := CheckDocument{ID: "book", Blocks: []InputBlock{{ID: 1, Text: "| id | name |\n|---|---|\n|1|Anna|\n|2|Bela|"}}}
-	target := "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"
-	var calls []string
-	generate := func(ctx context.Context, t Task) (json.RawMessage, error) {
-		var in struct {
-			Part   *tablePart `json:"table_part"`
-			Blocks []InputBlock
-		}
-		_, raw, _ := strings.Cut(t.Prompt, "Input JSON\n")
-		if err := json.Unmarshal([]byte(raw), &in); err != nil {
-			return nil, err
-		}
-		if in.Part == nil {
-			calls = append(calls, "parent")
-			return nil, context.DeadlineExceeded
-		}
-		name := "Bela"
-		if in.Part.FirstRow == 1 {
-			name = "Anna"
-		}
-		calls = append(calls, name)
-		if !strings.Contains(in.Blocks[0].Text, name) || !strings.Contains(in.Part.Header, "name") {
-			return nil, fmt.Errorf("wrong table slice")
-		}
-		if len(calls) == 2 {
-			name = "Bela"
-		} // valid source, wrong slice
-		return []byte(fmt.Sprintf(`{"findings":[{"kind":"mention","block":1,"quote":%q,"artifact":%q,"name":%q,"predicate":"","target":"","value":"","note":"literal"}]}`, name, target, name)), nil
-	}
-	for range 2 {
-		var findings []Finding
-		b := checkBatch(doc, CheckAnswer{Group: 1, Artifacts: []string{target}}, []artifact{{ID: target}}, doc.Blocks, map[string]bool{target: true}, &findings, true, nil)
-		_, err := exchanges(t.Context(), root, "crosscheck", "snapshot", WorkflowOptions{Workers: 2}, generate, []workflowBatch{b})
-		if err != nil || !slices.Equal(calls, []string{"parent", "Anna", "Bela", "Anna"}) || len(findings) != 2 || findings[0].Name != "Anna" || findings[1].Name != "Bela" {
-			t.Fatal(err, calls, findings)
-		}
 	}
 }

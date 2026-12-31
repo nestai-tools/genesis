@@ -15,7 +15,7 @@ import (
 
 const researchUsage = `Usage: genesis research "<question>" [--workspace <name>] [--rounds 1..6]
   [--budget <source tokens>] [--timeout 5m] [--trace] [--json]
-  [--provider codex|claude] [--model <id>] [--effort low|medium|high|xhigh]
+  [--provider codex|claude|api] [--model <id>] [--effort low|medium|high|xhigh|max]
   [--language <language>] [--refine]        Queue cited blocks for later discovery.
   --prepare                                Get a planning task as JSON.
   --state pending.json --submit reply.json  Replay and validate the next step.

@@ -30,8 +30,8 @@ func (c Config) Validate() error {
 	if c.Mode != "core" && c.Mode != "ai" && c.Mode != "full" {
 		return errors.New("mode must be core, ai or full")
 	}
-	if c.Provider != "codex" && c.Provider != "claude" {
-		return errors.New("provider must be codex or claude")
+	if c.Provider != "codex" && c.Provider != "claude" && c.Provider != "api" {
+		return errors.New("provider must be codex, claude or api")
 	}
 	if c.Language == "" || len(c.Language) > 35 || strings.ContainsAny(c.Language, "\n\r\t") {
 		return errors.New("expected a short language name")

@@ -54,7 +54,7 @@ Identyfikatory proponowanych relacji powstają na nowo dla bieżącego stanu wie
 ## Relacje między dokumentami
 
 1. Genesis wyszukuje wspólny artefakt `via` w zatwierdzonych relacjach z różnych dokumentów. Oba pozostałe końce muszą być różnymi artefaktami. Każda strona może być źródłem lub celem relacji. Same wzmianki, dowody archiwalne i wcześniejsze wnioski nie tworzą kandydatów.
-2. Dla każdej pary dokumentów Genesis zestawia okna po maksymalnie 12 relacji na stronę. Docelowy limit tekstu cytatów na stronę wynosi 16 000 bajtów. Dłuższy pojedynczy cytat zostaje w całości. Model widzi też bezpośrednie powiązania między kandydatami i ewentualne uwagi z [kontroli krzyżowej](../crosscheck/README.md) po przeliczeniu UUID. Uwagi pozostają wskazówkami do weryfikacji.
+2. Dla każdej pary dokumentów Genesis zestawia okna po maksymalnie 12 relacji na stronę. Docelowy limit tekstu cytatów na stronę wynosi 16 000 bajtów. Dłuższy pojedynczy cytat zostaje w całości. Model widzi też bezpośrednie powiązania między kandydatami.
 3. AI musi podać przesłanki i uzasadnić kierunek wnioskowania. Może zwrócić zero propozycji. Genesis sprawdza UUID dowodów, ich powiązanie z obydwoma końcami przez `via` i obecność co najmniej dwóch dokumentów. Dla danej wersji grafu ta sama skierowana trójka otrzymuje jeden UUID. Porównanie predykatów pomija wielkość liter i nadmiarowe odstępy. Przy powtórzeniu trójki pozostaje pierwsza propozycja w ustalonej kolejności grup.
 4. Osobne wywołanie AI dla każdej grupy z propozycjami sprawdza cytaty, tożsamość, możliwe sprzeczności, duplikaty oraz wnioskowanie. Każdy UUID wymaga jednej decyzji z uzasadnieniem. Publikacja następuje dopiero po ukończeniu wszystkich grup i powtórnym sprawdzeniu stanu wiedzy.
 
@@ -67,7 +67,7 @@ Identyfikatory proponowanych relacji powstają na nowo dla bieżącego stanu wie
 
 ## Zapis i korekty
 
-[Relacja v1](../relation/README.md) nadal wskazuje jeden dowód. Oddzielny raport `knowledge/discoveries/<snapshot_sha256>/report.gfb` przechowuje identyfikator stanu zatwierdzonej wiedzy, ustawienia modelu, liczbę grup i `proposals`. Opcjonalne pole `crosscheck_sha256` występuje tylko przy użyciu raportu kontroli. Wtedy Genesis nadal sprawdza jego skrót. Każdy wpis międzydokumentowy zawiera `id`, `kind=inferred`, `subject → predicate → target`, `via`, `reason`, `confidence`, listę UUID `evidence` oraz `history`. Każdy UUID dowodu prowadzi do `knowledge/evidence/<uuid>.json` z cytatem, dokumentem, rewizją i zakresem bajtów.
+[Relacja v1](../relation/README.md) nadal wskazuje jeden dowód. Oddzielny raport `knowledge/discoveries/<snapshot_sha256>/report.gfb` przechowuje identyfikator stanu zatwierdzonej wiedzy, ustawienia modelu, liczbę grup i `proposals`. Każdy wpis międzydokumentowy zawiera `id`, `kind=inferred`, `subject → predicate → target`, `via`, `reason`, `confidence`, listę UUID `evidence` oraz `history`. Każdy UUID dowodu prowadzi do `knowledge/evidence/<uuid>.json` z cytatem, dokumentem, rewizją i zakresem bajtów.
 
 `index.md` w tym samym katalogu zawiera również propozycje odrzucone i niejednoznaczne. Korekta dopisuje wpis z `actor=manual`. Obowiązuje ostatnia decyzja. Użyj UUID propozycji z raportu.
 

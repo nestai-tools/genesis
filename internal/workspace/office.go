@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"strings"
 )
@@ -83,13 +84,21 @@ func (source *documentArchive) wordSections(part string, word bool) ([]textSecti
 	if err := source.readXML(part, &root); err != nil {
 		return nil, err
 	}
+	var levels map[string]int
+	if word {
+		var err error
+		levels, err = source.wordHeadingLevels()
+		if err != nil {
+			return nil, err
+		}
+	}
 	var blocks []string
 	root.walk(func(node *officeNode) bool {
 		switch node.name {
 		case "p", "h":
 			text := strings.TrimSpace(paragraphText(node, word))
 			if text != "" {
-				blocks = append(blocks, headingPrefix(node, word)+text)
+				blocks = append(blocks, headingPrefix(node, word, levels)+text)
 			}
 			return false
 		case "tbl", "table":
@@ -153,7 +162,46 @@ func paragraphText(node *officeNode, word bool) string {
 	return text.String()
 }
 
-func headingPrefix(node *officeNode, word bool) string {
+// Word localizes style IDs (e.g. Nagwek2). Resolve the semantic name and
+// outline level from the styles part before falling back to an English ID.
+func (source *documentArchive) wordHeadingLevels() (map[string]int, error) {
+	var root officeNode
+	if err := source.readXML("word/styles.xml", &root); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	levels := make(map[string]int)
+	for _, style := range root.children {
+		if style.name != "style" || style.attr("type") != "paragraph" {
+			continue
+		}
+		id := strings.ToLower(style.attr("styleId"))
+		for _, p := range style.children {
+			if p.name == "name" {
+				name := strings.ToLower(p.attr("val"))
+				if level, ok := strings.CutPrefix(name, "heading "); ok {
+					if n, err := strconv.Atoi(level); err == nil && n > 0 && n <= 9 {
+						levels[id] = n
+					}
+				}
+			}
+			if p.name == "pPr" {
+				for _, v := range p.children {
+					if v.name == "outlineLvl" {
+						if n, err := strconv.Atoi(v.attr("val")); err == nil && n >= 0 && n < 9 {
+							levels[id] = n + 1
+						}
+					}
+				}
+			}
+		}
+	}
+	return levels, nil
+}
+
+func headingPrefix(node *officeNode, word bool, levels map[string]int) string {
 	level := 0
 	if word {
 		for _, properties := range node.children {
@@ -165,7 +213,9 @@ func headingPrefix(node *officeNode, word bool) string {
 					continue
 				}
 				style := strings.ToLower(property.attr("val"))
-				if style == "title" {
+				if n := levels[style]; n > 0 {
+					level = n
+				} else if style == "title" {
 					level = 1
 				} else if suffix, ok := strings.CutPrefix(style, "heading"); ok {
 					level, _ = strconv.Atoi(suffix)

@@ -23,7 +23,6 @@ Historią workspace, tagami i gałęziami zarządza Git. Z innego katalogu użyj
 | `add` z nowymi tagami dla znanej treści | Zmieniony `metadata.gfb`, przy zachowaniu aktualnego wydania |
 | Ukończone `analyze --stage structure` | Sprawdzona struktura w `projection-inputs/` oraz widok `documents/<id>/` w tym samym commicie |
 | Ukończone `analyze --stage knowledge` | Propozycja w `knowledge/changes/`, jej podgląd w `knowledge/reviews/` i indeks wiedzy |
-| `knowledge crosscheck --submit` | Sprawdzony raport i odnośnik w indeksie |
 | `knowledge revise` | Kolejna propozycja, karty oraz zapis zastosowanych korekt |
 | `knowledge accept` | Zatwierdzone artefakty, wzmianki, twierdzenia, relacje, dowody, karty i decyzje recenzenta |
 | `knowledge review --auto` | Zatwierdzona propozycja wraz z rozstrzygnięciami, cytatami i uzasadnieniami AI |

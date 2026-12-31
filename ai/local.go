@@ -1,4 +1,4 @@
-// Package ai delegates authentication and inference to installed provider CLIs.
+// Package ai runs analysis through provider CLIs or a Chat Completions endpoint.
 package ai
 
 import (
@@ -29,6 +29,14 @@ func Status(ctx context.Context, provider string) (ProviderStatus, error) {
 	result := ProviderStatus{Provider: provider}
 	args := []string{"login", "status"}
 	switch provider {
+	case "api":
+		result.Installed = true
+		_, err := connection()
+		result.LoggedIn = err == nil
+		if err == nil {
+			result.Auth = "configured"
+		}
+		return result, nil
 	case "codex":
 	case "claude":
 		args = []string{"auth", "status", "--json"}
@@ -78,8 +86,43 @@ func Status(ctx context.Context, provider string) (ProviderStatus, error) {
 // Local returns a callback for analysis.Analyze. Keep document text on stdin
 // and run in an empty directory outside the selected workspace.
 func Local(config analysis.Settings) (analysis.Generate, error) {
+	var generate analysis.Generate
+	var err error
+	if config.Provider == "api" {
+		generate, err = apiGenerator(config)
+	} else {
+		generate, err = cliGenerator(config)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
+		offer := len(task.Pages) > 0
+		if offer {
+			// Keep strict response formats object-rooted for all adapters.
+			task.Schema = json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"result":{"anyOf":[%s,{"type":"object","properties":{"request_pages":{"type":"array","items":{"type":"integer"}}},"required":["request_pages"],"additionalProperties":false}]}},"required":["result"],"additionalProperties":false}`, task.Schema))
+			task.Prompt = "Return the final answer in result. If layout is necessary to resolve ambiguous columns, headings or scope, instead return result containing request_pages with up to six distinct 1-based option numbers. You will then receive the images. Request only necessary pages.\n" + task.Prompt
+		}
+		answer, err := generate(ctx, task)
+		if err != nil {
+			return nil, err
+		}
+		if offer {
+			var wrapped struct {
+				Result json.RawMessage `json:"result"`
+			}
+			if err := json.Unmarshal(answer, &wrapped); err != nil || len(wrapped.Result) == 0 {
+				return nil, errors.New("invalid visual response envelope")
+			}
+			return wrapped.Result, nil
+		}
+		return answer, nil
+	}, nil
+}
+
+func cliGenerator(config analysis.Settings) (analysis.Generate, error) {
 	if config.Provider != "codex" && config.Provider != "claude" {
-		return nil, fmt.Errorf("expected provider codex or claude, got %q", config.Provider)
+		return nil, fmt.Errorf("expected provider codex, claude or api, got %q", config.Provider)
 	}
 	switch config.Effort {
 	case "", "low", "medium", "high", "xhigh":
@@ -94,12 +137,6 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 		defer os.RemoveAll(dir)
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
-		offer := len(task.Pages) > 0
-		if offer {
-			// Keep strict response formats object-rooted for both CLI adapters.
-			task.Schema = json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"result":{"anyOf":[%s,{"type":"object","properties":{"request_pages":{"type":"array","items":{"type":"integer"}}},"required":["request_pages"],"additionalProperties":false}]}},"required":["result"],"additionalProperties":false}`, task.Schema))
-			task.Prompt = "Return the final answer in result. If layout is necessary to resolve ambiguous columns, headings or scope, instead return result containing request_pages with up to six distinct 1-based option numbers. You will then receive the images. Request only necessary pages.\n" + task.Prompt
-		}
 		stdin := []byte(task.Prompt)
 		var args []string
 		if config.Provider == "codex" {
@@ -192,15 +229,6 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 		}
 		if envelope.Error || len(envelope.Structured) == 0 {
 			return nil, errors.New("claude returned no structured_output")
-		}
-		if offer {
-			var wrapped struct {
-				Result json.RawMessage `json:"result"`
-			}
-			if err = json.Unmarshal(envelope.Structured, &wrapped); err != nil || len(wrapped.Result) == 0 {
-				return nil, errors.New("invalid visual response envelope")
-			}
-			return wrapped.Result, nil
 		}
 		return envelope.Structured, nil
 	}, nil

@@ -103,7 +103,7 @@ Scenariusz łączy minimalną demonstrację z RFC z MVP-10. Część dotyczącą
 ### Poza podstawowym MVP
 
 - **Już dostępne** są dodatkowe formaty, TeX, zapis obrazów, graf Neo4j, SQLite FTS5, ripgrep, interaktywny terminal, badanie źródeł i obsługa lokalnych kopii projektu.
-- **Dalsze kierunki** obejmują OCR i analizę obrazu, integrację z panelem Grantozy, wyszukiwanie między projektami, semantyczne scalanie, rozszerzenia domenowe, OWL/RDF, PostGIS, dane strumieniowe i pracę rozproszoną. [Lista z RFC](GENESIS-architecture-v0.3.md#174-kierunki-po-mvp) nie ustala terminów.
+- **Dalsze kierunki** obejmują analizę obrazu, integrację z panelem Grantozy, wyszukiwanie między projektami, semantyczne scalanie, rozszerzenia domenowe, OWL/RDF, PostGIS, dane strumieniowe i pracę rozproszoną. [Lista z RFC](GENESIS-architecture-v0.3.md#174-kierunki-po-mvp) nie ustala terminów.
 
 ## Aktualizacja zestawienia
 

@@ -24,13 +24,11 @@ type ProcessOptions struct {
 	Until        string
 	Providers    map[string]StageProvider
 	WorkflowOptions
-	GroupSize         int
-	Crosscheck        string
 	Reconcile         bool
 	Parallel          bool
 	BatchSections     int  // Provider extraction defaults to four sections per batch.
 	BatchBytes        int  // Default target is 16,000 source bytes.
-	AdaptiveBatching  bool // Additional batching for cross-check and delta.
+	AdaptiveBatching  bool // Additional batching for revision comparisons.
 	collectSchema     bool
 	knowledgeSimple   *StageProvider
 	knowledgeFallback *StageProvider
@@ -59,7 +57,8 @@ func (p WorkPlan) sourceKey() string {
 	return digest([]byte(s.String()))
 }
 func (p WorkPlan) scope(parallel bool) string {
-	scope := []any{p.Workspace, p.Documents, p.GroupSize, p.Steps[0], parallel}
+	// Keep the reserved zero so existing agent tickets retain their scope.
+	scope := []any{p.Workspace, p.Documents, 0, p.Steps[0], parallel}
 	if p.Until != "" {
 		scope = append(scope, p.Until)
 	}
@@ -71,6 +70,9 @@ func (p WorkPlan) scope(parallel bool) string {
 // Replan after every publication phase. Identity decisions must be serialized.
 func Process(ctx context.Context, root string, opt ProcessOptions, generate Generate) (ProcessResult, error) {
 	result := ProcessResult{Completed: []CompletedStep{}}
+	if err := validateBoundary(opt.Until); err != nil {
+		return result, err
+	}
 	if opt.NextOnly && (generate == nil || opt.Until != "") || (opt.ExpectedStep != "" || opt.ReviewSeries) && !opt.NextOnly {
 		return result, errors.New("next step requires a provider and cannot be combined with until")
 	}
@@ -117,6 +119,15 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 	}
 	phase := "failed"
 	defer func() { tracker.close(phase) }()
+	if o, _ := ctx.Value(ocrContextKey{}).(ocrOptions); o.config.Enabled {
+		if generate == nil || opt.NextOnly {
+			return result, errors.New("OCR requires a provider run without --next")
+		}
+		if err := runOCR(ctx, root, "", 0, tracker); err != nil {
+			return result, err
+		}
+		ctx = context.WithValue(ctx, ocrContextKey{}, ocrOptions{})
+	}
 	var sources string
 	var previous Step
 	var reviews []Step
@@ -126,7 +137,7 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 				return result, err
 			}
 		}
-		plan := PlanOptions{finalGraph: !opt.NoGraph && !opt.ReviewSeries, Until: opt.Until, GroupSize: opt.GroupSize, Crosscheck: opt.Crosscheck, Reconcile: opt.Reconcile}
+		plan := PlanOptions{finalGraph: !opt.NoGraph && !opt.ReviewSeries, Until: opt.Until, Reconcile: opt.Reconcile}
 		p, err := planWorkspace(ctx, root, plan)
 		if err != nil {
 			return result, err
@@ -136,8 +147,6 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		} else if p.sourceKey() != sources {
 			return result, errors.New("workspace sources changed, run process again")
 		}
-		opt.Crosscheck = p.CrosscheckMode
-		opt.GroupSize = p.GroupSize
 		result.State = p.WorkspaceStatus
 		if len(result.Completed) == 0 {
 			if err := verifyNext(result.State, opt.ExpectedStep); err != nil {
@@ -258,7 +267,11 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		if tracker != nil && stageGenerate != nil {
 			tracker.nextModel = nil
 			if !first.Local && !strings.HasPrefix(first.Action, "project.") {
-				tracker.model(stageOpt.Settings)
+				if first.Action == "analyze.structure" && stageOpt.Until == "structure" && doclingPython() != "" {
+					tracker.model(Settings{Provider: "local", Model: "docling-hybrid"})
+				} else {
+					tracker.model(stageOpt.Settings)
+				}
 			}
 		}
 		tracker.stageWithPlan(p.Steps[:count], &p.WorkspaceStatus)
@@ -341,13 +354,6 @@ func runStep(ctx context.Context, root string, opt ProcessOptions, step Step, ge
 		r, err := runSchema(ctx, root, step.Action, opt.WorkflowOptions, generate, step.Local)
 		item.Index = r.Index
 		return item, r.Task, err
-	case "knowledge.crosscheck":
-		r, task, err := runChecks(ctx, root, opt, generate)
-		item.Index = r.Index
-		item.Findings = r.Findings
-		return item, task, err
-	case "knowledge.verify":
-		return verifyChecks(ctx, root, step, opt.WorkflowOptions, generate)
 	case "knowledge.review":
 		options := ReviewOptions{Settings: opt.Settings, Auto: true, process: true, workers: opt.Workers, Ticket: opt.Ticket, Answer: opt.Answer}
 		r, err := ReviewKnowledge(ctx, root, step.Change, options, generate)

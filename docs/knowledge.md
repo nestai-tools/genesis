@@ -1,8 +1,19 @@
-# Artefakty i kontrola całego workspace
+# Artefakty i łączenie wiedzy między dokumentami
 
 Otwórz `knowledge/index.md`. Indeks rozdziela propozycje, raporty, decyzje i zatwierdzone karty. Karty zawierają opis, aliasy, wzmianki, twierdzenia, relacje przychodzące i wychodzące, cytaty i odnośniki do sekcji dokumentu. [Standard v1](GenesisSchemas/README.md) opisuje rekordy źródłowe.
 
-## Pierwszy przebieg od dokumentu do artefaktów
+## Łączenie dokumentów
+
+Import przez `genesis add` zachowuje tekst źródłowy. Po `genesis process --until structure` można przeszukiwać sekcje przez `retrieve --markdown`. Jeśli chcesz obejrzeć propozycje przed ich zatwierdzeniem, uruchom `genesis process --until knowledge`. Pełny `genesis process` wykona wszystkie brakujące kroki i automatycznie zatwierdzi aktualne propozycje w projekcie. [Jak wybrać zakres pracy](process.md#dodawanie-dokumentów).
+
+Załóżmy, że w instrukcji występuje drukarka Orion P4, a w nowym protokole pojawia się jej numer seryjny. Jak te informacje trafiają na jedną kartę?
+
+1. Podczas ekstrakcji z dostawcą AI Genesis podpowiada modelowi do 40 znanych obiektów na partię. Pierwszeństwo mają nazwy i aliasy występujące w tekście. Model może od razu użyć istniejącego UUID.
+2. Jeśli powstanie propozycja nowego obiektu, Genesis szuka zgodnych nazw i aliasów w całym katalogu i w tej samej propozycji. Wspólna nazwa modelu nie wystarcza do ustalenia, czy chodzi o ten sam egzemplarz. Recenzent sprawdza kontekst i cytaty. Automatyczne scalenie wymaga wysokiej pewności.
+3. Po potwierdzeniu tożsamości karta łączy wzmianki, zachowując osobne cytaty z instrukcji i protokołu. Gdy brakuje podstaw do scalenia, obiekty pozostają osobno. Po zatwierdzeniu możesz [sprawdzić lub poprawić decyzję](#sprawdzenie-i-zmiana-decyzji).
+4. [Relation Discovery](GenesisSchemas/discovery/README.md) szuka dodatkowych relacji na podstawie zatwierdzonych relacji ze wspólnym obiektem w różnych dokumentach. Każdy opublikowany wniosek wymaga dowodów z obu źródeł i osobnej recenzji. Przy braku odpowiednich powiązań Genesis pomija ten etap.
+
+## Od dokumentu do propozycji artefaktów
 
 Po ukończeniu `structure` uruchom [genesis-knowledge](../skills/genesis-knowledge/SKILL.md) w sesji agenta. W aplikacji Go służy do tego akcja `analyze.knowledge`. Dla analizy równoległej użyj pustego callbacku i `Parallel: true`. W terminalu w katalogu workspace odpowiednikiem jest poniższy przebieg. Pliki planów i odpowiedzi przechowuj w prywatnym katalogu tymczasowym poza repozytorium.
 
@@ -15,55 +26,6 @@ genesis analyze book --stage knowledge --parallel --submit drafts.json --ticket 
 Plan zawiera `task.known` z dotychczasowymi tożsamościami oraz `task.parts` z sekcjami i numerowanymi blokami źródłowymi. Przy długich sekcjach osobne części zachowują wspólny kontekst. Podział pracy między agentów obsługuje sesja. Każda część ma jeden [obiekt odpowiedzi](GenesisSchemas/delta/response.schema.json), nawet gdy wszystkie cztery tablice są puste. Koordynator uzgadnia nazwy i układa obiekty w tablicę w kolejności planu. Nowy klucz lokalny deklaruje raz, w części z pierwszą wzmianką. Kolejne części mogą go użyć ponownie. Przy zgodności z istniejącym artefaktem od razu używa jego UUID.
 
 Genesis sprawdza aktualność planu, identyfikatory, odwołania, granice partii i unikalność dosłownych cytatów. Wspólne zakresy tekstu mogą być dowodem dla wielu stwierdzeń. Identyczne rekordy z tym samym dowodem są zapisywane raz. Odrębne wystąpienia zachowują własne źródła.
-
-## Drugi przebieg od wszystkich artefaktów do dokumentów
-
-Ten przebieg jest opcjonalny. Domyślnie [process](process.md#opcjonalny-cross-check) po ekstrakcji przechodzi do przeglądu tożsamości i zachowuje dostęp do wcześniej zapisanych raportów.
-
-### Samodzielna kontrola z dostawcą AI
-
-`--plan` oblicza zakres lokalnie. `--auto` przekazuje opisy artefaktów i wybrane bloki skonfigurowanemu dostawcy. Działa również wtedy, gdy `process` uznaje starszy raport za wystarczający. W drugim terminalu można obserwować kontrolę przez `status --watch`.
-
-```bash
-genesis knowledge crosscheck --workspace library --mode adaptive --plan
-genesis knowledge crosscheck --workspace library --mode adaptive --auto --workers 4
-genesis status --workspace library --watch
-```
-
-[Ustawienia AI](models.md) opisują dobór modelu, poziomu rozumowania i wznowienie przez `--reuse-from`. Wybierz `--mode strict` do pełnego przeglądu. `--auto` korzysta z mechanizmu partii, ponowień i walidacji z `process`. Zmiana liczby pracowników (1–32) nie zmienia zakresu. Poprawne wyniki z pamięci podręcznej można wykorzystać ponownie. W razie przerwania ponów tę samą komendę. Wynik zawiera ścieżkę do raportu w `knowledge/crosschecks/`. Samodzielne uruchomienie nie stosuje uwag, nie zatwierdza propozycji i nie uruchamia następnych etapów. W Go wywołaj akcję `knowledge.crosscheck` z `Auto: true` i funkcją `analysis.Generate`.
-
-### Kontrola przez zewnętrznego agenta
-
-Poniższy przykład dotyczy kontroli pełnej (`--mode strict`). Kontrola wybranych fragmentów również działa na lokalnych plikach. Przy `--mode adaptive` zachowaj ten sam tryb przy przygotowaniu i wysyłaniu odpowiedzi. Użyj zakresów `selected_windows` oraz pustego `reviewed_sections`. W `process` po kontroli działa wtedy [osobna weryfikacja uzupełnień](GenesisSchemas/crosscheck-review/README.md).
-
-Opcjonalny [genesis-crosscheck](../skills/genesis-crosscheck/SKILL.md) działa w obrębie jednego workspace. Przykładowe polecenie dla agenta brzmi „Użyj genesis-crosscheck. Sprawdź równolegle wszystkie artefakty w każdym opracowanym dokumencie, po 12 artefaktów na grupę”.
-
-```bash
-genesis knowledge crosscheck --group-size 12 --workers 4 --prepare
-genesis knowledge crosscheck --group-size 12 --submit checks.json --ticket "<ticket>"
-```
-
-- Genesis bierze wszystkie zaakceptowane artefakty i nowe UUID z otwartych propozycji zgodnych z bieżącą strukturą. Wcześniejsze wersje poprawionej propozycji pozostają w historii. `plan.skipped` wylicza dokumenty bez bieżącej struktury i nieaktualne propozycje. Uszkodzona struktura przerywa analizę.
-- `--group-size` określa liczbę artefaktów w grupie. `--workers` określa liczbę równolegle pracujących lokalnych procedur wyszukujących nazwy i aliasy. Sesja rozdziela osobną ocenę semantyczną między agentów. Plan udostępnia pełny tekst bloków każdego dokumentu jednokrotnie, także dla grup z pustą listą dopasowań.
-- Każda grupa musi sprawdzić każdy opracowany dokument w całości. Przykładowo 25 artefaktów, grupy po 12 oraz trzy dokumenty dają dziewięć zadań i 75 par artefakt–dokument. Agenci uwzględniają kontekst, możliwe pominięcia, inne określenia tej samej osoby i nazwy wieloznaczne.
-- Koordynator zwraca jedną tablicę odpowiedzi w kolejności `plan.jobs`. Genesis weryfikuje pełną listę UUID, numery sekcji, przynależność do grupy, końce relacji i dosłowność cytatów. Ujemny wynik wymaga jawnego `findings: []`. Pokrycie oznacza kompletność zgłoszonych przeglądów. Ocena sensu pozostaje zadaniem recenzenta.
-- Zmiana źródeł, struktur, zbioru wiedzy lub podziału pracy unieważnia identyfikator zadania. Zmiana liczby lokalnych wykonawców zachowuje identyfikator. Raport jest oddzielony od wiedzy i zawiera numery bloków oraz zakresy bajtów w źródle.
-
-Przykład odpowiedzi dla jednej grupy z jednym artefaktem i dokumentu z dwiema sekcjami wygląda następująco.
-
-```json
-[
-  {
-    "group": 1,
-    "document_id": "book",
-    "reviewed_artifacts": ["4f1107b6-eda7-5ca3-908d-99048bdb91ae"],
-    "reviewed_sections": [1, 2],
-    "findings": []
-  }
-]
-```
-
-Każda uwaga zawiera `artifact`, `kind`, `block`, `quote` i `note`. Wzmianka (`mention`) wymaga dodatkowo `name`, twierdzenie (`assertion`) wymaga `predicate` i `value`, a relacja (`relation`) wymaga `predicate` i `target`. Niejednoznaczność (`ambiguous`) i możliwa nieścisłość (`conflict`) służą do oceny przez recenzenta.
 
 ## Automatyczny przegląd i publikacja
 
@@ -83,7 +45,7 @@ genesis knowledge review "$change" --auto --prepare
 genesis knowledge review "$change" --auto --submit answer.json --ticket "$ticket"
 ```
 
-`--prepare` zwraca zadanie bez publikacji. [Odpowiedź](GenesisSchemas/review/README.md) musi zawierać jedną decyzję dla każdego spornego UUID. AI podaje cel, powód i pewność. Wspólna nazwa może dotyczyć dwóch obiektów, np. zegarków różnych właścicieli. Przy wątpliwościach AI zachowuje je oddzielnie. Scalenie przez AI wymaga wysokiej pewności. Genesis ponownie weryfikuje źródło, stan bazy, dozwolone cele, typy i spójność relacji. Automatyczny przegląd rozstrzyga tożsamości. Uwagi `ambiguous` i `conflict` z osobnego raportu `crosscheck` pozostają w raporcie. Ocena wszystkich twierdzeń w dokumentach wymaga osobnego przebiegu.
+`--prepare` zwraca zadanie bez publikacji. [Odpowiedź](GenesisSchemas/review/README.md) musi zawierać jedną decyzję dla każdego spornego UUID. AI podaje cel, powód i pewność. Wspólna nazwa może dotyczyć dwóch obiektów, np. zegarków różnych właścicieli. Przy wątpliwościach AI zachowuje je oddzielnie. Scalenie przez AI wymaga wysokiej pewności. Genesis ponownie weryfikuje źródło, stan bazy, dozwolone cele, typy i spójność relacji. Automatyczny przegląd rozstrzyga tożsamości. [Reconcile](process.md#opcjonalny-reconcile) pozwala osobno porównać twierdzenia o tym samym obiekcie w różnych źródłach.
 
 ### Równoległa kontrola scaleń
 
@@ -114,13 +76,11 @@ Możesz podać kilka `--override` z jednym uzasadnieniem. Pozostałe decyzje zac
 
 ```bash
 genesis knowledge review "<change-sha256>"
-genesis knowledge revise "<change-sha256>" --patch patch.json
-genesis knowledge review "<new-change-sha256>"
-genesis knowledge accept "<new-change-sha256>" --decisions decisions.json
+genesis knowledge accept "<change-sha256>" --decisions decisions.json
 ```
 
 1. Identyfikator propozycji to nazwa pliku w `knowledge/changes/` bez rozszerzenia. `review` sprawdza pochodzenie, cytaty i odwołania, wylicza możliwe zbieżności nazw z aliasami i wskazuje podgląd kart.
-2. Opcjonalne `revise` przyjmuje `patch.json` z polem `report` równym nazwie katalogu raportu. Pole `include` to tablica wybranych numerów uwag z raportu, liczonych od 1. Można włączyć tylko wzmianki, twierdzenia i relacje z tego samego dokumentu, odnoszące się do tożsamości dostępnych w danej propozycji lub już zaakceptowanych. Dla innego dokumentu opracuj jego własną propozycję. Pole `corrections` mapuje UUID proponowanego artefaktu na poprawiony opis, UUID twierdzenia na poprawioną wartość lub UUID relacji na poprawiony predykat. Cytaty pozostają oryginalne. Nowa wersja zastępuje poprzednią na liście oczekujących.
+2. Tylko w projektach z zachowanym raportem weryfikacji możesz skorygować propozycję przez `genesis knowledge revise "<change-sha256>" --patch patch.json`. Do dalszego przeglądu i akceptacji użyj nowego identyfikatora. Polecenie przyjmuje `patch.json` z polem `report` równym nazwie katalogu raportu. Pole `include` to tablica wybranych numerów uwag z raportu, liczonych od 1. Można włączyć tylko wzmianki, twierdzenia i relacje z tego samego dokumentu, odnoszące się do tożsamości dostępnych w danej propozycji lub już zaakceptowanych. Dla innego dokumentu opracuj jego własną propozycję. Pole `corrections` mapuje UUID proponowanego artefaktu na poprawiony opis, UUID twierdzenia na poprawioną wartość lub UUID relacji na poprawiony predykat. Cytaty pozostają oryginalne. Nowa wersja zastępuje poprzednią na liście oczekujących.
 3. Po decyzji recenzenta `accept` weryfikuje aktualność źródła i zapisuje pełną zmianę w jednej operacji. `decisions.json` mapuje każdy sporny przychodzący UUID na docelowy UUID. Wskazanie siebie zachowuje odrębny obiekt. Przy scaleniu zgodnych typów Genesis przepisuje odwołania, zachowuje aliasy i dołącza dowody. Brak decyzji przy kolizji, łańcuchy podstawień i scalenia prowadzące do przypadkowej relacji obiektu z samym sobą są odrzucane. Przy braku kolizji plik można pominąć.
 4. Informację o zatwierdzeniu zawiera `knowledge/accepted/<sha>.gfb`. Pierwotna propozycja zachowuje `status=proposed` jako zapis wejścia. Ponowienie zatwierdzenia nie tworzy duplikatów. Git przechowuje wcześniejsze stany.
 
@@ -133,10 +93,9 @@ Po zatwierdzeniu skorzystaj z [nawigacji po wiedzy](navigation.md) w `projection
 | `index.md` | Indeks workspace |
 | `changes/<sha>.gfb` | Niezmienna propozycja |
 | `reviews/<sha>/index.md` i `artifacts/*.md` pod tym samym katalogiem | Podgląd do oceny |
-| `crosschecks/<sha>/index.md` i `report.gfb` | Kontrola pełna lub selektywna, zakres i uwagi |
 | `superseded/<sha>.gfb` | Powiązanie poprzedniej i nowej propozycji z zastosowanymi korektami |
 | `accepted/<sha>.gfb` i `accepted/<sha>.md` | [Decyzje o tożsamościach i ich historia](GenesisSchemas/review/README.md) |
 | `artifacts/<uuid>.gfb` i `artifacts/<uuid>.md` | Zatwierdzony artefakt i karta |
 | `mentions/`, `assertions/`, `relations/`, `evidence/` | Rekordy JSON według UUID |
 
-`genesis.Invoke` obsługuje `knowledge.review`, `knowledge.crosscheck`, `knowledge.revise` i `knowledge.accept`. Pola akcji są wymienione w `genesis skills --json`. Dla wywołań spoza projektu dodaj w CLI `--workspace <alias>`. W aplikacji Go przekaż wybrany katalog jako `Root`.
+`genesis.Invoke` obsługuje `knowledge.review`, `knowledge.revise` i `knowledge.accept`. Pola akcji są wymienione w `genesis skills --json`. Dla wywołań spoza projektu dodaj w CLI `--workspace <alias>`. W aplikacji Go przekaż wybrany katalog jako `Root`.

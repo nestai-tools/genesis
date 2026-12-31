@@ -55,7 +55,7 @@ func TestModelSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stage := range []string{"refine.discover", "refine.review", "instance.impact", "instance.generate", "instance.ask", "instance.context", "instance.extract", "instance.validate", "project.design", "project.build", "project.review", "project.enhance", "analyze.structure", "analyze.knowledge", "analyze.knowledge.fallback", "analyze.media", "knowledge.crosscheck", "knowledge.verify", "knowledge.review", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.structural-discovery", "knowledge.temporal-discovery", "knowledge.reconcile", "research", "ask", "status.watch"} {
+	for _, stage := range []string{"refine.discover", "refine.review", "instance.impact", "instance.generate", "instance.ask", "instance.context", "instance.extract", "instance.validate", "project.design", "project.build", "project.review", "project.enhance", "analyze.structure", "analyze.knowledge", "analyze.knowledge.fallback", "analyze.media", "knowledge.verify", "knowledge.review", "knowledge.discover", "knowledge.delta", "knowledge.temporal", "knowledge.structural-discovery", "knowledge.temporal-discovery", "knowledge.reconcile", "research", "ask", "status.watch"} {
 		for _, provider := range []string{"claude", "codex"} {
 			got, err := models.Select(stage, analysis.Settings{Provider: provider}, defaults)
 			if err != nil || got.Provider != provider || got.Language != "pl" || got.Model == "" {
@@ -66,12 +66,12 @@ func TestModelSelection(t *testing.T) {
 			}
 		}
 	}
-	codex, err := models.Select("knowledge.crosscheck", analysis.Settings{}, defaults)
+	codex, err := models.Select("knowledge.discover", analysis.Settings{}, defaults)
 	if err != nil || codex.Model != "gpt-6.2-sol" || codex.Effort != "medium" {
 		t.Fatal(codex, err)
 	}
-	got, err := models.Select("knowledge.crosscheck", analysis.Settings{Provider: "claude"}, defaults)
-	if err != nil || got.Model != "haiku" || got.Effort != "" {
+	got, err := models.Select("knowledge.discover", analysis.Settings{Provider: "claude"}, defaults)
+	if err != nil || got.Model != "sonnet" || got.Effort != "medium" {
 		t.Fatal(got, err)
 	}
 	for provider, want := range map[string]string{"codex": "gpt-6.3-astra", "claude": "opus"} {
@@ -93,7 +93,7 @@ func TestModelSelection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(`{"analyze.knowledge":{"codex":{"model":"pinned","effort":"medium"}},"knowledge.crosscheck":{"codex":{"model":"custom","effort":"medium"}}}`)
+	write(`{"analyze.knowledge":{"codex":{"model":"pinned","effort":"medium"}},"knowledge.discover":{"codex":{"model":"custom","effort":"medium"}}}`)
 	models, err = LoadModels(root, defaults)
 	if err != nil {
 		t.Fatal(err)
@@ -103,12 +103,12 @@ func TestModelSelection(t *testing.T) {
 		flags         analysis.Settings
 		model, effort string
 	}{
-		{"knowledge.crosscheck", analysis.Settings{}, "custom", "medium"},
+		{"knowledge.discover", analysis.Settings{}, "custom", "medium"},
 		{"analyze.knowledge.simple", analysis.Settings{}, "pinned", "medium"},
 		{"analyze.knowledge.simple", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
-		{"knowledge.crosscheck", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
+		{"knowledge.discover", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
 		{"analyze.knowledge.fallback", analysis.Settings{Model: "explicit", Effort: "low"}, "explicit", "low"},
-		{"knowledge.crosscheck", analysis.Settings{Provider: "claude"}, "haiku", ""},
+		{"knowledge.discover", analysis.Settings{Provider: "claude"}, "sonnet", "medium"},
 		{"research", analysis.Settings{}, "special", "high"},
 		{"research", analysis.Settings{Effort: "default"}, "special", ""},
 	} {

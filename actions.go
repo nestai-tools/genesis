@@ -56,7 +56,6 @@ type Input struct {
 	DiscoveryFallback  bool                              `json:"discovery_fallback,omitempty"`
 	Rounds             int                               `json:"rounds,omitempty"`
 	History            []analysis.ResearchTurn           `json:"history,omitempty"`
-	Crosscheck         string                            `json:"crosscheck,omitempty"`
 	Reconcile          bool                              `json:"reconcile,omitempty"`
 	Backend            string                            `json:"backend,omitempty"`
 	IndexStatus        bool                              `json:"index_status,omitempty"`
@@ -88,11 +87,9 @@ type Input struct {
 	ValidateOnly     bool              `json:"validate_only,omitempty"`
 	Change           string            `json:"change,omitempty"`
 	Decisions        map[string]string `json:"decisions,omitempty"`
-	ReuseFrom        string            `json:"reuse_from,omitempty"`
 	Auto             bool              `json:"auto,omitempty"`
 	Override         map[string]string `json:"override,omitempty"`
 	Reason           string            `json:"reason,omitempty"`
-	GroupSize        int               `json:"group_size,omitempty"`
 	Workers          int               `json:"workers,omitempty"`
 	BatchSections    int               `json:"batch_sections,omitempty"`
 	BatchBytes       int               `json:"batch_bytes,omitempty"`
@@ -234,7 +231,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	case "status":
 		return analysis.Status(ctx, in.Root)
 	case "plan":
-		return analysis.Plan(ctx, in.Root, analysis.PlanOptions{Until: in.Until, GroupSize: in.GroupSize, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile})
+		return analysis.Plan(ctx, in.Root, analysis.PlanOptions{Until: in.Until, Reconcile: in.Reconcile})
 	case "process", "knowledge.delta", "knowledge.discover", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile":
 		opt := analysis.WorkflowOptions{Settings: in.Settings, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}
 		if in.DiscoveryFallback {
@@ -273,7 +270,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		if action == "knowledge.delta" {
 			return analysis.KnowledgeDelta(ctx, in.Root, analysis.DeltaOptions{WorkflowOptions: opt, ID: in.ID, From: in.From, To: in.To}, generate)
 		}
-		return analysis.Process(ctx, in.Root, analysis.ProcessOptions{Until: in.Until, NextOnly: in.NextOnly, ReviewSeries: in.ReviewSeries, ExpectedStep: in.ExpectedStep, Providers: in.Providers, WorkflowOptions: opt, Crosscheck: in.Crosscheck, Reconcile: in.Reconcile, GroupSize: in.GroupSize, Parallel: in.Parallel,
+		return analysis.Process(ctx, in.Root, analysis.ProcessOptions{Until: in.Until, NextOnly: in.NextOnly, ReviewSeries: in.ReviewSeries, ExpectedStep: in.ExpectedStep, Providers: in.Providers, WorkflowOptions: opt, Reconcile: in.Reconcile, Parallel: in.Parallel,
 			NoGraph: in.NoGraph, BatchSections: in.BatchSections, BatchBytes: in.BatchBytes, AdaptiveBatching: in.AdaptiveBatching}, generate)
 	case "schema.show", "schema.export":
 		r, err := analysis.ShowSchema(in.Root)
@@ -371,22 +368,6 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		return analysis.ReviewKnowledge(ctx, in.Root, in.Change, analysis.ReviewOptions{Settings: in.Settings, Auto: in.Auto, Override: in.Override, Reason: in.Reason, Ticket: in.Ticket, Answer: in.Answer}, generate)
 	case "knowledge.accept":
 		return analysis.ReviewChange(ctx, in.Root, in.Change, true, in.Decisions)
-	case "knowledge.crosscheck":
-		if in.Plan && (in.Auto || in.Ticket != "" || len(in.Answer) > 0) {
-			return nil, fmt.Errorf("cannot run or submit a check in preview mode")
-		}
-		if !in.Auto && in.ReuseFrom != "" {
-			return nil, fmt.Errorf("reuse_from requires an automatic check")
-		}
-		opt := analysis.CheckOptions{ReuseFrom: in.ReuseFrom, Mode: in.Crosscheck, GroupSize: in.GroupSize, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}
-		if in.Auto {
-			return analysis.AutoCrosscheck(ctx, in.Root, opt, in.Settings, generate)
-		}
-		r, err := analysis.Crosscheck(ctx, in.Root, opt)
-		if in.Plan {
-			r.Plan = nil
-		}
-		return r, err
 	case "project.markdown":
 		return analysis.Project(in.Root, in.ID)
 	case "project.media":

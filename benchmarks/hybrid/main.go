@@ -82,7 +82,7 @@ func must(err error) {
 func main() {
 	root := flag.String("root", "", "GRIEG-v2 workspace")
 	out := flag.String("out", "", "new, private output directory")
-	provider := flag.String("provider", "", "explicit model provider (codex or claude)")
+	provider := flag.String("provider", "", "explicit model provider (codex, claude or api)")
 	model := flag.String("model", "gpt-6.2-sol", "model ID")
 	effort := flag.String("effort", "medium", "reasoning effort")
 	cases := flag.String("cases", "benchmarks/markdown/grieg.json", "local question set")

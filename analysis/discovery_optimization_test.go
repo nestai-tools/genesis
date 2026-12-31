@@ -59,7 +59,6 @@ func TestDiscoveryProviderReferences(t *testing.T) {
 		f.Source.Group = "Siedziba"
 	}
 	g.Premises[1].Source = g.Premises[0].Source
-	g.Findings = []discoveryFinding{{Document: "one", Finding: Finding{Kind: "relation", Artifact: ids[1], Target: ids[0]}}}
 	g.Existing = []Fact{{Kind: "relation", Subject: ids[1], Target: ids[0]}}
 	full, _ := json.Marshal(g)
 	if !strings.Contains(string(full), ids[0]) || !strings.Contains(string(full), "Siedziba") {
@@ -72,13 +71,12 @@ func TestDiscoveryProviderReferences(t *testing.T) {
 	var in struct {
 		Via                string
 		Premises, Existing []Fact
-		Crosscheck         []Finding
 	}
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
 		t.Fatal(err)
 	}
 	a, b, c := in.Premises[0], in.Premises[1], in.Premises[2]
-	if a.Target != in.Via || b.Source.ID != a.Source.ID || in.Existing[0].Subject != b.Subject || in.Crosscheck[0].Target != a.Subject {
+	if a.Target != in.Via || b.Source.ID != a.Source.ID || in.Existing[0].Subject != b.Subject {
 		t.Fatal("inconsistent IDs")
 	}
 	proposal := PremiseRelation{Subject: a.Subject, Predicate: "p", Target: c.Subject, Evidence: []string{a.Source.ID, c.Source.ID}, Reason: "cytat 0", Confidence: "high"}
@@ -158,7 +156,7 @@ func TestDiscoveryComparisonReuse(t *testing.T) {
 	run("five", pair(), "a", "review")
 	a.Context = []string{"other context"}
 	run("six", pair(), "a", "review")
-	b.Findings = []discoveryFinding{{Finding: Finding{Artifact: "b", Kind: "ambiguous", Note: "check again"}}}
+	b.Context = []string{"more context"}
 	run("seven", pair(), "b", "review")
 	opt.Model = "second"
 	run("eight", pair(), "a+b", "review")

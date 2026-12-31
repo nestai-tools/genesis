@@ -69,7 +69,7 @@ genesis project knowledge --rebuild
 
 `--plan` oblicza zmiany w pamięci. Zwykła budowa wykorzystuje strony o niezmienionych danych i zależnościach. `--rebuild` przelicza wszystkie strony. Identyczny wynik pozostawia pliki i commit bez zmian. `changed` i `removed` zawierają ścieżki względem `projections/`. Plik `manifest.gfb` jest liczony osobno. Widoki odświeżają się razem z zatwierdzeniem wiedzy lub korektą tożsamości. Wymiana wydania wycofuje z projekcji odnośniki do dawnych sekcji. Wcześniejsze dowody pozostają dostępne. Po przebudowie struktury bieżącego wydania aktualizują się powiązania z sekcjami.
 
-Nową książkę dodaj pod **osobnym ID**. Przeprowadź analizę struktury, analizę wiedzy, opcjonalną kontrolę wsteczną i przegląd. Zatwierdzenie zaktualizuje wspólne widoki. Sam import kolejnej książki pozostawia istniejące artefakty bez zmian.
+Nową książkę dodaj pod **osobnym ID**. Sam import zapisuje tekst źródłowy bez zmiany wspólnych kart. Do wyszukiwania w sekcjach użyj `genesis process --until structure`. Pełny `genesis process` [włączy nową wiedzę do projektu](process.md#dodawanie-dokumentów) i odświeży wspólne widoki.
 
 ## Dodawanie projekcji w Go
 

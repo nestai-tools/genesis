@@ -253,6 +253,9 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 	}
 	if job.delta != nil && process.batching() {
 		err = job.grouped(ctx, opt, process, generate)
+	} else if python := doclingPython(); python != "" && generate != nil && job.delta == nil &&
+		job.run.DomainSHA == "" && process.Until == "structure" {
+		err = job.hybrid(ctx, generate, python)
 	} else if opt.Parallel {
 		result.Task, err = job.parallel(ctx, opt)
 	} else {

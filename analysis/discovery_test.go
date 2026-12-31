@@ -42,41 +42,19 @@ func todhunterKnowledge(first bool) json.RawMessage {
 }
 
 func todhunterModel(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
-	return todhunterReply(ctx, task, false)
-}
-
-func todhunterReply(ctx context.Context, task analysis.Task, audit bool) (json.RawMessage, error) {
 	_, input, _ := strings.Cut(task.Prompt, "Input JSON\n")
 	switch {
-	case strings.Contains(string(task.Schema), `"findings"`):
-		if !audit {
-			return nil, fmt.Errorf("unexpected cross-check")
-		}
-		var batch struct {
-			Document  string
-			Artifacts []struct{ ID, Label string }
-		}
-		if err := json.Unmarshal([]byte(input), &batch); err != nil {
-			return nil, err
-		}
-		for _, a := range batch.Artifacts {
-			if batch.Document == "second" && a.Label == "fourth memoir" {
-				return []byte(fmt.Sprintf(`{"findings":[{"kind":"assertion","artifact":"%s","block":1,"quote":"published in 1785","note":"Use publication date","name":"","predicate":"publication","value":"1785","target":""}]}`, a.ID)), nil
-			}
-		}
 	case strings.Contains(string(task.Schema), `"assertions"`):
-		return todhunterKnowledge(strings.Contains(input, "1761")), nil
+		return todhunterKnowledge(strings.Contains(input, "miscellaneous investigations")), nil
 	case strings.Contains(string(task.Schema), `"proposals"`):
 		var group struct {
-			Via        string
-			Premises   []analysis.Fact
-			Crosscheck []analysis.Finding
+			Via      string
+			Premises []analysis.Fact
 		}
 		if err := json.Unmarshal([]byte(input), &group); err != nil {
 			return nil, err
 		}
-		if len(group.Premises) != 2 || (!audit && len(group.Crosscheck) != 0) ||
-			(audit && (len(group.Crosscheck) != 1 || group.Crosscheck[0].Value != "1785")) {
+		if len(group.Premises) != 2 || strings.Contains(input, "crosscheck") {
 			return nil, fmt.Errorf("unexpected discovery context %s", input)
 		}
 		a, b := group.Premises[0], group.Premises[1]
@@ -92,16 +70,6 @@ func todhunterReply(ctx context.Context, task analysis.Task, audit bool) (json.R
 		uncertain.Confidence = "medium"
 		uncertain.Reason = "Series unspecified."
 		return json.Marshal(map[string]any{"proposals": []analysis.PremiseRelation{p, bad, uncertain, p}})
-	case strings.Contains(input, `"stage":"crosscheck-review"`):
-		var in struct{ Items []struct{ Number int } }
-		if err := json.Unmarshal([]byte(input), &in); err != nil {
-			return nil, err
-		}
-		var verdicts []map[string]any
-		for _, it := range in.Items {
-			verdicts = append(verdicts, map[string]any{"number": it.Number, "decision": "reject", "confidence": "high", "reason": "Retain as a discovery hint only."})
-		}
-		return json.Marshal(map[string]any{"verdicts": verdicts})
 	case strings.Contains(string(task.Schema), `"verdicts"`):
 		var group struct{ Proposals []analysis.Inference }
 		if err := json.Unmarshal([]byte(input), &group); err != nil {
@@ -119,20 +87,55 @@ func todhunterReply(ctx context.Context, task analysis.Task, audit bool) (json.R
 	return workflowModel(ctx, task)
 }
 
-func TestDiscoveryTodhunter(t *testing.T) {
-	t.Run("default", func(t *testing.T) { testDiscoveryTodhunter(t, "") })
-	t.Run("with audit", func(t *testing.T) { testDiscoveryTodhunter(t, "strict") })
+func TestAddToProcessedWorkspace(t *testing.T) {
+	ctx := t.Context()
+	root := sample(t, volumeOne)
+	first, err := analysis.Process(ctx, root, analysis.ProcessOptions{}, todhunterModel)
+	if err != nil || first.State.Counts.Artifacts != 2 {
+		t.Fatal(first.State, err)
+	}
+	addText(t, root, "second", volumeTwo)
+	if !strings.Contains(string(read(t, filepath.Join(root, "sources/second/content.md"))), "fourth memoir") {
+		t.Fatal("missing source Markdown after import")
+	}
+	plan, err := analysis.Plan(ctx, root, analysis.PlanOptions{Until: "structure"})
+	if err != nil || plan.Counts != first.State.Counts || len(plan.Steps) != 1 || plan.Steps[0].Action != "analyze.structure" || plan.Steps[0].ID != "second" {
+		t.Fatal(plan, err)
+	}
+
+	partial, err := analysis.Process(ctx, root, analysis.ProcessOptions{Until: "structure"}, todhunterModel)
+	if err != nil || len(partial.Completed) != 1 || partial.State.Counts != first.State.Counts || partial.State.Documents[1].KnowledgeRevision != 0 {
+		t.Fatal(partial, err)
+	}
+	hits, err := analysis.RetrieveMarkdown(ctx, root, "fourth", 5)
+	if err != nil || len(hits.Hits) != 1 || hits.Hits[0].Doc != "second" || !hits.Hits[0].Draft {
+		t.Fatal(hits, err)
+	}
+
+	full, err := analysis.Process(ctx, root, analysis.ProcessOptions{}, todhunterModel)
+	if err != nil || full.State.Pending != 0 || full.State.Counts.Artifacts != 3 || full.State.Inferred != 1 {
+		t.Fatal(full, err)
+	}
+	var extracted []string
+	for _, step := range full.Completed {
+		switch step.Action {
+		case "analyze.structure":
+			t.Fatal("repeated structure analysis", step)
+		case "analyze.knowledge":
+			extracted = append(extracted, step.ID)
+		}
+	}
+	if len(extracted) != 1 || extracted[0] != "second" {
+		t.Fatal(extracted)
+	}
 }
 
-func testDiscoveryTodhunter(t *testing.T, mode string) {
+func TestDiscoveryTodhunter(t *testing.T) {
 	ctx := t.Context()
 	root := sample(t, volumeOne)
 	addText(t, root, "second", volumeTwo)
-	opt := analysis.ProcessOptions{WorkflowOptions: analysis.WorkflowOptions{Workers: 3}, Crosscheck: mode}
-	audit := mode == "strict"
-	r, err := analysis.Process(ctx, root, opt, func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
-		return todhunterReply(ctx, task, audit)
-	})
+	opt := analysis.ProcessOptions{WorkflowOptions: analysis.WorkflowOptions{Workers: 3}}
+	r, err := analysis.Process(ctx, root, opt, todhunterModel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,18 +151,9 @@ func testDiscoveryTodhunter(t *testing.T, mode string) {
 		t.Fatal(out)
 	}
 	md := string(read(t, filepath.Join(root, out.Index)))
-	if (out.Report.Crosscheck != "") != audit || strings.Contains(md, "../../crosschecks/") != audit {
-		t.Fatal("unexpected audit reference", out.Report.Crosscheck, md)
-	}
 	plan, err := analysis.Plan(ctx, root, analysis.PlanOptions{})
-	if err != nil || plan.CrosscheckMode != "off" || (plan.Crosscheck != "") != audit || plan.Pending != 0 || plan.Pairs != 0 || len(plan.CheckDocuments) != 0 {
+	if err != nil || plan.Pending != 0 {
 		t.Fatal(plan, err)
-	}
-	if !audit {
-		strict, err := analysis.Plan(ctx, root, analysis.PlanOptions{Crosscheck: "strict"})
-		if err != nil || strict.Next == nil || strict.Next.Action != "knowledge.crosscheck" || strict.Pairs == 0 {
-			t.Fatal("explicit audit should still be available", strict, err)
-		}
 	}
 	p := out.Report.Proposals[0]
 	if !strings.Contains(md, "No evidence of influence") {

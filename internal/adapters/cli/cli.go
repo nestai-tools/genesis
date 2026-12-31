@@ -35,9 +35,9 @@ Commands:
   gc                 Report unused local projections. Use --apply to clean eligible data.
   schema             Manage profiles, discover extensions, review and enrich knowledge.
   skills             List embedded skills and UI actions.
-  ai                 List stage models, check login or test Codex and Claude.
+  ai                 Connect an API, list models or test Codex, Claude and API.
   analyze <id>       Build structure, match images to text or propose knowledge.
-  knowledge          Review, revise, accept or cross-check workspace knowledge.
+  knowledge          Review, revise or accept workspace knowledge.
   source page <id>   Render one original PDF page locally with --page N.
   project markdown   Rebuild a document's Markdown without AI.
   project media      Extract embedded images from the current revision.

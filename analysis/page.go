@@ -116,25 +116,9 @@ func renderPage(ctx context.Context, dir *os.Root, ref PageRef) (PageImage, erro
 	if _, err = file.Seek(0, 0); err != nil {
 		return out, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "pdftoppm", "-f", n, "-l", n, "-singlefile", "-scale-to", "1800", "-png", "-")
-	cmd.Stdin = file
-	cmd.Dir = os.TempDir()
-	pipe, err := cmd.StdoutPipe()
+	data, err := renderPDFPage(ctx, file, ref.Page)
 	if err != nil {
 		return out, err
-	}
-	if err = cmd.Start(); err != nil {
-		return out, fmt.Errorf("render PDF page with Poppler (pdftoppm): %w", err)
-	}
-	data, readErr := io.ReadAll(io.LimitReader(pipe, maxPageBytes+1))
-	if readErr != nil || len(data) > maxPageBytes {
-		cancel()
-	}
-	err = cmd.Wait()
-	if err != nil || readErr != nil || !validPNG(data) {
-		return out, fmt.Errorf("cannot render PDF page %d: %w", ref.Page, errors.Join(err, readErr, ctx.Err(), errors.New("expected a bounded PNG")))
 	}
 	out.PNG, out.SHA = data, digest(data)
 	if err = workspace.Publish(dir, out.Path, data, false); err != nil {
@@ -144,6 +128,31 @@ func renderPage(ctx context.Context, dir *os.Root, ref PageRef) (PageImage, erro
 		return out, err
 	}
 	return out, nil
+}
+
+func renderPDFPage(ctx context.Context, file io.Reader, page int) ([]byte, error) {
+	n := strconv.Itoa(page)
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "pdftoppm", "-f", n, "-l", n, "-singlefile", "-scale-to", "1800", "-png", "-")
+	cmd.Stdin = file
+	cmd.Dir = os.TempDir()
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err = cmd.Start(); err != nil {
+		return nil, fmt.Errorf("render PDF page with Poppler (pdftoppm): %w", err)
+	}
+	data, readErr := io.ReadAll(io.LimitReader(pipe, maxPageBytes+1))
+	if readErr != nil || len(data) > maxPageBytes {
+		cancel()
+	}
+	err = cmd.Wait()
+	if err != nil || readErr != nil || !validPNG(data) {
+		return nil, fmt.Errorf("cannot render PDF page %d: %w", page, errors.Join(err, readErr, ctx.Err(), errors.New("expected a bounded PNG")))
+	}
+	return data, nil
 }
 
 func validPNG(data []byte) bool {

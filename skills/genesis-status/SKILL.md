@@ -5,7 +5,7 @@ description: Inspect a Genesis workspace, report revision coverage and missing w
 
 Use the status or plan action in genesis.skills.json, or run `genesis status --json` and `genesis plan --json`. Add `--workspace NAME` outside the folder. Both work offline.
 
-Check `crosscheck_mode`. The default is `off`. A stored report or a stopped audit is separate from pending work. For a requested audit, preview `genesis plan --crosscheck strict` or `--crosscheck adaptive`. Both estimate full scan input. `genesis knowledge crosscheck --mode adaptive --plan` shows planned and full batches at one group size without a generative provider. Check `genesis project sqlite --status --json` for Markdown coverage.
+Use `genesis plan --until structure` to estimate section preparation separately from knowledge extraction and approval. Check `genesis project sqlite --status --json` for Markdown coverage.
 
 Check `reconcile_enabled` for the plan and `reconcile` for an existing report. A default plan can be ready without a comparison. Only for a requested full comparison preview `genesis plan --reconcile` (plan action input `reconcile: true`). The default status and any ongoing or stopped run describe different things.
 
@@ -15,4 +15,4 @@ Press b to toggle the per-document map and active worker list. In a scaled map, 
 
 When monitoring from an agent, use a bounded observation or repeated status calls. Report the stage and validated batches including reused batches. A stage percentage applies only to that stage. Separate draft sections from published sections. Check the update time for stale progress. Leave an ongoing process running when closing the watch.
 
-List the current source revision and the latest accepted revision separately. Report skipped sources, stale proposals, missing Markdown, check findings and pending steps. Catalog counts include history. Show active evidence separately. Candidate UUIDs are hints. Input estimates change after proposals, identity decisions and cache hits. Use genesis-process when asked to execute.
+List the current source revision and the latest accepted revision separately. Report skipped sources, stale proposals, missing Markdown and pending steps. Catalog counts include history. Show active evidence separately. Candidate UUIDs are hints. Input estimates change after proposals, identity decisions and cache hits. Use genesis-process when asked to execute.

@@ -118,12 +118,15 @@ func TestGrantsWorkspaceScopeAndActions(t *testing.T) {
 	}
 	hit(t, s, 400, "POST", "workspaces/books/documents?id=book&filename=..%2Ffile.md", "unsafe")
 	hit(t, s, 403, "POST", "workspaces/books/actions", `{"action":"add","input":{"path":"any"}}`)
+	hit(t, s, 403, "POST", "workspaces/books/actions", `{"action":"knowledge.crosscheck"}`)
 	hit(t, s, 403, "POST", "workspaces/books/runs", `{"action":"process","ai":true}`)
 	for _, body := range []string{
 		`{"action":"status","input":{"root":"/etc"}}`,
 		`{"action":"status","input":{"Root":"../test"}}`,
 		`{"action":"project.read","input":{"name":"knowledge","path":"index.md","tex":"other"}}`,
 		`{"action":"process","input":{"workers":33}}`,
+		`{"action":"process","input":{"crosscheck":"strict"}}`,
+		`{"action":"plan","input":{"group_size":10}}`,
 		`{"action":"history","input":{}}`,
 	} {
 		hit(t, s, 400, "POST", "workspaces/books/actions", body)

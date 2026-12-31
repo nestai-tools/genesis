@@ -4,34 +4,6 @@ import (
 	"testing"
 )
 
-func TestCheckCoverageAndDistinctRelations(t *testing.T) {
-	tracker := startProgress(WithProgress(t.Context(), func(Progress) {}), t.TempDir(), false)
-	tracker.stage([]Step{{Action: "knowledge.crosscheck"}})
-	ctx := tracker.task(t.Context(), 0)
-	plan := CheckPlan{
-		Documents:      []CheckDocument{{Blocks: []InputBlock{{Text: "abc"}}}, {Blocks: []InputBlock{{Text: "defg"}}}},
-		Groups:         [][]artifact{{{ID: "a"}, {ID: "b"}}, {{ID: "c"}}},
-		knownRelations: map[relationKey]bool{{"a", "knows", "b"}: true},
-	}
-	report := plan.reporter(ctx)
-	check := func() CheckProgress { return tracker.snapshot.Tasks[0].Check }
-	rel := Finding{Kind: "relation", Artifact: "b", Predicate: "knows", Target: "a"}
-	report(1, plan.Documents[0].Blocks, []Finding{{Kind: "relation", Artifact: "a", Predicate: "knows", Target: "b"}, rel})
-	report(1, []InputBlock{{Text: "def"}}, []Finding{rel, {Kind: "conflict"}})
-	if check().Checked != 0 {
-		t.Fatal("missing last part", check())
-	}
-	report(2, plan.Documents[1].Blocks, nil)
-	report(2, plan.Documents[0].Blocks, nil)
-	if check().Checked != 1 {
-		t.Fatal(check())
-	}
-	report(1, []InputBlock{{Text: "g"}}, []Finding{{Kind: "ambiguous"}})
-	if check() != (CheckProgress{Artifacts: 3, Checked: 3, NewRelations: 1, Findings: 5, Conflicts: 1, Ambiguous: 1}) {
-		t.Fatal(check())
-	}
-}
-
 func TestSnapshotDoesNotAccumulateOrCrossRevisions(t *testing.T) {
 	base := WorkspaceStatus{Documents: []DocumentStatus{
 		{ID: "book", Revision: 2, StructureSHA: "v2"},

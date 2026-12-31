@@ -53,10 +53,6 @@ func stageLabel(action string) string {
 		return "Temporal"
 	case "knowledge.temporal-discovery":
 		return "Time links"
-	case "knowledge.crosscheck":
-		return "Cross-check"
-	case "knowledge.verify":
-		return "Verify"
 	case "knowledge.reconcile":
 		return "Reconcile"
 	case "knowledge.delta":

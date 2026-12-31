@@ -68,11 +68,13 @@ curl -fsS -H "$auth" "$ws/plan"
 curl -fsS -H "$auth" --json '{"action":"project.list"}' "$ws/actions"
 ```
 
+Import przez `POST /workspaces/{ws}/documents` zapisuje oryginał i tekst w `sources/regulamin/content.md`. Zarówno import, jak i odczyt planu działają bez AI.
+
 Profil `grants` korzysta z istniejących definicji, np. z `grantoza2/.genesis/projections/`. Samo utworzenie naboru nie projektuje formularza. Zobacz [stan wdrożenia Grantozy](grantoza.md).
 
 ### Analiza w tle
 
-Do poniższej operacji potrzebny jest również `--allow-ai`. Przykład zleca wyłącznie przygotowanie struktury. Pełny przebieg uzyskasz po usunięciu `"until":"structure"`. Może on automatycznie zatwierdzać propozycje.
+Do poniższej operacji potrzebny jest również `--allow-ai`. Ustawienie `"until":"structure"` zleca podział na sekcje, publikację Markdown i aktualizację SQLite. Użyj `"until":"knowledge"`, żeby przygotować również propozycje do przeglądu. Po usunięciu pola `until` pełny przebieg [obejmie zaległą pracę w całym projekcie](process.md#dodawanie-dokumentów) i automatycznie zatwierdzi bieżące propozycje.
 
 ```bash
 curl -fsS -H "$auth" --json \

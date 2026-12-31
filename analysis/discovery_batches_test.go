@@ -13,7 +13,7 @@ import (
 )
 
 func repairGroup() discoveryGroup {
-	g := discoveryGroup{Stage: "discovery", Via: "x", Labels: map[string]string{"x": "x"}, Findings: []discoveryFinding{}}
+	g := discoveryGroup{Stage: "discovery", Via: "x", Labels: map[string]string{"x": "x"}}
 	for _, id := range []string{"a", "b", "c"} {
 		doc := "one"
 		if id == "c" {

@@ -41,6 +41,12 @@ func extractPDF(path string) (documentExtraction, string, error) {
 		PDFPages:         &PDFPages{PageCount: len(pages), PagesWithoutText: []int{}},
 		Fragments:        make([]SourceFragment, 0, len(pages)),
 	}
+	return pageExtraction(result, pages)
+}
+
+func pageExtraction(result documentExtraction, pages []string) (documentExtraction, string, error) {
+	result.Fragments = make([]SourceFragment, 0, len(pages))
+	result.PagesWithoutText = []int{}
 	var markdown strings.Builder
 	for index, page := range pages {
 		if index > 0 {

@@ -19,7 +19,7 @@ Submit the ordered JSON array with `genesis analyze <id> --stage knowledge --par
 
 ## Review and publication
 
-Report the proposal path and its Markdown preview. Use `genesis knowledge review <change-sha256>` to recheck evidence and identify possible matches. If requested, run genesis-crosscheck before publication. For delegated automatic review and publication, follow genesis-review and let the agent resolve all identities without asking for individual confirmations. Otherwise keep the proposal open until approved. Manual `genesis knowledge accept <change-sha256>` takes `--decisions decisions.json` mapping each incoming UUID to its reviewed target UUID or itself to keep separate. Recheck `knowledge/index.md` and the affected cards. Use genesis-review to inspect or correct decisions later.
+Report the proposal path and its Markdown preview. Use `genesis knowledge review <change-sha256>` to recheck evidence and identify possible matches. For delegated automatic review and publication, follow genesis-review and let the agent resolve all identities without asking for individual confirmations. Otherwise keep the proposal open until approved. Manual `genesis knowledge accept <change-sha256>` takes `--decisions decisions.json` mapping each incoming UUID to its reviewed target UUID or itself to keep separate. Recheck `knowledge/index.md` and the affected cards. Use genesis-review to inspect or correct decisions later.
 
 ## Analysis instructions
 

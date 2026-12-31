@@ -67,7 +67,11 @@ func (t *progressTracker) planDocuments(ctx context.Context, root string, steps 
 		ctx = t.task(ctx, i)
 		if step.Action == "analyze.structure" {
 			plans[i] = &documentBatchPlan{revision: s.rev.Number, sourceSHA: s.rev.SHA256, extractionSHA: s.extractionSHA}
-			reportTotal(ctx, s.sequentialBatches(nil))
+			if process.Until == "structure" && doclingPython() != "" {
+				reportTotal(ctx, 1)
+			} else {
+				reportTotal(ctx, s.sequentialBatches(nil))
+			}
 			return nil
 		}
 		opt := Options{ID: step.ID, Stage: "knowledge", Settings: process.Settings}

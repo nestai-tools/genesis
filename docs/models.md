@@ -1,12 +1,60 @@
 # Modele AI dla etapów Genesis
 
-`genesis ai models` wyświetla modele i poziomy rozumowania dla obu dostawców. Działa lokalnie. Bez wskazania workspace i poza zainicjalizowanym katalogiem pokazuje ustawienia wbudowane w program. Z poziomu workspace odczytuje też jego konfigurację. To zestawienie ustawień. Dostęp do modelu zależy od konta i wersji CLI.
+`genesis ai models` wyświetla modele i poziomy rozumowania dla wszystkich dostawców. Działa lokalnie. Bez wskazania workspace i poza zainicjalizowanym katalogiem pokazuje ustawienia wbudowane w program. Z poziomu workspace odczytuje też jego konfigurację. To zestawienie ustawień. Dostęp do modelu zależy od konta i konfiguracji dostawcy.
 
 ```bash
 genesis ai models
 genesis ai models --provider codex
 genesis ai models --provider claude --json
+genesis ai models --provider api
 ```
+
+## Własny serwer API
+
+Dostawca `api` łączy się bezpośrednio z serwerem zgodnym z Chat Completions.
+Jeśli masz już własny serwer w Grantozie, wskaż jej katalog główny.
+
+```bash
+genesis ai connect --grantoza /sciezka/do/grantoza
+genesis ai status --provider api
+genesis ai test --provider api --effort low
+```
+
+Podczas łączenia Genesis sprawdza katalog `GET /models`. Wybiera jedyny dostępny model.
+Jeżeli serwer udostępnia kilka modeli, dodaj do `connect` opcję `--model <id>`.
+W katalogu konfiguracji użytkownika Genesis powstaje `api.json` ze ścieżką
+do Grantozy, skrótem adresu i nazwą modelu. Przy uruchomieniu Genesis odczytuje
+adres z `.panel/model-api.json` i pasujący klucz z `.panel/.env`. Po zmianie
+klucza wystarczy uruchomić kolejne polecenie. Zmiana adresu wymaga ponownego
+`connect`. Panel Grantozy może przekazać powiązanie bezpośrednio na czas
+konkretnego zadania. Klucz pozostaje w konfiguracji Grantozy.
+
+Bez Grantozy ustaw w środowisku `GENESIS_API_BASE_URL` (np. `http://localhost:8000/v1`),
+`GENESIS_API_KEY` i `GENESIS_API_MODEL`. Do przekazania klucza użyj menedżera
+sekretów. Ustawienie adresu lub klucza w środowisku wybiera tę konfigurację dla CLI.
+Wymagane są wtedy oba. Poza localhost i prywatnymi adresami IP wymagany jest HTTPS.
+Używaj HTTP wyłącznie w zaufanej sieci. Genesis odrzuca przekierowania.
+
+`status` sprawdza lokalną konfigurację, a `test` wysyła krótkie sztuczne zadanie.
+Po połączeniu wybierasz dostawcę dla konkretnego uruchomienia lub ustawiasz
+`genesis setup --mode ai --provider api --language pl` dla nowych projektów.
+
+```bash
+genesis process --provider api --until structure --workers 1 --effort high
+genesis ask "Jaki jest termin zgłoszeń?" --markdown --provider api --effort low
+```
+
+Wszystkie etapy używają wybranego modelu API, chyba że podasz inny przez
+`--model` lub w `genesis.models.json`. Domyślnie serwer dobiera poziom rozumowania.
+Jawna opcja `--effort` ustawia `reasoning_effort`. Dla Mistral 5 Nano wybierz
+`low`, `high` albo `max`. Ustawienie liczby równoległych zadań zależy od zasobów serwera.
+
+Genesis wysyła do `POST /chat/completions` instrukcję, schemat JSON i treść zadania.
+Odczyt obrazów stron wymaga modelu obsługującego obrazy. Genesis sprawdza wynik
+przed zapisem. Odpowiedź ucięta przez serwer lub próba wywołania narzędzia kończy
+się błędem. W razie problemu dostawca pozostaje ten sam.
+
+## Wbudowane profile CLI
 
 | Etap | Codex CLI | Claude Code |
 | --- | --- | --- |
@@ -21,8 +69,7 @@ genesis ai models --provider claude --json
 | Spójność semantyczna odpowiedzi (`instance.validate`) | gpt-6.3-astra · medium | opus · medium |
 | Wykrywanie ulepszeń (`refine.discover`) | gpt-6.2-sol · medium | sonnet · medium |
 | Niezależna weryfikacja (`refine.review`) | gpt-6.3-astra · medium | opus · medium |
-| Kontrola między dokumentami (`knowledge.crosscheck`) | gpt-6.2-sol · medium | haiku · default |
-| Weryfikacja uzupełnień i decyzje o tożsamości (`knowledge.verify`, `knowledge.review`) | gpt-6.3-astra · medium | opus · medium |
+| Decyzje o tożsamości (`knowledge.review`) i zapasowy model dla Relation Discovery (`knowledge.verify`) | gpt-6.3-astra · medium | opus · medium |
 | Zmiany między wydaniami, odkrywanie relacji, chronologia (`knowledge.delta`, `knowledge.discover`, `knowledge.temporal`, `knowledge.temporal-discovery`) | gpt-6.2-sol · medium | sonnet · medium |
 | Uzgadnianie twierdzeń (`knowledge.reconcile`) | gpt-6.3-astra · medium | opus · medium |
 | Odpowiedź (`ask`) | gpt-6.2-sol · medium | sonnet · medium |
@@ -35,11 +82,11 @@ Są to ustawienia startowe. Warianty Claude używają [aliasów Claude Code](htt
 
 Do automatycznej publikacji odsyłaczy potrzebny jest również [lokalny rejestr jakości](refinement.md#rejestr-jakości-modeli). Sama konfiguracja etapu pozwala wybrać model do analizy.
 
-Źródłem konfiguracji wbudowanej jest [ai/models.json](../ai/models.json). Można dodać w katalogu workspace plik `genesis.models.json` z wybranymi etapami. Każdy zmieniany wpis zawiera oba pola `model` i `effort`. Przykład zmienia wyłącznie kontrolę między dokumentami dla Claude.
+Źródłem konfiguracji wbudowanej jest [ai/models.json](../ai/models.json). Można dodać w katalogu workspace plik `genesis.models.json` z wybranymi etapami. Każdy zmieniany wpis zawiera oba pola `model` i `effort`. Przykład zmienia model przeglądu tożsamości dla Claude.
 
 ```json
 {
-  "knowledge.crosscheck": {
+  "knowledge.review": {
     "claude": {"model": "sonnet", "effort": "medium"}
   }
 }
@@ -52,7 +99,7 @@ Od najwyższego priorytetu obowiązują kolejno
 3. Konkretny model przypięty w `genesis.init.json` w polu `ai.model` dla `ai.provider` wraz z jego poziomem `ai.effort`. Ogólne `"model": "default"` pozwala używać ustawień etapów.
 4. Ustawienia wbudowane.
 
-Dostawcę wybiera `--provider` lub `ai.provider`. Pole `ai.language` ustala język. W pliku etapów dozwolone wartości `effort` to `default`, `low`, `medium`, `high` i `xhigh`. Genesis wczytuje listę przy starcie komendy. Zmiana pliku w trakcie pracy dotyczy kolejnego uruchomienia. Model określony dla etapu obejmuje też jego wewnętrzne rundy i recenzje. `knowledge.verify` jest osobnym etapem.
+Dostawcę wybiera `--provider` lub `ai.provider`. Pole `ai.language` ustala język. W pliku etapów dozwolone wartości `effort` to `default`, `low`, `medium`, `high` i `xhigh`. Dostawca `api` obsługuje również `max`. Genesis wczytuje listę przy starcie komendy. Zmiana pliku w trakcie pracy dotyczy kolejnego uruchomienia. Model określony dla etapu obejmuje też jego wewnętrzne rundy i recenzje. Profil `knowledge.verify` dostarcza zapasowy model dla `--discovery-fallback`.
 
 `process` i samodzielne polecenia używają tych samych profili. `status --watch` pokazuje ustawienia aktywnego etapu, jeśli zapisał je uruchomiony proces i pozwala na to szerokość terminala. `ai.models` udostępnia zestawienie hostowi przez `genesis.Invoke`. Własny host może przekazać pary ustawień i funkcji generowania przez `Input.Providers` razem z główną funkcją generowania.
 
@@ -85,18 +132,3 @@ Zatrzymaj przyjmowanie nowych zadań w `status --watch` i zaczekaj, aż aktywne 
 Wznów `genesis process --provider codex` z dotychczasowym językiem i podziałem partii. Ustawienie dotyczy grupowej ekstrakcji. Działa tylko przy zgodności docelowego modelu i poziomu rozumowania. Dostawca i język muszą być wspólne. Podanie innego modelu lub poziomu rozumowania w CLI wyłącza to ustawienie.
 
 Genesis najpierw sprawdza zapis bieżącego profilu. Następnie odtwarza identyfikator zadania dla poprzedniego profilu z tego samego dokumentu, wydania, instrukcji, schematu, kontekstu i odwołań do stron. Ponownie sprawdza poprawność odpowiedzi i cytatów. Brak zapisu oznacza zlecenie pracy bieżącemu profilowi. Uszkodzony zapis zatrzymuje wznowienie. W [metadanych przebiegu](GenesisSchemas/run/README.md) pole `reused_from` wskazuje oryginalny model i numery odzyskanych partii. Po zakończeniu ekstrakcji można usunąć ustawienie `reuse_from`.
-
-## Wznowienie Cross-check po zmianie modelu
-
-Przypisanie modelu do `knowledge.crosscheck`, `knowledge.verify` lub `knowledge.reconcile` nie włącza tych etapów. [Cross-check](process.md#opcjonalny-cross-check) i [Reconcile](process.md#opcjonalny-reconcile) można włączać niezależnie.
-
-Zwykły przebieg wykorzystuje zwalidowane wyniki dla bieżącego modelu i poziomu rozumowania. W kontrolowanym wznowieniu można jawnie dopuścić inny profil tego samego dostawcy i języka.
-
-```bash
-genesis knowledge crosscheck --mode adaptive --plan
-genesis knowledge crosscheck --mode adaptive --auto \
-  --provider codex --model gpt-6.2-sol --effort medium --workers 8 \
-  --reuse-from default:medium
-```
-
-Genesis najpierw sprawdza bieżący profil, a następnie wskazane profile w kolejności po przecinku. Dla każdej partii odtwarza klucz z dokładnego wejścia, instrukcji, schematu oraz wcześniejszych ustawień. Ponownie waliduje zapisane odpowiedzi i zachowuje podział trudnych partii. Wyniki pozostają w oryginalnej pamięci podręcznej. `coverage.model` identyfikuje model nowych wywołań, a `coverage.reuse_from` zawiera dopuszczone wcześniejsze ustawienia. Licznik `reused` oznacza całe partie odtworzone z pamięci. Przy niezależnym porównaniu modeli pomiń `--reuse-from`.

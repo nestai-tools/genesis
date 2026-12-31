@@ -52,6 +52,7 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 		"docker_engine":       func(c context.Context) bool { return system.DockerReady(c) == nil },
 		"compose":             func(c context.Context) bool { return system.DockerCompose(c) == nil },
 		"codex_login":         func(c context.Context) bool { s, err := ai.Status(c, "codex"); return err == nil && s.LoggedIn },
+		"api_login":           func(c context.Context) bool { s, err := ai.Status(c, "api"); return err == nil && s.LoggedIn },
 		"claude_login":        func(c context.Context) bool { s, err := ai.Status(c, "claude"); return err == nil && s.LoggedIn },
 		"neo4j":               func(c context.Context) bool { return indexes.Check(c, "neo4j") },
 	}
@@ -73,7 +74,7 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 	graph := checks["neo4j"]
 	d.Capabilities = map[string]bool{
 		"core": core, "pdf_pages": checks["pdftoppm"], "pdf": core && checks["pdftotext"] && checks["pdfimages"], "doc": core && checks["wvWare"],
-		"ai": checks["codex_login"] || checks["claude_login"], "graph": graph,
+		"ai": checks["codex_login"] || checks["claude_login"] || checks["api_login"], "graph": graph,
 		"sqlite": checks["sqlite_fts5_trigram"], "ripgrep": checks["rg"],
 		"services": checks["docker_engine"] && checks["compose"], "full": core && provider && graph,
 	}
@@ -95,7 +96,9 @@ func Doctor(ctx context.Context) (Diagnosis, error) {
 		suggest("For legacy DOC, install wvWare or convert to DOCX.")
 	}
 	if !provider {
-		if d.Config.Provider == "claude" {
+		if d.Config.Provider == "api" {
+			suggest("Connect the API with genesis ai connect --grantoza <directory> or configure GENESIS_API_BASE_URL, GENESIS_API_KEY and GENESIS_API_MODEL.")
+		} else if d.Config.Provider == "claude" {
 			suggest("For AI, install Claude Code and run claude auth login.")
 		} else {
 			suggest("For AI, install Codex CLI and run codex login.")

@@ -3,9 +3,7 @@ package analysis
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
@@ -37,6 +35,8 @@ type RelationDecision struct {
 func (p Inference) verdict() string {
 	return p.History[len(p.History)-1].Decision
 }
+
+type relationKey struct{ subject, predicate, target string }
 
 func (p PremiseRelation) key() relationKey {
 	return relationKey{p.Subject, normalizeQuery(p.Predicate), p.Target}
@@ -115,10 +115,6 @@ func (p PremiseRelation) support(via string, facts []Fact) ([]*Citation, error) 
 	return nil, validationIssue("inference requires both endpoints supported across different documents")
 }
 
-type discoveryFinding struct {
-	Document string `json:"document_id"`
-	Finding
-}
 type discoveryGroup struct {
 	usedFallback bool
 	refs         *localRefs
@@ -130,7 +126,6 @@ type discoveryGroup struct {
 	Labels       map[string]string  `json:"labels,omitempty"`
 	Premises     []Fact             `json:"premises"`
 	Existing     []Fact             `json:"existing,omitempty"`
-	Findings     []discoveryFinding `json:"crosscheck"`
 	Proposals    []Inference        `json:"proposals,omitempty"`
 }
 
@@ -189,46 +184,6 @@ func (g discoveryGroup) payload(refs *localRefs, includeContext bool) ([]byte, e
 	return json.Marshal(payload)
 }
 
-func (v *View) findings(dir *os.Root, check string) (map[string][]discoveryFinding, error) {
-	if check == "" {
-		return nil, nil
-	}
-	data, err := wire.Read(dir, "knowledge/crosschecks/"+check+"/report.gfb")
-	if err != nil {
-		return nil, err
-	}
-	var report struct {
-		Schema  string
-		Answers []CheckAnswer
-	}
-	if digest(data) != check || wire.Decode(data, &report) != nil || report.Schema != "genesis.crosscheck/v1" {
-		return nil, fmt.Errorf("invalid discovery cross-check")
-	}
-	// The cross-check precedes identity decisions. Translate its incoming
-	// references to the accepted identities before exposing them to the model.
-	ids := map[string]string{}
-	for _, n := range v.Entities {
-		for _, note := range n.Reviews {
-			ids[note.Incoming] = note.Target
-		}
-	}
-	index := map[string][]discoveryFinding{}
-	for _, a := range report.Answers {
-		for _, f := range a.Findings {
-			if id := ids[f.Artifact]; id != "" {
-				f.Artifact = id
-			}
-			if id := ids[f.Target]; id != "" {
-				f.Target = id
-			}
-			if f.Kind == "conflict" || f.Kind == "ambiguous" || f.Kind == "relation" || f.Kind == "assertion" {
-				index[f.Artifact] = append(index[f.Artifact], discoveryFinding{a.Document, f})
-			}
-		}
-	}
-	return index, nil
-}
-
 // Keep whole quotations intact. Very long quotations get their own window.
 func premiseWindows(rows []Fact) [][]Fact {
 	var windows [][]Fact
@@ -250,8 +205,7 @@ func premiseWindows(rows []Fact) [][]Fact {
 
 // Cross windows rather than individual artifact pairs. Every pair of
 // adjacent edges from distinct documents shares at least one window.
-func (v *View) eachDiscoveryGroup(ctx context.Context, dir *os.Root, crosscheck string, yield func(discoveryGroup)) error {
-	var findings map[string][]discoveryFinding
+func (v *View) eachDiscoveryGroup(ctx context.Context, yield func(discoveryGroup)) error {
 	for _, n := range v.Entities {
 		byDoc := map[string][]Fact{}
 		for _, f := range v.Rows[n.ID] {
@@ -282,15 +236,8 @@ func (v *View) eachDiscoveryGroup(ctx context.Context, dir *os.Root, crosscheck 
 							id := neighbor(f, n.ID)
 							labels[id] = v.ByID[id].Label
 						}
-						if findings == nil && crosscheck != "" {
-							var err error
-							findings, err = v.findings(dir, crosscheck)
-							if err != nil {
-								return err
-							}
-						}
-						group := discoveryGroup{Stage: "discovery", Via: n.ID, Labels: labels, Premises: facts, Findings: []discoveryFinding{}}
-						group.addContext(v, findings)
+						group := discoveryGroup{Stage: "discovery", Via: n.ID, Labels: labels, Premises: facts}
+						group.addContext(v)
 						yield(group)
 					}
 				}
@@ -300,26 +247,8 @@ func (v *View) eachDiscoveryGroup(ctx context.Context, dir *os.Root, crosscheck 
 	return nil
 }
 
-func (g *discoveryGroup) addContext(v *View, findings map[string][]discoveryFinding) {
-	// Preserve ambiguity, contradictions and explicit links. Auxiliary
-	// assertions only accompany premises from their own source block.
-	blocks := map[string]map[int]bool{}
-	for _, f := range g.Premises {
-		c := f.Source
-		if blocks[c.DocumentID] == nil {
-			blocks[c.DocumentID] = map[int]bool{}
-		}
-		blocks[c.DocumentID][c.Block] = true
-	}
+func (g *discoveryGroup) addContext(v *View) {
 	for _, id := range slices.Sorted(maps.Keys(g.Labels)) {
-		for _, f := range findings[id] {
-			if f.Kind == "assertion" && !blocks[f.Document][f.Block] {
-				continue
-			}
-			if f.Target == "" || g.Labels[f.Target] != "" {
-				g.Findings = append(g.Findings, f)
-			}
-		}
 		if id == g.Via {
 			continue
 		}
@@ -334,11 +263,6 @@ func (g *discoveryGroup) addContext(v *View, findings map[string][]discoveryFind
 func (g discoveryGroup) direct(p PremiseRelation) bool {
 	for _, f := range g.Existing {
 		if f.Kind == "relation" && !f.Source.Archived && f.Subject == p.Subject && f.Target == p.Target && normalizeQuery(f.Predicate) == p.key().predicate {
-			return true
-		}
-	}
-	for _, f := range g.Findings {
-		if f.Kind == "relation" && f.Artifact == p.Subject && f.Target == p.Target && normalizeQuery(f.Predicate) == p.key().predicate {
 			return true
 		}
 	}

@@ -314,7 +314,7 @@ func (s *source) prepareProposal(d *delta, result Result, dry bool, amendment *a
 			return Result{}, err
 		}
 		files["knowledge/superseded/"+amendment.Previous+".gfb"] = raw
-		files[result.Index] = append(files[result.Index], []byte(fmt.Sprintf("\n## Historia korekty\n\n[Poprzednia propozycja](../%s/index.md) · [Raport](../../crosschecks/%s/index.md) · [Zastosowane zmiany](../../superseded/%s.gfb)\n", amendment.Previous, amendment.Patch.Report, amendment.Previous))...)
+		files[result.Index] = append(files[result.Index], []byte(fmt.Sprintf("\n## Historia korekty\n\n[Poprzednia propozycja](../%s/index.md) · [Zastosowane zmiany](../../superseded/%s.gfb)\n", amendment.Previous, amendment.Previous))...)
 	}
 	if err := navigation(s.dir, files); err != nil {
 		return Result{}, err

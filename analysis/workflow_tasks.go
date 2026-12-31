@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/nestai-tools/genesis/docs/GenesisSchemas"
@@ -19,7 +17,6 @@ import (
 type WorkflowOptions struct {
 	retryCheck        *timeRetryCheck
 	DiscoveryFallback *StageProvider
-	checkPrior        []Settings
 	Settings
 	Workers int
 	Ticket  string
@@ -110,106 +107,7 @@ type workflowBatch struct {
 	recoverInvalid func([]byte) error
 	adaptive       bool
 	block          int
-	part           *tablePart
 	split          func() (workflowBatch, workflowBatch)
-}
-
-// Each root owns one output slice. When a window is split, its children
-// append in source order. No lexical hint can exclude a block or artifact.
-func checkBatch(doc CheckDocument, answer CheckAnswer, group []artifact, blocks []InputBlock, targets map[string]bool, dst *[]Finding, adaptive bool, report checkReporter) workflowBatch {
-	return checkWindow(doc, answer, group, blocks, targets, dst, adaptive, nil, report)
-}
-
-func checkWindow(doc CheckDocument, answer CheckAnswer, group []artifact, blocks []InputBlock, targets map[string]bool, dst *[]Finding, adaptive bool, rows *rowRange, report checkReporter) workflowBatch {
-	data := struct {
-		Document  string       `json:"document"`
-		Artifacts any          `json:"artifacts"`
-		Blocks    []InputBlock `json:"blocks"`
-		Table     *tablePart   `json:"table_part,omitempty"`
-	}{doc.ID, group, blocks, nil}
-	var local map[string]string
-	if answer.compact {
-		local = map[string]string{}
-		cards := make([]map[string]any, len(group))
-		for i, a := range group {
-			key := strconv.Itoa(i + 1)
-			local[key] = a.ID
-			cards[i] = map[string]any{"id": key, "type": a.Type, "label": a.Label, "aliases": a.Aliases, "description": a.Description}
-		}
-		data.Artifacts = cards
-	}
-	if rows != nil {
-		b := blocks[0]
-		b.Text = b.Text[rows.table.offsets[rows.start]:rows.table.offsets[rows.end]]
-		data.Blocks = []InputBlock{b}
-		data.Table = rows.part()
-	}
-	b := workflowBatch{input: data, cacheScope: "check-v2/" + doc.ID + "/" + doc.SourceSHA + "/" + doc.StructureSHA + "/" + strings.Join(answer.Artifacts, ","), adaptive: adaptive, block: blocks[0].ID, part: data.Table, apply: func(raw []byte) error {
-		var out struct{ Findings []Finding }
-		if err := wire.Decode(raw, &out); err != nil {
-			return err
-		}
-		if local != nil {
-			for i, f := range out.Findings {
-				if local[f.Artifact] == "" || f.Target != "" && local[f.Target] == "" {
-					return errors.New("unknown local artifact id")
-				}
-				out.Findings[i].Artifact = local[f.Artifact]
-				out.Findings[i].Target = local[f.Target]
-			}
-		}
-		for _, f := range out.Findings {
-			if f.Block < blocks[0].ID || f.Block > blocks[len(blocks)-1].ID {
-				return fmt.Errorf("finding outside assigned blocks")
-			}
-			if data.Table != nil && !strings.Contains(data.Blocks[0].Text, f.Quote) {
-				return fmt.Errorf("finding outside assigned rows")
-			}
-		}
-		one := answer
-		one.Findings = out.Findings
-		if err := validateFindings(one, doc, targets); err != nil {
-			return err
-		}
-		// Deferred left-hand leaves can finish after their right siblings.
-		at := len(*dst)
-		for at > 0 {
-			f := (*dst)[at-1]
-			if f.Block < blocks[0].ID || f.Block == blocks[0].ID && (data.Table == nil || strings.Index(blocks[0].Text, f.Quote) < rows.table.offsets[rows.start]) {
-				break
-			}
-			at--
-		}
-		*dst = slices.Insert(*dst, at, out.Findings...)
-		if report != nil {
-			report(answer.Group, data.Blocks, out.Findings)
-		}
-		return nil
-	}}
-	if adaptive && len(blocks) > 1 {
-		b.split = func() (workflowBatch, workflowBatch) {
-			mid := len(blocks) / 2
-			return checkBatch(doc, answer, group, blocks[:mid], targets, dst, true, report), checkBatch(doc, answer, group, blocks[mid:], targets, dst, true, report)
-		}
-	} else if adaptive {
-		// Avoid multiplying every cross-check window by the number of rows.
-		// Subdivide a single table only after a failed full-block request.
-		if rows == nil {
-			if t := parseTable(blocks[0].Text); t != nil {
-				rows = &rowRange{t, 0, len(t.offsets) - 1}
-			}
-		}
-		if rows != nil && rows.end-rows.start > 1 {
-			b.split = func() (workflowBatch, workflowBatch) {
-				mid := (rows.start + rows.end) / 2
-				part := func(start, end int) workflowBatch {
-					return checkWindow(doc, answer, group, blocks, targets, dst, true, &rowRange{rows.table, start, end}, report)
-				}
-				return part(rows.start, mid), part(mid, rows.end)
-			}
-		}
-	}
-	return b
 }
 
 func exchanges(ctx context.Context, root, stage, snapshot string, opt WorkflowOptions, generate Generate, batches []workflowBatch) (*Task, error) {
@@ -251,8 +149,6 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		name = "genesis-" + stage
 	} else if strings.HasPrefix(stage, "schema-") {
 		name = "genesis-schema"
-	} else if stage == "crosscheck-review" {
-		name = "genesis-crosscheck"
 	} else if stage == "knowledge-delta" {
 		name = "genesis-delta"
 	} else if stage == "discovery" || stage == "discovery-review" {
@@ -301,9 +197,6 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 		}
 	}
 	r := run{Stage: stage, Settings: opt.Settings, SkillSHA: digest([]byte(skill)), SchemaSHA: digest(schema)}
-	if stage == "crosscheck" || stage == "crosscheck-review" {
-		r.SkillSHA = digest([]byte(instructions))
-	}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
@@ -374,7 +267,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			if b.local {
 				return true, nil
 			}
-			setLocation(ctx, b.block, b.part)
+			setLocation(ctx, b.block, nil)
 			scope := snapshot
 			if b.cacheScope != "" {
 				scope = b.cacheScope
@@ -436,17 +329,6 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			}
 			if stage == "temporal-discovery-review" {
 				task = guideTimeReview(task, b.input.(timeGroup))
-			}
-			if stage == "crosscheck" {
-				for _, settings := range opt.checkPrior {
-					prev := r
-					prev.Settings = settings
-					other, err := makeTask(b.input, prev, schema, instructions, scope)
-					if err != nil {
-						return false, err
-					}
-					prior = append(prior, other.Ticket)
-				}
 			}
 			var recovery *batchRecovery
 			if scan, ok := b.input.(scanInput); ok && stage == "schema-discovery" {
@@ -527,161 +409,4 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 	}
 	opt.Ticket = o.Ticket
 	return nil, nil
-}
-
-// AutoCrosscheck runs one review even if a prior report already satisfies
-// Process. Only a complete, validated report is published. No findings are applied.
-func AutoCrosscheck(ctx context.Context, root string, opt CheckOptions, settings Settings, generate Generate) (CheckResult, error) {
-	if generate == nil || opt.Ticket != "" || len(opt.Answer) != 0 {
-		return CheckResult{}, errors.New("automatic cross-check requires a provider without a ticket or answer")
-	}
-	if opt.Mode != "" && opt.Mode != "strict" && opt.Mode != "adaptive" || opt.GroupSize < 0 || opt.GroupSize > 100 {
-		return CheckResult{}, errors.New("expected strict or adaptive cross-check and group size 1..100")
-	}
-	flow := WorkflowOptions{Settings: settings, Workers: opt.Workers}
-	if err := flow.defaults(root, generate); err != nil {
-		return CheckResult{}, err
-	}
-	if opt.ReuseFrom != "" {
-		for _, spec := range strings.Split(opt.ReuseFrom, ",") {
-			model, effort, ok := strings.Cut(strings.TrimSpace(spec), ":")
-			if !ok || blank(model) || blank(effort) || strings.Contains(effort, ":") {
-				return CheckResult{}, errors.New("expected reuse-from model:effort")
-			}
-			prev := flow.Settings
-			prev.Model, prev.Effort = model, effort
-			if effort == "default" {
-				prev.Effort = ""
-			}
-			if prev != flow.Settings && !slices.Contains(flow.checkPrior, prev) {
-				flow.checkPrior = append(flow.checkPrior, prev)
-			}
-		}
-	}
-	tracker, err := beginProgress(ctx, root, "step")
-	if err != nil {
-		return CheckResult{}, err
-	}
-	tracker.snapshot.Workers = flow.Workers
-	tracker.model(flow.Settings)
-	tracker.stage([]Step{{Action: "knowledge.crosscheck"}})
-	ctx = tracker.task(ctx, 0)
-	phase := "failed"
-	defer func() { tracker.close(phase) }()
-	// Match the 64 kB windows of --plan in strict mode as well.
-	options := ProcessOptions{WorkflowOptions: flow, GroupSize: opt.GroupSize, Crosscheck: opt.Mode, AdaptiveBatching: true}
-	result, _, err := runChecks(ctx, root, options, limitCalls(generate, flow.Workers))
-	switch {
-	case err == nil:
-		phase = "complete"
-		reportTask(ctx, func(p *TaskProgress) { p.Finished = true })
-	case errors.Is(err, context.Canceled):
-		phase = "stopped"
-	case errors.Is(err, ErrBlocked):
-		phase = "blocked"
-	}
-	return result, err
-}
-
-func runChecks(ctx context.Context, root string, opt ProcessOptions, generate Generate) (CheckResult, *Task, error) {
-	options := CheckOptions{Mode: opt.Crosscheck, GroupSize: opt.GroupSize, Workers: opt.Workers}
-	res, err := Crosscheck(ctx, root, options)
-	if err != nil {
-		return res, nil, err
-	}
-	p := res.Plan
-	targets := p.targets()
-	report := p.reporter(ctx)
-	window := 16000
-	if opt.AdaptiveBatching {
-		window = checkWindowBytes
-	}
-	answers := make([]CheckAnswer, len(p.Jobs))
-	type part struct {
-		job      int
-		findings []Finding
-	}
-	var parts []*part
-	var batches []workflowBatch
-	for i, j := range p.Jobs {
-		doc := p.Documents[i%len(p.Documents)]
-		group := p.Groups[j.Group-1]
-		answer := CheckAnswer{Group: j.Group, Document: j.Document, Findings: []Finding{}}
-		for _, a := range group {
-			answer.Artifacts = append(answer.Artifacts, a.ID)
-		}
-		for n := range p.sectionCount(doc) {
-			answer.Sections = append(answer.Sections, n+1)
-		}
-		answers[i] = answer
-		if p.Mode == "adaptive" {
-			continue
-		}
-		for start := 0; start < len(doc.Blocks); {
-			end, size := start, 0
-			for end < len(doc.Blocks) && size < window {
-				n := len(doc.Blocks[end].Text)
-				if opt.AdaptiveBatching && end > start && size+n > window {
-					break
-				}
-				size += n
-				end++
-			}
-			dst := &part{job: i}
-			parts = append(parts, dst)
-			batches = append(batches, checkBatch(doc, answer, group, doc.Blocks[start:end], targets, &dst.findings, opt.AdaptiveBatching, report))
-			start = end
-		}
-	}
-	var selected [][]Finding
-	type slot struct{ doc, id string }
-	jobs := map[slot]int{}
-	if p.Mode == "adaptive" {
-		docs := map[string]CheckDocument{}
-		for _, doc := range p.Documents {
-			docs[doc.ID] = doc
-		}
-		arts := map[string]artifact{}
-		for i, a := range answers {
-			for _, item := range p.Groups[a.Group-1] {
-				arts[item.ID] = item
-				jobs[slot{a.Document, item.ID}] = i
-			}
-		}
-		selected = make([][]Finding, len(p.Windows))
-		for i, w := range p.Windows {
-			doc := docs[w.Document]
-			group := make([]artifact, len(w.Artifacts))
-			for k, id := range w.Artifacts {
-				group[k] = arts[id]
-			}
-			answer := CheckAnswer{Group: i + 1, Document: w.Document, Artifacts: w.Artifacts, compact: true}
-			batches = append(batches, checkBatch(doc, answer, group, doc.Blocks[w.First-1:w.Last], targets, &selected[i], true, report))
-		}
-	}
-	pending, err := exchanges(ctx, root, "crosscheck", res.Ticket, opt.WorkflowOptions, generate, batches)
-	if err != nil || pending != nil {
-		return res, pending, err
-	}
-	for i, findings := range selected {
-		for _, f := range findings {
-			a := &answers[jobs[slot{p.Windows[i].Document, f.Artifact}]]
-			a.Findings = append(a.Findings, f)
-		}
-	}
-	for _, part := range parts {
-		a := &answers[part.job]
-		a.Findings = append(a.Findings, part.findings...)
-	}
-	if generate != nil {
-		options.model = &opt.Settings
-		options.prior = opt.checkPrior
-	}
-	options.Ticket = res.Ticket
-	options.Answer, err = wire.Marshal(answers)
-	if err != nil {
-		return res, nil, err
-	}
-	res, err = Crosscheck(ctx, root, options)
-	return res, nil, err
 }

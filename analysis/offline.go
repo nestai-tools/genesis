@@ -106,7 +106,7 @@ func unavailable(ctx context.Context, err error) bool {
 }
 
 // Only automatic refreshes may be deferred. Explicit indexing, graph
-// traversal, adaptive audits and published SDK adapters remain strict.
+// traversal and published SDK adapters remain strict.
 func refreshOptional(ctx context.Context, root string, track bool) (IndexResult, error) {
 	backend, pending, err := IndexTarget(root)
 	if err != nil || backend == "" {

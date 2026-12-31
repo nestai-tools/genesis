@@ -70,7 +70,7 @@ func Init(directory string) (string, error) {
 		return "", err
 	}
 	var paths []string
-	if err := installSkills(root, &paths, head == ""); err != nil {
+	if err := r.installSkills(&paths, head == ""); err != nil {
 		return root, err
 	}
 	if head == "" {

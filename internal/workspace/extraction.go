@@ -28,6 +28,7 @@ type documentExtraction struct {
 	*PDFPages
 	Fragments    []SourceFragment `json:"fragments"`
 	PDFFragments []SourceFragment `json:"pdf_fragments,omitempty"`
+	OCR          []OCRPage        `json:"ocr,omitempty"`
 }
 
 type textSection struct {
@@ -48,7 +49,7 @@ func prepareRevision(staging, input string, rev DocumentRevision, images int) er
 	if err != nil {
 		return fmt.Errorf("%s: %w", filepath.Base(input), err)
 	}
-	if format != "pdf" && len(extraction.Fragments) == 0 && images == 0 {
+	if format != "pdf" && !imageFormat(format) && len(extraction.Fragments) == 0 && images == 0 {
 		return fmt.Errorf("%s: no readable text found", filepath.Base(input))
 	}
 	if err := writeRecord(filepath.Join(staging, "extraction.gfb"), extraction); err != nil {
@@ -75,6 +76,10 @@ func sourceFormat(input, original string) (string, error) {
 	switch extension {
 	case ".pdf", ".doc", ".docx", ".odt", ".xlsx", ".xlsm", ".ods", ".epub", ".txt", ".md", ".csv", ".html", ".json", ".xml", ".tex":
 		return extension[1:], nil
+	case ".jpeg", ".jpg":
+		return "jpg", nil
+	case ".png":
+		return "png", nil
 	case ".htm":
 		return "html", nil
 	}
@@ -86,6 +91,9 @@ func sourceFormat(input, original string) (string, error) {
 
 func extractDocument(path string, rev DocumentRevision) (documentExtraction, string, error) {
 	format := rev.Format
+	if imageFormat(format) {
+		return extractImage(path, format)
+	}
 	// Links must work both in sources/<id> and the documents/<id> snapshot.
 	base := "../../" + filepath.ToSlash(filepath.Dir(rev.Original)) + "/"
 	if format == "tex" {
@@ -173,4 +181,20 @@ func indentedMarkdown(text string) string {
 		return ""
 	}
 	return "    " + strings.ReplaceAll(strings.TrimRight(text, "\n"), "\n", "\n    ")
+}
+
+// ExtractAttachment reads a caller-owned snapshot without publishing a revision,
+// registering a workspace or touching the source and knowledge inventories.
+func ExtractAttachment(name string) (DocumentRevision, []SourceFragment, int, string, error) {
+	format, err := sourceFormat(name, name)
+	rev := DocumentRevision{Format: format, Original: filepath.Base(name), Number: 1}
+	if err != nil {
+		return rev, nil, 0, "", err
+	}
+	x, md, err := extractDocument(name, rev)
+	pages := 0
+	if x.PDFPages != nil {
+		pages = x.PageCount
+	}
+	return rev, x.Fragments, pages, md, err
 }

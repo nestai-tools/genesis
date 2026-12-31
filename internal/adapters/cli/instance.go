@@ -139,7 +139,7 @@ func runInstance(args []string, out, stderr io.Writer) int {
 			f.Func("exclude", "Exclude a field or row. Repeat to exclude more.", func(s string) error { in.Exclude = append(in.Exclude, s); return nil })
 		}
 		f.BoolVar(&provider, "ai", false, "Send selected content to the configured provider.")
-		f.StringVar(&in.Provider, "provider", "", "AI provider (codex or claude).")
+		f.StringVar(&in.Provider, "provider", "", "AI provider (codex, claude or api).")
 		f.StringVar(&in.Model, "model", "", "Override the stage model.")
 		f.StringVar(&in.Effort, "effort", "", "Reasoning effort.")
 		f.StringVar(&in.Language, "language", "", "Output language.")

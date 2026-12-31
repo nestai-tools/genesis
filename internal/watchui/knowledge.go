@@ -76,11 +76,6 @@ func KnowledgeRows(s analysis.WorkspaceStatus, width int, styled bool) []string 
 		case "knowledge.temporal-discovery":
 			d := task.Synthesis
 			line("TIME DISCOVERY", number(d.Cases)+" proposed", number(d.Reviewed)+" reviewed")
-		case "knowledge.crosscheck":
-			c := task.Check
-			if c.Artifacts > 0 {
-				line("CROSS-CHECK", number(c.Checked)+"/"+number(c.Artifacts)+" checked", number(c.Findings)+" findings", number(c.NewRelations)+" new relations", number(c.Conflicts)+" conflicts", number(c.Ambiguous)+" ambiguous")
-			}
 		case "knowledge.temporal":
 			d := task.Synthesis
 			if d.ReusedWindows > 0 || d.ReusedVerdicts > 0 {

@@ -54,10 +54,6 @@ func stageName(action string) string {
 		return "Media analysis"
 	case "analyze.knowledge":
 		return "Knowledge extraction"
-	case "knowledge.verify":
-		return "Verify cross-check additions"
-	case "knowledge.crosscheck":
-		return "Cross-check"
 	case "project.indexes":
 		return "Neo4j graph"
 	case "knowledge.structural-discovery":
@@ -369,7 +365,7 @@ func (m *model) panel(id string, w int) []string {
 		}
 		return KnowledgeRows(s, w, true)
 	case "queue":
-		return metricsLine("QUEUE", w, fmt.Sprintf("%d pending", s.Pending), fmt.Sprintf("%d skipped", s.Skipped), fmt.Sprintf("%d stale", len(s.Stale)), fmt.Sprintf("%d findings", s.Findings))
+		return metricsLine("QUEUE", w, fmt.Sprintf("%d pending", s.Pending), fmt.Sprintf("%d skipped", s.Skipped), fmt.Sprintf("%d stale", len(s.Stale)))
 	case "activity":
 		rows := []string{}
 		limit := min(3, len(m.surface.Data.Activity))

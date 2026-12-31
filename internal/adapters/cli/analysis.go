@@ -20,7 +20,7 @@ import (
 )
 
 const analyzeUsage = `Usage: genesis analyze <id> [--workspace <name>] [--stage structure|knowledge|media]
-  [--provider codex|claude] [--model <model>] [--effort low|medium|high|xhigh]
+  [--provider codex|claude|api] [--model <model>] [--effort low|medium|high|xhigh|max]
   [--language <language>] [--json]
   --prepare                       Return the next task as JSON for this agent.
   --submit <file> --ticket <hash> Validate one agent response and return JSON.
@@ -51,9 +51,10 @@ const projectUsage = `Usage: genesis project markdown <id> [--workspace <name>] 
        genesis project validate [--commit <sha>]... [--indexes] [--query <query>]... [--limit N] [--workspace <name>] [--json]
 Use --workspace and --json on each command. Design, review and enhance support --prepare or --submit <file> --ticket <hash> for agent mode. Provider mode sends task data to AI. Use build --ai for semantic outputs.`
 const aiUsage = `Usage:
-  genesis ai models [--workspace <name>] [--provider codex|claude] [--json]
-  genesis ai status [--provider codex|claude] [--json]
-  genesis ai test --provider codex|claude [--model <model>] [--effort <level>] [--json]`
+  genesis ai connect --grantoza <directory> [--model <id>] [--json]
+  genesis ai models [--workspace <name>] [--provider codex|claude|api] [--json]
+  genesis ai status [--provider codex|claude|api] [--json]
+  genesis ai test --provider codex|claude|api [--model <model>] [--effort <level>] [--json]`
 
 func fail(stderr io.Writer, command string, err error) int {
 	fmt.Fprintf(stderr, "genesis %s: %v\n", command, err)
@@ -96,7 +97,10 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, aiUsage) }
 	asJSON := flags.Bool("json", false, "Write JSON output.")
-	var workspace string
+	var workspace, grantoza string
+	if args[0] == "connect" {
+		flags.StringVar(&grantoza, "grantoza", "", "Grantoza root containing .panel.")
+	}
 	if args[0] == "models" {
 		flags.StringVar(&workspace, "workspace", "", "Registered workspace.")
 	}
@@ -112,8 +116,22 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx := context.Background()
 	switch args[0] {
+	case "connect":
+		if grantoza == "" || (*provider != "" && *provider != "api") || *effort != "" {
+			flags.Usage()
+			return 2
+		}
+		selected, err := ai.ConnectGrantoza(ctx, grantoza, *model)
+		if err != nil {
+			return fail(stderr, "ai connect", err)
+		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, "ai connect", map[string]string{"provider": "api", "model": selected})
+		}
+		fmt.Fprintf(stdout, "api connected · model %s\n", selected)
+		return 0
 	case "models":
-		if *provider != "" && *provider != "codex" && *provider != "claude" || *model != "default" || *effort != "" {
+		if *provider != "" && *provider != "codex" && *provider != "claude" && *provider != "api" || *model != "default" || *effort != "" {
 			flags.Usage()
 			return 2
 		}
@@ -137,7 +155,7 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 		w := tabwriter.NewWriter(stdout, 0, 4, 3, ' ', 0)
 		fmt.Fprintln(w, "STAGE\tPROVIDER\tMODEL\tEFFORT")
 		for _, stage := range slices.Sorted(maps.Keys(models)) {
-			for _, name := range []string{"codex", "claude"} {
+			for _, name := range []string{"codex", "claude", "api"} {
 				if m, ok := models[stage][name]; ok {
 					fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", stage, name, m.Model, m.Effort)
 				}
@@ -148,7 +166,7 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case "status":
-		names := []string{"codex", "claude"}
+		names := []string{"codex", "claude", "api"}
 		if *provider != "" {
 			names = []string{*provider}
 		}
@@ -206,7 +224,7 @@ func configuredModel(settings analysis.Settings, explicit bool) (analysis.Genera
 	if cfg.Mode == "core" && !explicit {
 		// Local steps, including deterministic SDK builds, can finish without inference.
 		return func(context.Context, analysis.Task) (json.RawMessage, error) {
-			return nil, fmt.Errorf("Core mode: select --provider codex or --provider claude, or run genesis setup --mode ai")
+			return nil, fmt.Errorf("Core mode: select --provider codex, --provider claude or --provider api, or run genesis setup --mode ai")
 		}, nil
 	}
 	return ai.Local(settings)

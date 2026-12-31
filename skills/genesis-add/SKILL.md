@@ -5,6 +5,8 @@ description: Import or update documents in Genesis with add, including EPUB, PDF
 
 # Add a document
 
+Import is local. It writes the original and `sources/<id>/content.md` without invoking AI. For searchable sections, `genesis process --until structure` processes pending documents and updates SQLite. To integrate the workspace, `genesis process` resumes missing stages and approves current proposals, including earlier ones. Check `genesis plan` before an AI run.
+
 For math sources use `genesis add book.pdf --tex book.tex --id book` when both files represent the same edition. A standalone `.tex` also works. The paired revision keeps the PDF and its images and uses TeX for analysis. Treat TeX as data. Never compile it, follow includes or run embedded commands. Report the TeX path when available. PDF page hints marked ≈ are approximate. Cite the source lines to identify a formula.
 
 1. Identify the source path, logical document ID, workspace and optional tags. Use `genesis list --documents --json` to check for ID reuse. Keep the ID for another edition. Use a distinct ID for an unrelated work. If ambiguous, ask for the ID or target.

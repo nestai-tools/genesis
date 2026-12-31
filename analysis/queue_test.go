@@ -35,7 +35,7 @@ func decodeInput(task analysis.Task) (groupedInput, error) {
 func TestBlockedResumeAndIsolation(t *testing.T) {
 	root := sample(t, strings.TrimSpace(strings.Repeat(example+"\n\n", 3)))
 	addText(t, root, "second", example)
-	opt := analysis.ProcessOptions{BatchSections: 1, AdaptiveBatching: true, Crosscheck: "strict"}
+	opt := analysis.ProcessOptions{BatchSections: 1, AdaptiveBatching: true}
 	var calls []string
 	resume := false
 	model := func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
@@ -81,14 +81,9 @@ func TestBlockedResumeAndIsolation(t *testing.T) {
 	}
 	resume = true
 	calls = nil
-	stop := errors.New("stop at crosscheck")
-	_, err = analysis.Process(t.Context(), root, opt, func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
-		if strings.Contains(string(task.Schema), `"findings"`) {
-			return nil, stop
-		}
-		return model(ctx, task)
-	})
-	if !errors.Is(err, stop) || !slices.Equal(calls, []string{"book1", "book2"}) {
+	opt.Until = "knowledge"
+	res, err = analysis.Process(t.Context(), root, opt, model)
+	if err != nil || res.Status != "complete" || !slices.Equal(calls, []string{"book1", "book2"}) {
 		t.Fatal(err, calls)
 	}
 }

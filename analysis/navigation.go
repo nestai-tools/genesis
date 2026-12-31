@@ -35,7 +35,7 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 	} else if _, err := dir.Stat(refinementIndex); err == nil {
 		out.WriteString("[Historia udoskonaleń](refinements/index.md)\n\n")
 	}
-	for _, folder := range []string{"reviews", "accepted", "crosschecks", "discoveries", structuralStage, "temporal", "temporal-discovery", "reconcile", "deltas"} {
+	for _, folder := range []string{"reviews", "accepted", "discoveries", structuralStage, "temporal", "temporal-discovery", "reconcile", "deltas"} {
 		pattern := "knowledge/" + folder + "/*/index.md"
 		if folder == "accepted" {
 			pattern = "knowledge/accepted/*.md"
@@ -59,8 +59,8 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 			if !changeID.MatchString(id) {
 				continue
 			}
-			title := "Kontrola " + id[:12]
-			if folder == "accepted" || folder == "deltas" || folder == "discoveries" || folder == structuralStage || folder == "temporal" || folder == "temporal-discovery" || folder == "reconcile" {
+			var title string
+			if folder != "reviews" {
 				body, ok := files[name]
 				if !ok {
 					body, err = wire.Read(dir, name)
@@ -97,9 +97,6 @@ func navigation(dir *os.Root, files map[string][]byte) error {
 			heading := "Propozycje do przeglądu"
 			if folder == "accepted" {
 				heading = "Decyzje po zatwierdzeniu"
-			}
-			if folder == "crosschecks" {
-				heading = "Kontrole między dokumentami"
 			}
 			if folder == "discoveries" {
 				heading = "Relacje wnioskowane · historia"

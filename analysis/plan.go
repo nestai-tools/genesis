@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path"
 	"slices"
 	"strings"
 
-	"github.com/nestai-tools/genesis/internal/wire"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 )
@@ -18,13 +16,10 @@ import (
 type PlanOptions struct {
 	finalGraph bool
 	Until      string
-	GroupSize  int
-	Crosscheck string
 	Reconcile  bool
 }
 type Step struct {
 	Local  bool   `json:"local,omitempty"`
-	Report string `json:"report,omitempty"`
 	Action string `json:"action"`
 	ID     string `json:"document_id,omitempty"`
 	Change string `json:"change,omitempty"`
@@ -33,43 +28,36 @@ type Step struct {
 	Tokens int    `json:"estimated_input_tokens"`
 }
 type WorkPlan struct {
+	OCR *OCRPlan `json:"ocr,omitempty"`
 	WorkspaceStatus
-	finalHead      string
-	Steps          []Step              `json:"steps"`
-	Candidates     map[string][]string `json:"candidate_artifacts"`
-	Labels         map[string]string   `json:"candidate_labels,omitempty"`
-	GroupSize      int                 `json:"group_size"`
-	Pairs          int                 `json:"artifact_document_pairs"`
-	CheckDocuments []string            `json:"check_documents,omitempty"`
-	Tokens         int                 `json:"estimated_input_tokens"`
+	finalHead  string
+	Steps      []Step              `json:"steps"`
+	Candidates map[string][]string `json:"candidate_artifacts"`
+	Labels     map[string]string   `json:"candidate_labels,omitempty"`
+	Tokens     int                 `json:"estimated_input_tokens"`
 }
 
 func Plan(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
 	return planWorkspace(ctx, root, opt)
 }
 
+func validateBoundary(until string) error {
+	if until != "" && until != "structure" && until != "knowledge" {
+		return fmt.Errorf("unknown process boundary %q, expected structure or knowledge", until)
+	}
+	return nil
+}
+
 func planWorkspace(ctx context.Context, root string, opt PlanOptions) (WorkPlan, error) {
 	var p WorkPlan
-	if opt.Until != "" && opt.Until != "structure" && opt.Until != "knowledge" {
-		return p, fmt.Errorf("unknown process boundary %q, expected structure or knowledge", opt.Until)
+	if err := validateBoundary(opt.Until); err != nil {
+		return p, err
 	}
-	switch opt.Crosscheck {
-	case "":
-		opt.Crosscheck = "off"
-	case "off", "strict", "adaptive":
-	default:
-		return p, fmt.Errorf("expected crosscheck off, strict or adaptive")
-	}
-	if opt.GroupSize < 0 || opt.GroupSize > 100 {
-		return p, fmt.Errorf("group size must be 1..100")
-	}
-	p.GroupSize = opt.GroupSize
 	p.Steps = []Step{}
 	p.Candidates = map[string][]string{}
 	p.Labels = map[string]string{}
 	err := inspect(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock, inv *inventory) error {
 		inv.Until = opt.Until
-		inv.CrosscheckMode = opt.Crosscheck
 		inv.ReconcileEnabled = opt.Reconcile
 		if err := p.build(ctx, dir, inv, lock); err != nil {
 			return err
@@ -84,24 +72,21 @@ func planWorkspace(ctx context.Context, root string, opt PlanOptions) (WorkPlan,
 }
 
 func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock) error {
-	audit := inv.CrosscheckMode != "off"
-	if audit {
-		p.GroupSize = checkGroupSize(inv.CrosscheckMode, p.GroupSize)
-	}
 	var markdown, structure, knowledge, review, deltas []Step
-	known := map[string]bool{}
+	ocrPlan, _, err := pendingOCR(ctx, dir, inv, "")
+	if err != nil {
+		return err
+	}
+	p.OCR = ocrPlan
 	labels := map[string]string{}
 	for _, a := range inv.graph.Artifacts {
-		known[a.ID] = true
 		labels[a.ID] = a.Label
 	}
 	for _, c := range inv.pending {
 		for _, a := range c.Artifacts {
-			known[a.ID] = true
 			labels[a.ID] = a.Label
 		}
 	}
-	textDocs, totalTokens := 0, 0
 	reports, err := readReports(dir)
 	if err != nil {
 		return err
@@ -109,15 +94,14 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 	for i := range inv.Documents {
 		d := &inv.Documents[i]
 		d.Status = "ready"
-		if d.Blocks == 0 {
+		needsOCR := p.OCR != nil && len(p.OCR.Documents[d.ID]) > 0
+		if d.Blocks == 0 && !needsOCR {
 			d.Status = "no_text"
 			inv.Skipped++
 			continue
 		}
-		textDocs++
 		tokens := projection.Tokens(inv.text[d.ID])
-		totalTokens += tokens
-		if d.StructureSHA == "" {
+		if d.StructureSHA == "" || needsOCR {
 			structure = append(structure, Step{Action: "analyze.structure", ID: d.ID, Tokens: tokens})
 			d.Status = "needs_structure"
 		} else if !d.Markdown {
@@ -217,30 +201,6 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 		p.finish(inv)
 		return nil
 	}
-	if textDocs > 1 && (len(known) > 0 || len(knowledge) > 0) {
-		if len(knowledge) == 0 {
-			if err := inv.checkCoverage(dir, known, textDocs); err != nil {
-				return err
-			}
-		}
-		if audit && inv.Crosscheck == "" {
-			for _, d := range inv.Documents {
-				if d.Blocks > 0 {
-					p.CheckDocuments = append(p.CheckDocuments, d.ID)
-				}
-			}
-			p.Pairs = len(known) * textDocs
-			groups := max(1, (len(known)+p.GroupSize-1)/p.GroupSize)
-			p.Steps = append(p.Steps, Step{Action: "knowledge.crosscheck", Tokens: groups * totalTokens})
-		}
-	}
-	if audit && inv.Crosscheck != "" && len(inv.pending) > 0 {
-		steps, err := inv.verifications(dir)
-		if err != nil {
-			return err
-		}
-		p.Steps = append(p.Steps, steps...)
-	}
 	p.Steps = append(p.Steps, review...)
 	refresh := len(markdown) > 0
 	if !refresh {
@@ -329,71 +289,4 @@ func (inv *inventory) candidates(d *DocumentStatus) []string {
 		}
 	}
 	return slices.Sorted(maps.Keys(ids))
-}
-
-// A matching report remains useful context even when no new audit was requested.
-func (inv *inventory) crosscheckID() string {
-	if inv.Crosscheck == "" {
-		return ""
-	}
-	return path.Base(path.Dir(inv.Crosscheck))
-}
-
-// Acceptance can merge IDs. A complete pre-review pass still covers the
-// surviving identities. New proposals and changed source maps need a new pass.
-func (inv *inventory) checkCoverage(dir *os.Root, known map[string]bool, n int) error {
-	paths, err := wire.Glob(dir, "knowledge/crosschecks/*/report.gfb")
-	if err != nil {
-		return err
-	}
-	for _, name := range paths {
-		var r struct {
-			Schema   string
-			Plan     CheckPlan
-			Coverage CheckResult
-		}
-		raw, err := wire.Read(dir, name)
-		if err != nil {
-			return err
-		}
-		if digest(raw) != path.Base(path.Dir(name)) || wire.Decode(raw, &r) != nil || r.Schema != "genesis.crosscheck/v1" {
-			return fmt.Errorf("invalid crosscheck report %s", name)
-		}
-		if inv.CrosscheckMode == "strict" && r.Plan.Mode == "adaptive" {
-			continue
-		}
-		if len(r.Plan.Documents) != n || r.Coverage.Status != "reviewed" {
-			continue
-		}
-		valid := true
-		for _, doc := range r.Plan.Documents {
-			d := inv.current[doc.ID]
-			if d == nil || d.Revision != doc.Revision || d.SHA != doc.SourceSHA || d.StructureSHA != doc.StructureSHA {
-				valid = false
-				break
-			}
-		}
-		for id := range inv.pending {
-			if !slices.Contains(r.Plan.Changes, id) && !revisedBy(dir, id, r.Plan.Changes, path.Base(path.Dir(name))) {
-				valid = false
-			}
-		}
-		if !valid {
-			continue
-		}
-		missing := maps.Clone(known)
-		for _, group := range r.Plan.Groups {
-			for _, a := range group {
-				delete(missing, a.ID)
-			}
-		}
-		if len(missing) == 0 {
-			inv.Crosscheck = path.Dir(name) + "/index.md"
-			inv.Findings = r.Coverage.Findings
-			if r.Plan.Mode != "adaptive" {
-				return nil
-			}
-		}
-	}
-	return nil
 }

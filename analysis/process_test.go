@@ -34,8 +34,6 @@ func workflowModel(_ context.Context, t analysis.Task) (json.RawMessage, error) 
 		return json.Marshal(map[string]any{"assessments": answers})
 	case strings.Contains(string(t.Schema), `"document_type"`):
 		return []byte(sections), nil
-	case strings.Contains(string(t.Schema), `"findings"`):
-		return []byte(`{"findings":[]}`), nil
 	case strings.Contains(string(t.Schema), `"decisions"`):
 		var log analysis.DecisionLog
 		if err := json.Unmarshal([]byte(input), &log); err != nil {
@@ -73,32 +71,21 @@ func TestProcessParallelRevisionsOnly(t *testing.T) {
 	ctx := analysis.WithProgress(t.Context(), func(p analysis.Progress) { snapshots = append(snapshots, p) })
 	root := sample(t, example)
 	addText(t, root, "second", example)
-	opt := analysis.ProcessOptions{WorkflowOptions: analysis.WorkflowOptions{Workers: 3}, GroupSize: 2, Crosscheck: "strict"}
-	v, err := genesis.Invoke(ctx, "plan", genesis.Input{Root: root, GroupSize: 2, Crosscheck: "strict"}, nil)
+	opt := analysis.ProcessOptions{WorkflowOptions: analysis.WorkflowOptions{Workers: 3}}
+	v, err := genesis.Invoke(ctx, "plan", genesis.Input{Root: root}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	plan := v.(analysis.WorkPlan)
-	if plan.Pending != 8 || plan.Tokens == 0 || plan.Steps[4].Action != "knowledge.crosscheck" {
+	if plan.Pending != 7 || plan.Tokens == 0 || plan.Steps[4].Action != "knowledge.review" {
 		t.Fatalf("bad plan %+v", plan)
 	}
-	var checks atomic.Int32
-	opt.Providers = map[string]analysis.StageProvider{"knowledge.crosscheck": {
-		Settings: analysis.Settings{Provider: "host", Model: "small", Effort: "low", Language: "pl"},
-		Generate: func(ctx context.Context, t analysis.Task) (json.RawMessage, error) {
-			if !strings.Contains(string(t.Schema), `"findings"`) {
-				return nil, fmt.Errorf("stage override leaked")
-			}
-			checks.Add(1)
-			return workflowModel(ctx, t)
-		},
-	}}
 	r, err := analysis.Process(ctx, root, opt, workflowModel)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.State.Counts.Artifacts != 2 || r.Status != "complete" || r.State.Pending != 0 || r.State.Crosscheck == "" || r.State.Reconcile != "" || checks.Load() != 4 {
-		t.Fatalf("bad result %+v, checks %d", r, checks.Load())
+	if r.State.Counts.Artifacts != 2 || r.Status != "complete" || r.State.Pending != 0 || r.State.Reconcile != "" {
+		t.Fatalf("bad result %+v", r)
 	}
 	last := map[string]analysis.Progress{}
 	for _, s := range snapshots {
@@ -116,14 +103,8 @@ func TestProcessParallelRevisionsOnly(t *testing.T) {
 			t.Fatal(task)
 		}
 	}
-	if got := last["knowledge.crosscheck"].ModelLabel(); got != "host / small · low" {
-		t.Fatal(got)
-	}
-	if tasks := last["knowledge.crosscheck"].Tasks; len(tasks) != 1 || tasks[0].Done != 4 || tasks[0].Total != 4 || !tasks[0].Finished {
-		t.Fatal(tasks)
-	}
-	if r.State.Extracted.Artifacts != 4 || r.State.Extracted.Evidence != 6 || last["knowledge.crosscheck"].Tasks[0].Check != (analysis.CheckProgress{Artifacts: 4, Checked: 4}) || last["analyze.knowledge"].Tasks[0].Extracted.Artifacts != 2 {
-		t.Fatal(r.State.Extracted, last["knowledge.crosscheck"], last["analyze.knowledge"])
+	if r.State.Extracted.Artifacts != 4 || r.State.Extracted.Evidence != 6 || last["analyze.knowledge"].Tasks[0].Extracted.Artifacts != 2 {
+		t.Fatal(r.State.Extracted, last["analyze.knowledge"])
 	}
 	if _, ok := last["knowledge.delta"]; ok {
 		t.Fatal("first approvals must not trigger delta")
@@ -151,7 +132,7 @@ func TestProcessParallelRevisionsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.State.Pending != 0 || r.State.Crosscheck == "" || r.State.Crosscheck == p.Crosscheck {
+	if r.State.Pending != 0 || r.State.Documents[0].KnowledgeRevision != 2 {
 		t.Fatalf("unexpected state %+v", r.State)
 	}
 	v, err = genesis.Invoke(ctx, "knowledge.delta", genesis.Input{Root: root, ID: "book", From: 1, To: 2}, nil)
@@ -229,35 +210,27 @@ func TestProcessResumeAndRefuseStaleReply(t *testing.T) {
 	if _, err := analysis.Process(ctx, root, old, nil); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatal(err)
 	}
-	var checks int
+	var calls atomic.Int32
 	interrupt := func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
-		if strings.Contains(string(task.Schema), `"findings"`) {
-			checks++
-			if checks == 2 {
-				return []byte(`{"findings":[{"kind":"mention","artifact":"bad","quote":"absent","note":"?","block":1,"name":"x","predicate":"","target":"","value":""}]}`), nil
-			}
+		if strings.Contains(string(task.Schema), "document_type") && calls.Add(1) == 2 {
+			return nil, fmt.Errorf("provider interrupted")
 		}
 		return workflowModel(ctx, task)
 	}
-	if _, err := analysis.Process(ctx, root, analysis.ProcessOptions{Crosscheck: "strict"}, interrupt); err == nil || !strings.Contains(err.Error(), "invalid or duplicate finding") {
+	if _, err := analysis.Process(ctx, root, analysis.ProcessOptions{}, interrupt); err == nil || !strings.Contains(err.Error(), "provider interrupted") {
 		t.Fatal(err)
 	}
 	failed, err := analysis.Status(ctx, root)
-	if err != nil || failed.Progress == nil || failed.Progress.Phase != "failed" || failed.Progress.Stage != "knowledge.crosscheck" || failed.Progress.Tasks[0].Done != 1 || failed.Progress.Tasks[0].Finished {
+	if err != nil || failed.Progress == nil || failed.Progress.Phase != "failed" || failed.Progress.Stage != "analyze.structure" {
 		t.Fatal(failed.Progress, err)
 	}
-	var resumed analysis.Progress
-	watched := analysis.WithProgress(ctx, func(s analysis.Progress) {
-		if s.Stage == "knowledge.crosscheck" {
-			resumed = s
-		}
-	})
-	p, err = analysis.Process(watched, root, analysis.ProcessOptions{Crosscheck: "strict"}, interrupt)
-	if err != nil || checks != 3 || p.Status != "complete" {
-		t.Fatal(p, checks, err)
+	p, err = analysis.Process(ctx, root, analysis.ProcessOptions{}, interrupt)
+	if err != nil || calls.Load() != 3 || p.Status != "complete" || p.State.Pending != 0 {
+		t.Fatal(p, calls.Load(), err)
 	}
-	if resumed.RunID == failed.Progress.RunID || len(resumed.Tasks) != 1 || resumed.Tasks[0].Reused != 1 || resumed.Tasks[0].Done != 2 || resumed.Tasks[0].Total != 2 {
-		t.Fatal(resumed)
+	resumed, err := analysis.ReadProgress(root)
+	if err != nil || resumed == nil || resumed.Phase != "complete" || resumed.RunID == failed.Progress.RunID {
+		t.Fatal(resumed, err)
 	}
 	dir := filepath.Join(root, "documents/book")
 	if err = os.Remove(filepath.Join(dir, "index.md")); err != nil {
@@ -363,7 +336,7 @@ func TestProcessUntilKnowledge(t *testing.T) {
 	ctx := t.Context()
 	root := sample(t, example)
 	addText(t, root, "second", example)
-	opt := analysis.ProcessOptions{Until: "knowledge", WorkflowOptions: analysis.WorkflowOptions{Workers: 2}, Crosscheck: "strict", Reconcile: true}
+	opt := analysis.ProcessOptions{Until: "knowledge", WorkflowOptions: analysis.WorkflowOptions{Workers: 2}, Reconcile: true}
 	for _, steps := range []int{4, 0} {
 		result, err := analysis.Process(ctx, root, opt, workflowModel)
 		if err != nil {

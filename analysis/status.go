@@ -52,11 +52,9 @@ type WorkspaceStatus struct {
 	ActiveEvidence                     int              `json:"active_evidence"`
 	Skipped                            int              `json:"skipped"`
 	Stale                              []string         `json:"stale_changes,omitempty"`
-	CrosscheckMode                     string           `json:"crosscheck_mode,omitempty"`
 	ReconcileEnabled                   bool             `json:"reconcile_enabled"`
 	IndexPhase                         string           `json:"index_phase,omitempty"`
 	IndexBackend                       string           `json:"index_backend,omitempty"`
-	Crosscheck                         string           `json:"crosscheck,omitempty"`
 	Temporal                           string           `json:"temporal,omitempty"`
 	StructuralDiscovery                string           `json:"structural_discovery,omitempty"`
 	StructuralFindings                 map[string]int   `json:"structural_findings,omitempty"`
@@ -75,7 +73,6 @@ type WorkspaceStatus struct {
 	Discovery                          string           `json:"discovery,omitempty"`
 	Inferred                           int              `json:"inferred"`
 	AmbiguousRelations                 int              `json:"ambiguous_relations"`
-	Findings                           int              `json:"findings"`
 	Projections                        *projection.Plan `json:"projections,omitempty"`
 	Pending                            int              `json:"pending_steps"`
 	ReviewCount                        int              `json:"next_review_count,omitempty"`
@@ -352,7 +349,7 @@ func (inv *inventory) projections(ctx context.Context, dir *os.Root, schema Sche
 		}
 	}
 	if ready {
-		audit, err := v.discoveryWork(ctx, dir, inv.crosscheckID(), schema, func(group discoveryGroup) {
+		audit, err := v.discoveryWork(ctx, schema, func(group discoveryGroup) {
 			data := group.providerInput()
 			inv.DiscoveryGroups++
 			inv.DiscoveryComparisons += group.comparisons()

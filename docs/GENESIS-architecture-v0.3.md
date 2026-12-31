@@ -1,7 +1,6 @@
 ---
 title: "Genesis — Programmable Knowledge Framework"
 author: "Bartek Blicharski"
-contact: "bartek5186@gmail.com"
 version: "0.3.0-draft"
 status: "RFC / dokument do dyskusji"
 date: "2026-12-13"

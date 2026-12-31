@@ -27,15 +27,16 @@ Obsługę instalacji znajdziesz w [CLI](../internal/adapters/cli/system.go) i [w
 | Znaleźć składnię i przykład polecenia | [Komendy, opcje i wartości domyślne](cli.md), [wyniki i kody zakończenia](cli.md#pomoc-i-oznaczenia), [diagnostyka](cli.md#diagnostyka) |
 | Zacząć bez AI | [Instalacja i dwa wydania](features.md#dwa-wydania-bez-ai), [importowane formaty](features.md#jakie-pliki-można-dodać), [Git i przywracanie](git.md) |
 | Wybrać lub przenieść projekt | [Rejestr, UUID, kopie i sprzątanie](workspaces.md) |
+| Dodać pliki do istniejącego projektu | [Import, przeszukiwanie sekcji i integracja](process.md#dodawanie-dokumentów), [łączenie obiektów i cytatów](knowledge.md#łączenie-dokumentów) |
 | Przetworzyć dokumenty | [Plan i automatyczny przebieg](process.md), [wybór modeli](models.md), [terminal, ETA i partie](process.md#podgląd-w-terminalu), [analiza etapami](#przepływ-w-terminalu) |
 | Analizować wymagania naboru | [Profile i uzupełnianie wiedzy](profiles.md), [typy, pola i walidacja](GenesisSchemas/profile/README.md) |
 | Pracować ze skanami i wzorami | [Obrazy w dokumentach](media.md), [PDF i TeX](tex.md) |
-| Sprawdzić wynik analizy | [Artefakty, audyt i decyzje](knowledge.md), [Discovery](GenesisSchemas/discovery/README.md), [hierarchię](GenesisSchemas/structural-discovery/README.md), [globalną recenzję i strony PDF](GenesisSchemas/structural-global-review/README.md), [Temporal](GenesisSchemas/temporal/README.md), [wątki i zależności czasowe](GenesisSchemas/temporal-discovery/README.md), [Reconcile](GenesisSchemas/reconcile/README.md), [delta wydań](GenesisSchemas/knowledge-delta/README.md) |
+| Sprawdzić wynik analizy | [Artefakty i decyzje](knowledge.md), [Discovery](GenesisSchemas/discovery/README.md), [hierarchię](GenesisSchemas/structural-discovery/README.md), [globalną recenzję i strony PDF](GenesisSchemas/structural-global-review/README.md), [Temporal](GenesisSchemas/temporal/README.md), [wątki i zależności czasowe](GenesisSchemas/temporal-discovery/README.md), [Reconcile](GenesisSchemas/reconcile/README.md), [delta wydań](GenesisSchemas/knowledge-delta/README.md) |
 | Wznowić zatrzymaną analizę | [Pauza i limit workerów](process.md#sterowanie-przebiegiem), [odzyskiwanie ekstrakcji](process.md#wznowienie-ekstrakcji-artefaktów), [blokady Temporal Discovery](GenesisSchemas/temporal-discovery/README.md#ponowienie-zablokowanych-partii) |
 | Znaleźć fragment lub uzyskać odpowiedź | [SQLite i ripgrep](markdown.md), [nawigacja](navigation.md), [drzewo relacji i cytaty](graph.md), [opcjonalne indeksy](indexes.md), [odpowiedzi z cytatami](ask.md), [badanie wielu źródeł](research.md) |
 | Przygotować widok dla aplikacji | [Chronologia z akt](projections.md#chronologia-z-akt), [godziny z cytatów](projections.md#godziny-z-cytatów), [odczyt publikacji](projections.md#odczyt-w-aplikacji), [przenoszenie między projektami](projections.md#aktualizacja-i-przenoszenie) |
 | Zintegrować aplikację lub agenta | [Katalog CLI i akcji Go](features.md#katalog-akcji), [skille i przyciski](agents.md), [Genesis Knowledge Schema v1](GenesisSchemas/README.md), [dane przykładowe](GenesisSchemas/example/README.md), [mapa kodu](#co-działa) |
-| Sprawdzić jakość wyników | [Walidacja odbudowy](validation.md), [cytaty i źródła](ask.md), [weryfikacja odpowiedzi](research.md), [koszt Cross-check](crosscheck-cost.md) |
+| Sprawdzić jakość wyników | [Walidacja odbudowy](validation.md), [cytaty i źródła](ask.md), [weryfikacja odpowiedzi](research.md) |
 
 ## Jak powstaje odpowiedź
 
@@ -70,7 +71,7 @@ Aplikacja udostępnia te same operacje przez [CLI](../internal/adapters/cli/cli.
 
 [Plan etapu 1](GENESIS-MVP-etap-1-plan.md) opisuje pierwszy przebieg od importu do porównania wydań. [RFC v0.3](GENESIS-architecture-v0.3.md) przedstawia szerszą koncepcję i przykładowe interfejsy. [Stan realizacji](roadmap.md) zestawia oba dokumenty z kodem, testami i raportami. Aktualną składnię podają [dokumentacja CLI](cli.md) i pomoc zainstalowanej wersji, np. `genesis process --help`. [Katalog akcji](features.md#katalog-akcji) mapuje polecenia na interfejs Go.
 
-W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconcile](process.md#opcjonalny-reconcile) są wyłączone. [Etap H](refinement.md) pozwala kolejkować wykorzystane źródła, sprawdzać odkrycia i publikować ulepszenia. [Kontrola jakości](../evolution/guard.go) i [proces](../analysis/refine.go) mają niezależne testy.
+[Reconcile](process.md#opcjonalny-reconcile) wymaga opcji `--reconcile`. [Etap H](refinement.md) pozwala kolejkować wykorzystane źródła, sprawdzać odkrycia i publikować ulepszenia. [Kontrola jakości](../evolution/guard.go) i [proces](../analysis/refine.go) mają niezależne testy.
 
 ## Co działa
 
@@ -111,9 +112,7 @@ W zwykłym przebiegu [Cross-check](process.md#opcjonalny-cross-check) i [Reconci
 | [Biblioteki, wersje i praca z AI](projection-designer.md) | `genesis-projection-designer`, `genesis-projection-review`, `genesis-projection-enhance` | [Kompilator](../projection/recipe.go), [rejestr](../analysis/projection_registry.go), [przebudowa](../analysis/projection_build.go), [wymiana z AI](../analysis/projection_ai.go), [test](../analysis/projection_recipes_test.go) |
 | [Struktura i tekst Markdown](markdown.md) | `project sqlite`, `rg`, `outline`, `retrieve`, `context`, `ask` | [Baza](../analysis/sqlite.go), [wyszukiwanie](../analysis/sqlite_search.go), [pomiary](../benchmarks/markdown/README.md) |
 | [FlatBuffers](flatbuffers.md) | `--flatbuffers`, API `/v2`, archiwum | [Format](../internal/wire/message.fbs), [testy](../internal/wire/records_test.go) |
-| [Indeksy lokalne i wyszukiwanie](indexes.md) | `genesis-project` · `project indexes` oraz `genesis-navigate` · `retrieve` | [Adaptery](../projection/indexes/), [dane](../analysis/index_data.go), [cykl życia](../analysis/indexes.go), [odczyt Markdown i kontekst](../analysis/index_markdown.go), [selekcja sekcji](../analysis/selection.go), [integracja](../analysis/indexes_test.go) |
-| [Kontrola selektywna i weryfikacja](GenesisSchemas/crosscheck-review/README.md) | `genesis-process` · `process --crosscheck adaptive` | [Selekcja](../analysis/selection.go), [weryfikacja](../analysis/check_review.go) |
-| [Kontrola wszystkich dokumentów i korekty](knowledge.md) | `genesis-crosscheck` · `knowledge crosscheck`, `knowledge revise` | [Pełny przegląd](../analysis/crosscheck.go), [korekta](../analysis/revise.go) |
+| [Indeksy lokalne i wyszukiwanie](indexes.md) | `genesis-project` · `project indexes` oraz `genesis-navigate` · `retrieve` | [Adaptery](../projection/indexes/), [dane](../analysis/index_data.go), [cykl życia](../analysis/indexes.go), [odczyt Markdown i kontekst](../analysis/index_markdown.go), [integracja](../analysis/indexes_test.go) |
 | [Widoczny indeks dokumentu](GenesisSchemas/projection/README.md) | `genesis-project` · `project markdown <id>` | [Markdown i manifest](../analysis/project.go), [publikacja w Git](../internal/workspace/projection.go) |
 | [Projekcje zatwierdzonej wiedzy](navigation.md#budowa-i-aktualizacja) | `genesis-project` · `project knowledge` | [Silnik](../projection/build.go), [widoki](../analysis/projections.go), [publikacja](../analysis/build_views.go) |
 | [Walidator odbudowy](validation.md) | `genesis-project` · `project validate` | [Porównanie](../analysis/validate.go), [historia Git](../internal/workspace/replay.go), [tymczasowe indeksy](../projection/indexes/trial.go), [test](../analysis/validate_test.go) |
@@ -148,7 +147,7 @@ Wybierz wariant odpowiedni dla projektu. Operacje AI mogą wysłać treść do d
 
 ### Ręczne opracowanie jednej książki
 
-Jeśli chcesz samodzielnie wybrać dokument i moment przeglądu, użyj `analyze`. W wyniku ostatniej komendy znajdź w tablicy `steps` wpis z `action` równym `knowledge.review` dla dokumentu `book`. Wartość `change` identyfikuje propozycję do [przeglądu wiedzy](cli.md#decyzje-i-audyt).
+Jeśli chcesz samodzielnie wybrać dokument i moment przeglądu, użyj `analyze`. W wyniku ostatniej komendy znajdź w tablicy `steps` wpis z `action` równym `knowledge.review` dla dokumentu `book`. Wartość `change` identyfikuje propozycję do [przeglądu wiedzy](cli.md#decyzje-i-korekty).
 
 ```bash
 genesis analyze book --workspace library --stage structure --provider codex --json

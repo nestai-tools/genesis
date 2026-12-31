@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -42,23 +45,32 @@ func TestKnowledgeCommands(t *testing.T) {
 	}
 	bookImages(t, "scan.epub", sampleJPEG(t), `<img src="../Images/x%20y.JPEG"/>`)
 	runJSON[genesis.AddResult](t, "add", "scan.epub", "--id", "scan", "--json")
-	scan := runJSON[analysis.CheckResult](t, "knowledge", "crosscheck", "--workers", "2", "--prepare")
-	if len(scan.Skipped) != 1 || !strings.Contains(scan.Skipped[0], "scan r1 · brak tekstu") {
-		t.Fatal(scan.Skipped)
+	status := runJSON[analysis.WorkspaceStatus](t, "status", "--json")
+	if status.Skipped != 1 || status.Documents[1].Status != "no_text" {
+		t.Fatal(status.Documents)
 	}
-	a := scan.Plan.Groups[0][0]
-	replies := []analysis.CheckAnswer{{Group: 1, Document: "book", Sections: []int{1}, Artifacts: []string{a.ID}, Findings: []analysis.Finding{
-		{Artifact: a.ID, Block: 1, Kind: "mention", Quote: "Alicja spotyka", Name: "Alicja", Note: "Szerszy kontekst"},
-		{Artifact: a.ID, Block: 1, Kind: "ambiguous", Quote: "Kota", Note: "Czy to imię?"},
-	}}}
-	raw, _ := json.Marshal(replies)
-	write("checks.json", string(raw))
-	report := runJSON[analysis.CheckResult](t, "knowledge", "crosscheck", "--ticket", scan.Ticket, "--submit", "checks.json")
-	var d struct{ Assertions []struct{ ID string } }
-	if err := wire.Unmarshal(readFile(t, original.Path), &d); err != nil {
+	// A verified, previously archived report still supports local corrections.
+	var d struct{ Artifacts, Assertions []struct{ ID string } }
+	readRecord(t, original.Path, &d)
+	a := d.Artifacts[0]
+	raw, err := wire.Marshal(map[string]any{
+		"schema": "genesis.crosscheck/v1", "plan": map[string]any{"pending_changes": []string{change}},
+		"answers": []any{map[string]any{"document_id": "book", "findings": []any{
+			map[string]any{"artifact": a.ID, "block": 1, "kind": "mention", "quote": "Alicja spotyka", "name": "Alicja"},
+			map[string]any{"artifact": a.ID, "block": 1, "kind": "ambiguous", "quote": "Kota"},
+		}}},
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	patch := analysis.KnowledgePatch{Report: filepath.Base(filepath.Dir(report.Path)), Corrections: map[string]string{d.Assertions[0].ID: "Kota"}, Include: []int{2}}
+	report := fmt.Sprintf("%x", sha256.Sum256(raw))
+	dir := filepath.Join("knowledge", "crosschecks", report)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(dir, "report.gfb"), string(raw))
+	write(filepath.Join(dir, "index.md"), "archived")
+	patch := analysis.KnowledgePatch{Report: report, Corrections: map[string]string{d.Assertions[0].ID: "Kota"}, Include: []int{2}}
 	if _, err := analysis.ReviseChange(t.Context(), ".", change, patch); err == nil {
 		t.Fatal("imported ambiguity")
 	}
@@ -76,12 +88,12 @@ func TestKnowledgeCommands(t *testing.T) {
 	if _, err := analysis.ReviewChange(t.Context(), ".", change, true, nil); err == nil {
 		t.Fatal("accepted superseded proposal")
 	}
-	if active := runJSON[analysis.CheckResult](t, "knowledge", "crosscheck", "--prepare"); len(active.Plan.Changes) != 1 || active.Plan.Changes[0] != revised || active.Artifacts != 1 {
+	if active := runJSON[analysis.WorkPlan](t, "plan", "--json"); len(active.Documents[0].Changes) != 1 || active.Documents[0].Changes[0] != revised || active.Extracted.Artifacts != 1 {
 		t.Fatal("old proposal still active")
 	}
 	accepted := runJSON[analysis.Review](t, "knowledge", "accept", revised)
 	index := string(readFile(t, accepted.Index))
-	if accepted.Status != "accepted" || strings.Contains(index, "Propozycje do przeglądu") || !strings.Contains(index, "crosschecks/") || !strings.Contains(index, "artifacts/"+a.ID+".md") {
+	if accepted.Status != "accepted" || strings.Contains(index, "Propozycje do przeglądu") || strings.Contains(index, "crosschecks/") || !strings.Contains(index, "artifacts/"+a.ID+".md") {
 		t.Fatal(index)
 	}
 	t.Run("question", func(t *testing.T) {
@@ -118,7 +130,6 @@ func TestKnowledgeCommands(t *testing.T) {
 set -eu
 input=$(cat)
 case "$input" in
- *'"document":"book","artifacts":'*) result='{"findings":[]}' ;;
  *'"stage":"research-plan"'*) result='{"actions":[{"tool":"search","query":"Alicja"}]}' ;;
  *'"stage":"research-verify"'*) result='{"complete":true,"verdicts":[{"claim":1,"decision":"supported"}]}' ;;
  *'"stage":"ask-plan"'*) result='{"queries":["Alicja"]}' ;;
@@ -134,14 +145,6 @@ esac
 		for _, provider := range []string{"codex", "claude"} {
 			if err := os.WriteFile(filepath.Join(bin, provider), []byte(script), 0700); err != nil {
 				t.Fatal(err)
-			}
-			check := runJSON[analysis.CheckResult](t, "knowledge", "crosscheck", "--auto", "--provider", provider, "--json")
-			if check.Status != "reviewed" || check.Plan != nil || check.Index == "" || check.Findings != 0 || check.StrictBatches != 1 {
-				t.Fatal(check)
-			}
-			progress, err := analysis.ReadProgress(".")
-			if err != nil || progress == nil || progress.Model == nil || progress.Model.Provider != provider || progress.Model.Model != check.Model.Model || progress.Stage != "knowledge.crosscheck" || progress.Phase != "complete" || !progress.Tasks[0].Finished || progress.Tasks[0].Done != 1 {
-				t.Fatal(progress, err)
 			}
 			direct := runJSON[analysis.AskResult](t, "ask", question, "--provider", provider, "--json")
 			investigation := runJSON[analysis.ResearchResult](t, "research", question, "--provider", provider, "--json", "--rounds", "1")
@@ -214,14 +217,32 @@ esac
 	}
 }
 
-func TestCrosscheckProviderFlags(t *testing.T) {
+func TestRetiredAuditIsUnavailable(t *testing.T) {
 	for _, args := range [][]string{
-		{}, {"--plan", "--reuse-from", "default:high"}, {"--auto", "--prepare"}, {"--auto", "--plan"}, {"--auto", "--submit", "answer", "--ticket", "abc"},
-		{"--auto", "--ticket", "abc"}, {"--auto", "--workers", "33"}, {"--auto", "--mode", "fast"},
-		{"--provider", "codex", "--plan"}, {"--effort", "low", "--prepare"}, {"--auto", "--group-size", "0"},
+		{"knowledge", "crosscheck", "--auto"}, {"knowledge", "crosscheck", "--prepare"},
+		{"process", "--crosscheck", "strict"}, {"plan", "--crosscheck", "adaptive"},
+		{"process", "--group-size", "12"},
 	} {
-		if Run(append([]string{"knowledge", "crosscheck"}, args...), io.Discard, io.Discard) != 2 {
-			t.Fatal("invalid cross-check options accepted", args)
+		if Run(args, io.Discard, io.Discard) != 2 {
+			t.Fatal("accepted retired operation", args)
+		}
+	}
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	runInitOK(t, "library")
+	t.Chdir("library")
+	for _, args := range [][]string{
+		{"--help"}, {"knowledge", "--help"}, {"process", "--help"}, {"plan", "--help"},
+		{"skills", "--json"}, {"ai", "models", "--json"}, {"status"}, {"status", "--json"}, {"plan", "--json"},
+	} {
+		var out bytes.Buffer
+		if code := Run(args, &out, &out); code != 0 {
+			t.Fatal(args, code, out.String())
+		}
+		for _, name := range []string{"crosscheck", "cross-check", "group-size", "group_size", "artifact_document_pairs"} {
+			if strings.Contains(strings.ToLower(out.String()), name) {
+				t.Fatal(args, name)
+			}
 		}
 	}
 }

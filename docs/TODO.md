@@ -42,13 +42,13 @@ Poniżej zachowano szczegółowe kryteria ukończonych prac i [scenariusz `refin
 
 **Status** · Wdrożono 16 grudnia 2026 r. · [Schemat, CLI i korekty](GenesisSchemas/discovery/README.md)
 
-[Przebieg](process.md#d--automatyczny-przebieg) ustala wspólne UUID podczas przeglądu tożsamości. Do odkrywania relacji wystarczają zatwierdzone relacje i cytaty z różnych dokumentów. Można wykorzystać wcześniej zapisany raport [opcjonalnego audytu](process.md#opcjonalny-cross-check).
+[Przebieg](process.md#d--automatyczny-przebieg) ustala wspólne UUID podczas przeglądu tożsamości. Do odkrywania relacji wystarczają zatwierdzone relacje i cytaty z różnych dokumentów.
 
 Ekstrakcja → uzgodnienie tożsamości → **Relation Discovery** → Auto Review relacji → publikacja wniosków
 
 ### Kryteria akceptacji
 
-- [x] AI analizuje relacje wokół wspólnych artefaktów oraz dostępne uwagi z kontroli krzyżowej. Rozróżnia pominięte relacje wyrażone wprost i wnioski z wielu źródeł. Wspólny sąsiad wyznacza kandydatów. Recenzent sprawdza uzasadnienie.
+- [x] AI analizuje relacje wokół wspólnych artefaktów. Rozróżnia pominięte relacje wyrażone wprost i wnioski z wielu źródeł. Wspólny sąsiad wyznacza kandydatów. Recenzent sprawdza uzasadnienie.
 - [x] Każda propozycja `inferred` zawiera oba UUID, kierunek, predykat, uzasadnienie, poziom pewności i dowody z co najmniej dwóch dokumentów. [Relacja v1](GenesisSchemas/relation/README.md) zachowuje pojedynczy dowód.
 - [x] Osobny przebieg AI sprawdza przesłanki, sprzeczności i duplikaty. Raport zachowuje uzasadnienia, niejednoznaczności i historię korekt.
 - [x] Karty, `relations` i `ask` zachowują oznaczenie `inferred` oraz cytaty z każdego źródła.
@@ -64,13 +64,12 @@ Aktualny etap można sprawdzić w swoim workspace przez `genesis status --watch`
 - [x] [Reconcile](GenesisSchemas/reconcile/README.md) odróżnia konflikty, zmiany w czasie, zgodność i przypadki niejednoznaczne. Zachowuje oba dowody oraz ręczne korekty.
 - [x] Temporal działa w zwykłym `process`. [Pełny Reconcile](process.md#opcjonalny-reconcile) wymaga `--reconcile` lub osobnej komendy `knowledge reconcile`. Oba etapy mają skille, podgląd w TUI i obsługę wyników w `ask`. Test na dwóch fragmentach oraz [test sprzecznych dat](../analysis/synthesis_test.go) obejmują wznowienie i kontrolę cytatów.
 
-## Wdrożone projekcje i audyt
+## Wdrożone projekcje
 
 - [x] [Instancje projekcji A–G](instances.md) z historią, kontekstem, zależnościami, walidacją lokalną, przyrostową ekstrakcją deklaracji i oceną semantyczną.
 
-- [x] [Lekkie projekcje Markdown](indexes.md) z automatycznym odświeżaniem po imporcie, odczytem cytatów z plików i selekcją sekcji w Cross-check. Porównano lokalnie E5 i BGE-M3.
-- [x] [Publikacja grafu](indexes.md) z adapterem Neo4j, lokalnym wyszukiwaniem w SQLite i niezależnym audytem Cross-check.
-- [x] Pozostawić [Cross-check jako opcjonalny audyt](crosscheck-cost.md) i sprawdzić, czy Discovery działa niezależnie od niego.
+- [x] [Lokalne wyszukiwanie w Markdown](indexes.md) z aktualizacją po publikacji sekcji i odczytem cytatów z plików. Porównano lokalnie E5 i BGE-M3.
+- [x] [Publikacja grafu](indexes.md) z adapterem Neo4j i lokalnym wyszukiwaniem w SQLite.
 
 ## Sprzężenie zwrotne podczas pracy z dokumentami
 

@@ -1,5 +1,13 @@
 # Historia zmian
 
+## v0.4.0 · 2026-12-31 · OCR, lokalny podział dokumentów i własne API
+
+- [OCR](docs/ocr.md) odczytuje skany PDF oraz pliki PNG i JPEG przez Tesseract, lokalny serwer lub zewnętrzne API. Genesis zachowuje numery stron i wznawia pracę od brakujących wyników.
+- [Docling i HybridChunker](docs/docling.md) umożliwiają lokalny podział dokumentów na sekcje. Polecenie [`add --attachment`](docs/docling.md#pojedynczy-załącznik) odczytuje pojedynczy załącznik bez tworzenia projektu.
+- [Dostawca `api`](docs/models.md#własny-serwer-api) obsługuje serwery zgodne z Chat Completions i może korzystać z konfiguracji Grantozy.
+- [Dodawanie dokumentów](docs/process.md#dodawanie-dokumentów) opisuje import bez AI, publikację przeszukiwalnych sekcji oraz przyrostową integrację wiedzy.
+- Po ekstrakcji Genesis przechodzi do przeglądu tożsamości. Wcześniejsze zatwierdzenia, cytaty i decyzje pozostają dostępne.
+
 ## v0.3.0 · 2026-12-27 · Wyszukiwanie i schematy w dużych projektach
 
 - [Pełna analiza](docs/process.md) publikuje lokalny graf Neo4j po zatwierdzeniu dokumentów i przygotowaniu widoków. [Kolejne publikacje](docs/indexes.md#przyrostowe-aktualizacje-neo4j) wykorzystują niezmienione węzły i relacje. Przy niedostępnej usłudze synchronizacja czeka na zgodną wersję danych.
@@ -248,20 +256,14 @@
 - [Instrukcja dla modelu](skills/genesis-reconcile/SKILL.md) wymaga uwzględnienia autorów wypowiedzi i znaczenia porównywanej cechy. Nowa instrukcja zmienia klucz pamięci podręcznej dla niezakończonych partii Reconcile. Dotychczasowe pliki pozostają na dysku.
 - [Plan `enhance`](docs/TODO.md#porównanie-pojedynczych-twierdzeń) obejmuje ocenę wybranych twierdzeń z kontekstem i oba przykłady testowe.
 
-## 2026-12-16 · Cross-check na żądanie
+## 2026-12-16 · Odkrywanie relacji
 
-- `plan` i `process` domyślnie pomijają `knowledge.crosscheck` oraz `knowledge.verify`, także z pgvector i Neo4j. [Audyt](docs/process.md#opcjonalny-cross-check) można zlecić przez `--crosscheck strict`, `--crosscheck adaptive` lub osobno przez `knowledge crosscheck`.
-- [Relation Discovery](docs/GenesisSchemas/discovery/README.md) działa na zatwierdzonych relacjach i cytatach. Zachowuje obsługę wcześniejszych raportów. W `genesis.discovery/v1` pole `crosscheck_sha256` jest teraz opcjonalne.
+- [Relation Discovery](docs/GenesisSchemas/discovery/README.md) działa na zatwierdzonych relacjach i cytatach. Zachowuje obsługę wcześniejszych raportów.
 - [Plan dalszych prac](docs/TODO.md#sprzężenie-zwrotne-podczas-pracy-z-dokumentami) wiąże pomysł `enhance` z trybem `on-discovery` opisanym w architekturze.
 
 ## 2026-12-16 · Modele dla etapów
 
 - [`genesis ai models`](docs/models.md) wyświetla ustawienia Codex i Claude. Plik `genesis.models.json` w workspace pozwala zmieniać je dla poszczególnych etapów. Status podaje model i poziom rozumowania.
-- `knowledge crosscheck --auto --reuse-from` ponownie waliduje zapisane odpowiedzi z wybranych wcześniejszych profili. Zmiana modelu nie wymaga usuwania wyników.
-
-## 2026-12-16 · Samodzielny Cross-check
-
-- [`knowledge crosscheck --auto`](docs/knowledge.md#samodzielna-kontrola-z-dostawcą-ai) uruchamia pełną lub selektywną kontrolę i zapisuje osobny raport. Postęp partii pokazuje `status --watch`.
 
 ## 2026-12-16 · Qwen3-Embedding
 
@@ -273,14 +275,13 @@
 - [`genesis research`](docs/research.md) i `genesis-research` obsługują kolejne rundy badań w zatwierdzonych dokumentach. `--trace` pokazuje działania i wykorzystanie budżetu. `--prepare` oraz `--state` z `--submit` pozwalają obsłużyć zadanie zewnętrznemu agentowi.
 - Genesis sprawdza jednoznaczność cytatów w Markdown, sprawdza wersję dokumentów oraz usuwa twierdzenia odrzucone w osobnej recenzji. Dodano testy powtarzanych cytatów, błędnych decyzji, anulowania, zmiany danych i współpracy z lokalnymi indeksami.
 
-## 2026-12-16 · Lokalne projekcje i Cross-check
+## 2026-12-16 · Lokalne projekcje
 
 - [Nawigacja po Markdown](docs/indexes.md) korzysta z grafu struktury i adresów. Wektory obejmują opisy artefaktów i sekcji. `add` automatycznie odświeża aktywne projekcje i zgłasza `index_warning` po awarii bazy. Identyczne wpisy korzystają z zapisanych wektorów.
-- `retrieve` i `context` odczytują wskazane pliki, a przy braku usług korzystają z wyszukiwania lokalnego. `ask` oraz Cross-check sprawdzają treść bloków Markdown względem ekstrakcji. Kontrola `adaptive` zachowuje granice sekcji tam, gdzie pozwala na to limit partii.
+- `retrieve` i `context` odczytują wskazane pliki, a przy braku usług korzystają z wyszukiwania lokalnego. `ask` sprawdza treść bloków Markdown względem ekstrakcji.
 
 - [pgvector, Neo4j i wielojęzyczny model E5](docs/indexes.md) działają w lokalnym Docker Compose. `project indexes` odświeża i sprawdza indeksy. `retrieve` wyszukuje fragmenty bez generowania odpowiedzi. `ask` korzysta z zaakceptowanych źródeł.
-- `process` buduje indeksy po przygotowaniu struktury, po wydobyciu artefaktów i po zmianach wiedzy. `knowledge crosscheck --mode adaptive --plan` porównuje koszt selekcji z pełnym przeglądem.
-- [Weryfikacja uzupełnień](docs/GenesisSchemas/crosscheck-review/README.md) zachowuje decyzje i wcześniejsze propozycje. Tryb `strict` nadal zapewnia pełny zakres.
+- `process` buduje indeksy po przygotowaniu struktury, po wydobyciu artefaktów i po zmianach wiedzy.
 
 ## 2026-12-16 · Temporal i Reconcile
 
@@ -297,7 +298,7 @@
 ## 2026-12-15 · Liczniki wiedzy na żywo
 
 - [Panel wiedzy](docs/process.md#liczniki-wiedzy) pokazuje wyniki ekstrakcji obok zatwierdzonego grafu w `status`, TUI, JSON i A2UI. Aktualizuje się po każdej zweryfikowanej części partii.
-- Podczas kontroli krzyżowej widać pokrycie dokumentów i nowe relacje, a przy przeglądzie tożsamości decyzje o scaleniu i przypadki niejednoznaczne.
+- Podczas przeglądu tożsamości widać decyzje o scaleniu i przypadki niejednoznaczne.
 
 ## 2026-12-15 · Tabele i niezależne ponowienia
 
@@ -334,16 +335,16 @@
 
 ## 2026-12-15 · Stan, plan, zmiany wiedzy i automatyczne przetwarzanie
 
-- [`status` i `plan`](docs/process.md) pokazują rewizje, zaległe etapy, zakres kontroli, zmiany projekcji i szacowaną liczbę tokenów.
+- [`status` i `plan`](docs/process.md) pokazują rewizje, zaległe etapy, zmiany projekcji i szacowaną liczbę tokenów.
 - `knowledge delta` i `diff --knowledge` zestawiają zatwierdzone wydania. [Raport](docs/GenesisSchemas/knowledge-delta/README.md) pokazuje dowody z pozostałych dokumentów, konflikty i niejednoznaczności.
-- `process` wznawia analizę, kontrolę między dokumentami, automatyczne zatwierdzanie, porównania oraz aktualizację widoków. Obsługuje dostawców CLI, sesję agenta i równoległe zadania.
+- `process` wznawia analizę, automatyczne zatwierdzanie, porównania oraz aktualizację widoków. Obsługuje dostawców CLI, sesję agenta i równoległe zadania.
 - `init` odświeża katalog akcji i instaluje `genesis-status`, `genesis-process` oraz `genesis-delta` dla Codexa i Claude.
 
 ## 2026-12-15 · Pytania do kilku dokumentów
 
 - [`genesis ask`](docs/ask.md) oraz akcja `ask` i skill `genesis-ask` obsługują planowanie wyszukiwania i syntezę odpowiedzi przez AI. Genesis sprawdza adresy i treść cytatów w aktualnych źródłach.
 - Podział tekstu preformatowanego wykrywa przerwy między utworami. Dotychczasowe mapy bloków zachowują numerację. `knowledge revise` umożliwia też korektę opisu proponowanego artefaktu.
-- Test trzech książek obejmuje kontrolę między dokumentami, automatyczny przegląd tożsamości i porównanie wierszy ze śpiewnikiem.
+- Test trzech książek obejmuje łączenie wiedzy z wielu dokumentów, automatyczny przegląd tożsamości i porównanie wierszy ze śpiewnikiem.
 
 ## 2026-12-15 · Obrazy w źródłach
 
@@ -363,11 +364,10 @@
 - [Historia decyzji](docs/GenesisSchemas/review/README.md) zachowuje kandydatów, cytaty, pewność i uzasadnienia AI. `knowledge review` pokazuje ją również po zatwierdzeniu.
 - [Korekta przez `--override`](docs/knowledge.md#sprawdzenie-i-zmiana-decyzji) pozwala scalić i rozdzielić obiekty, odtworzyć powiązania oraz zachować wcześniejsze rozstrzygnięcia.
 
-## 2026-12-15 · Artefakty i kontrola wsteczna
+## 2026-12-15 · Artefakty i zatwierdzanie
 
 - `genesis-knowledge` pozwala rozdzielać sekcje między agentów. Podgląd kart i stan zatwierdzenia można znaleźć w `knowledge/index.md`.
-- `genesis-crosscheck` obejmuje wszystkie artefakty i opracowane dokumenty. Genesis wyszukuje nazwy równolegle, weryfikuje pokrycie zadań i sprawdza cytaty recenzentów.
-- Dodano `knowledge review`, `knowledge crosscheck`, `knowledge revise` i `knowledge accept` oraz odpowiadające im akcje Go. [Instrukcja](docs/knowledge.md) opisuje osobne kroki korekty i zatwierdzania.
+- Dodano `knowledge review`, `knowledge revise` i `knowledge accept` oraz odpowiadające im akcje Go. [Instrukcja](docs/knowledge.md) opisuje osobne kroki korekty i zatwierdzania.
 
 ## 2026-12-15 · Dokumenty dostępne w projekcie
 

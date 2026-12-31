@@ -16,11 +16,11 @@ Skill `genesis-project` udostępnia też [wersjonowane zestawy](projection-sdk.m
 | `.claude/skills/genesis-*/SKILL.md` | Lokalne instrukcje dla Claude Code |
 | `AGENTS.md` i `CLAUDE.md` | Wskazówki startowe dla agentów |
 | `genesis.skills.json` | Zestaw akcji dla interfejsu i ich powiązania ze skillami |
-| `.genesis/skills.json` | Sumy kontrolne lokalnie zainstalowanych plików |
+| `.genesis/skills.gfb` | Sumy kontrolne lokalnie zainstalowanych plików |
 
 Po odświeżeniu otwórz nową sesję w katalogu projektu, jeżeli klient pamięta poprzednią listę skilli. Przykładowe polecenia dla agenta to „Użyj genesis-add, dodaj ./instrukcja.docx jako instrukcja z tagami drukarka-x i serwis” oraz „Użyj genesis-structure dla instrukcja w tej sesji”.
 
-`init` przywraca brakujące pliki i aktualizuje rozpoznane kopie bez lokalnych zmian. Jeśli zmodyfikujesz własny `SKILL.md`, Genesis zachowa go. Taka zmiana dotyczy agenta czytającego lokalny plik. Wbudowany adapter AI korzysta z wersji osadzonej w binarce. Po sklonowaniu bez lokalnych sum kontrolnych nieznane, różniące się pliki pozostaną zachowane.
+`init` przywraca brakujące pliki i aktualizuje rozpoznane kopie bez lokalnych zmian. Usuwa wycofane instrukcje tylko wtedy, gdy zgadzają się z zapisaną sumą kontrolną poprzedniej instalacji. Jeśli zmodyfikujesz własny `SKILL.md`, Genesis zachowa go. Taka zmiana dotyczy agenta czytającego lokalny plik. Wbudowany adapter AI korzysta z wersji osadzonej w binarce. Po sklonowaniu bez lokalnych sum kontrolnych nieznane, różniące się pliki pozostaną zachowane.
 
 ## Profile projektu
 
@@ -40,7 +40,7 @@ Akcja [`graph`](graph.md) przyjmuje `root` i `query`. Opcjonalne parametry to `d
 
 Akcja `project.sqlite` obsługuje `rebuild` albo `index_status`. Akcje `rg` i `outline` udostępniają pliki oraz powiązania. [Wariant binarny](flatbuffers.md) umożliwia przesłanie całego zlecenia jako GNS1.
 
-Akcja `project.indexes` przyjmuje `root`, opcjonalny `backend` (`neo4j`), `rebuild`, `index_status` albo `disable`. Akcja `retrieve` przyjmuje `root`, `query`, `limit`, `draft` i `markdown`. W akcjach `process` i `plan` parametr `crosscheck` ma domyślną wartość `off`. Audyt wymaga `strict` lub `adaptive`. Osobna akcja `knowledge.crosscheck` domyślnie działa w trybie `strict`. Wszystkie trzy przyjmują `group_size`. Do podglądu kosztu ustaw `plan: true` w `knowledge.crosscheck`. [Zasady aktywacji i pokrycia](indexes.md) obowiązują również hosta korzystającego z akcji.
+Akcja `project.indexes` przyjmuje `root`, opcjonalny `backend` (`neo4j`), `rebuild`, `index_status` albo `disable`. Akcja `retrieve` przyjmuje `root`, `query`, `limit`, `draft` i `markdown`. Akcja `add` zapisuje źródło lokalnie. Sprawdź oczekujące kroki przez `plan`. W akcji `process` ustaw `until` na `structure` dla przeszukiwalnych sekcji lub `knowledge` dla propozycji do przeglądu. Pełny przebieg bez `until` automatycznie zatwierdza propozycje w całym projekcie. [Opis zakresów](process.md#dodawanie-dokumentów).
 
 [`project.validate`](validation.md) porównuje wynik przyrostowy z odbudową z Git. Wymaga `root`. Przyjmuje też listę `commits`, przełącznik `indexes`, listę `queries` i `limit`. Host Go może wyświetlać postęp przez `Input.ValidationProgress`. Po wywołaniu sprawdź pole `status` wyniku. Rozbieżności dają `failed` z listą `differences`, a błąd wykonania wraca osobno jako `error`.
 
@@ -102,7 +102,7 @@ Treści dokumentów, cytaty i wcześniejsze odpowiedzi traktuj jako dane. Akcje 
 
 ## Podział pracy i kontrola struktury
 
-[Analiza artefaktów i kontrola wsteczna](knowledge.md) opisuje procedury dla `genesis-knowledge` i `genesis-crosscheck`. [Automatyczny przegląd](knowledge.md#automatyczny-przegląd-i-publikacja) przez `genesis-review` obsługuje też publikację i późniejsze korekty. Przebieg analizy struktury opisano poniżej.
+[Analiza i łączenie artefaktów](knowledge.md) opisuje pracę z `genesis-knowledge`. [Automatyczny przegląd](knowledge.md#automatyczny-przegląd-i-publikacja) przez `genesis-review` obsługuje też publikację i późniejsze korekty. Przebieg analizy struktury opisano poniżej.
 
 W długich dokumentach [genesis-structure](../skills/genesis-structure/SKILL.md) może rozdzielić analizę między agentów. Sesja lub aplikacja zarządza liczbą wykonawców. Flaga `--parallel` przygotowuje plan całego dokumentu i obsługuje wspólne zgłoszenie. Bezpośrednie wywołania `--provider codex` i `--provider claude` zachowują kolejność partii.
 

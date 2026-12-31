@@ -13,7 +13,7 @@ import (
 )
 
 const askUsage = `Usage: genesis ask "<question>" [--workspace <name>] [--budget <tokens>] [--json]
-  [--provider codex|claude] [--model <model>] [--effort low|medium|high|xhigh]
+  [--provider codex|claude|api] [--model <model>] [--effort low|medium|high|xhigh|max]
   [--language <language>] [--refine]        Queue cited blocks for later discovery.
   --instance ID [--view base|extension|merged] [--target ID]  Ask the pinned graph.
   --with-links                             Include explicitly linked workspaces.

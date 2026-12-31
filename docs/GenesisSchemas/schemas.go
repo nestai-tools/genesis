@@ -55,7 +55,7 @@ func Response(stage string) (json.RawMessage, error) {
 		return files.ReadFile(stage + "/response.schema.json")
 	case "structural-global-verify", "structural-discovery-review", "temporal-discovery-review":
 		return files.ReadFile("temporal-review/response.schema.json")
-	case "schema-global-review", "schema-discovery", "schema-review", "research-plan", "research-verify", "ask-plan", "ask-hybrid-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "reconcile":
+	case "schema-global-review", "schema-discovery", "schema-review", "research-plan", "research-verify", "ask-plan", "ask-hybrid-plan", "ask", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "reconcile":
 		return files.ReadFile(stage + "/response.schema.json")
 	case "structure":
 		return files.ReadFile("structure/response.schema.json")
@@ -103,7 +103,7 @@ var compiled = sync.OnceValues(func() (map[string]*gojsonschema.Schema, error) {
 		}
 		out[name] = schema
 	}
-	for _, stage := range []string{"schema-combined-review", "structure-scan", "discovery-pack", "structural-global-review", "structural-global-verify", "structural-discovery", "structural-discovery-review", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "instance-ask", "instance-generate", "instance-suggest", "projection-design", "projection-enhance", "projection-review", "schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask-hybrid-plan", "ask", "crosscheck", "crosscheck-review", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
+	for _, stage := range []string{"schema-combined-review", "structure-scan", "discovery-pack", "structural-global-review", "structural-global-verify", "structural-discovery", "structural-discovery-review", "refine-discover", "refine-review", "instance-context", "instance-extract", "instance-validate", "instance-ask", "instance-generate", "instance-suggest", "projection-design", "projection-enhance", "projection-review", "schema-global-review", "schema-discovery", "schema-review", "schema-enrich", "structure", "knowledge", "review", "media", "research-plan", "research-verify", "ask-plan", "ask-hybrid-plan", "ask", "knowledge-batch", "knowledge-delta", "discovery", "discovery-review", "ask-inferred", "ask-reviewed", "temporal", "temporal-review", "temporal-discovery", "temporal-discovery-review", "reconcile"} {
 		data, err := Response(stage)
 		if err != nil {
 			return nil, err

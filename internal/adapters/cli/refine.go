@@ -79,7 +79,7 @@ func runRefine(args []string, out, stderr io.Writer) int {
 	}
 	if cmd == "discover" || cmd == "review" || cmd == "run" {
 		f.BoolVar(&provider, "ai", false, "Send selected public evidence to the configured provider.")
-		f.StringVar(&in.Provider, "provider", "", "codex or claude.")
+		f.StringVar(&in.Provider, "provider", "", "codex, claude or api.")
 		f.StringVar(&in.Model, "model", "", "Model override for this step (discovery for run).")
 		f.StringVar(&in.Language, "language", "", "Language for explanations.")
 		f.StringVar(&in.Effort, "effort", "", "Reasoning effort.")

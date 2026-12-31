@@ -32,7 +32,7 @@
         "highlight": {
           "type": "object", "additionalProperties": false, "required": ["@path"],
           "properties": {
-            "@path": {"enum": ["/metrics/remaining", "/metrics/pending", "/metrics/reused", "/metrics/drafts", "/metrics/evidence", "/metrics/findings"]}
+            "@path": {"enum": ["/metrics/remaining", "/metrics/pending", "/metrics/reused", "/metrics/drafts", "/metrics/evidence"]}
           }
         }
       },

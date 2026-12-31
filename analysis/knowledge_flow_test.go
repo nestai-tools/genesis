@@ -118,65 +118,12 @@ func TestParallelKnowledgeReviewAndMerge(t *testing.T) {
 	}
 }
 
-func TestStrictCrosscheck(t *testing.T) {
+func TestStaleProposalCannotBeAccepted(t *testing.T) {
 	root := sample(t, example)
 	ctx := t.Context()
 	modelRun(t, root, "book", "structure", sections)
 	proposal := modelRun(t, root, "book", "knowledge", knowledge)
-	addText(t, root, "second", "Kotlet i Alicja.")
-	modelRun(t, root, "second", "structure", sections)
-	addText(t, root, "raw", "Brak struktury.")
-	opt := analysis.CheckOptions{GroupSize: 1, Workers: 4}
-	plan, err := analysis.Crosscheck(ctx, root, opt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if plan.Documents != 2 || plan.Artifacts != 2 || plan.Checks != 4 || plan.Pairs != 4 || plan.Sections != 4 || len(plan.Skipped) != 1 || len(plan.Plan.Changes) != 1 {
-		t.Fatalf("bad plan %+v", plan)
-	}
-	recheck, err := analysis.Crosscheck(ctx, root, analysis.CheckOptions{GroupSize: 1, Workers: 1})
-	if err != nil || recheck.Ticket != plan.Ticket {
-		t.Fatal("worker count changed plan", err)
-	}
-	var answers []analysis.CheckAnswer
-	for _, job := range plan.Plan.Jobs {
-		a := plan.Plan.Groups[job.Group-1][0]
-		reply := analysis.CheckAnswer{Group: job.Group, Document: job.Document, Sections: []int{1}, Artifacts: []string{a.ID}, Findings: []analysis.Finding{}}
-		if job.Document == "second" {
-			switch a.Label {
-			case "Kot":
-				if len(job.Matches) > 0 {
-					t.Fatal("partial word matched Kotlet")
-				}
-			case "Alicja":
-				if len(job.Matches[a.ID]) != 1 {
-					t.Fatal("missing hit")
-				}
-				reply.Findings = append(reply.Findings, analysis.Finding{Artifact: a.ID, Block: 1, Kind: "mention", Quote: "Kotlet i Alicja.", Name: "Alicja", Note: "Kolejna wzmianka."})
-			}
-		}
-		answers = append(answers, reply)
-	}
-	raw, _ := json.Marshal(answers)
-	opt.Ticket = plan.Ticket
-	for _, bad := range []string{"[]", strings.Replace(string(raw), "Kotlet", "X", 1), strings.Replace(string(raw), `"reviewed_sections":[1]`, `"reviewed_sections":[]`, 1), strings.Replace(string(raw), `"group":1`, `"group":2`, 1), strings.Replace(string(raw), `"findings":[]`, `"findings":null`, 1)} {
-		opt.Answer = []byte(bad)
-		if _, err := analysis.Crosscheck(ctx, root, opt); err == nil {
-			t.Fatal("accepted incomplete report", bad)
-		}
-	}
-	opt.Answer = raw
-	checked, err := analysis.Crosscheck(ctx, root, opt)
-	if err != nil || checked.Findings != 1 || !strings.Contains(string(read(t, filepath.Join(root, checked.Index))), "Kolejna wzmianka.") {
-		t.Fatal(checked, err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "knowledge/artifacts")); !os.IsNotExist(err) {
-		t.Fatal("check accepted knowledge")
-	}
 	addText(t, root, "book", "New version")
-	if _, err := analysis.Crosscheck(ctx, root, opt); err == nil {
-		t.Fatal("submitted after source change")
-	}
 	if _, err := analysis.ReviewChange(ctx, root, proposalID(proposal), true, nil); err == nil {
 		t.Fatal("stale acceptance")
 	}

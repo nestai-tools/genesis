@@ -69,7 +69,7 @@ Instalator sprawdza sumę pliku wykonywalnego, umieszcza go w `~/.local/bin` i w
 | Tryb | Zastosowanie | Polecenie bez interakcji |
 | --- | --- | --- |
 | Core | Git, import, Markdown, wyszukiwanie i projekcje plikowe. Wywołanie AI wymaga jawnego `--provider` lub użycia zewnętrznego agenta. | `genesis setup --mode core` |
-| AI | Analiza przez zalogowany Codex CLI lub Claude Code. Domyślny tryb zgodny z wcześniejszymi wersjami. | `genesis setup --mode ai --provider codex --language pl` |
+| AI | Analiza przez Codex CLI, Claude Code lub własny serwer API. Domyślny tryb zgodny z wcześniejszymi wersjami. | `genesis setup --mode ai --provider codex --language pl` |
 | Full | AI i opcjonalny graf Neo4j. | `genesis setup --mode full --provider claude --start --auto-start` |
 
 `--start` uruchamia Neo4j raz. `--auto-start` pozwala uruchomić Neo4j przy operacji korzystającej z grafu. Domyślnie obie opcje są wyłączone. Wyłącz zapisany autostart poleceniem `genesis setup --mode full --auto-start=false`. Zmiana trybu na AI lub Core też wyłącza autostart. `genesis setup --show --json` pokazuje bieżące ustawienia. W razie niepowodzenia `--start` wybór pozostaje zapisany.
@@ -88,7 +88,7 @@ genesis status --workspace biblioteka
 
 Do PDF potrzebne są `pdftotext` i `pdfimages` z Popplera. Do starszego DOC potrzebny jest `wvWare`. W razie braku konwertera zapisz dokument jako DOCX. Pliki tekstowe, EPUB i DOCX nie wymagają tych narzędzi.
 
-Aby włączyć analizę, zaloguj wybrany program poleceniem `codex login` lub `claude auth login` i sprawdź `genesis doctor`. `genesis process --workspace biblioteka` przekazuje materiał do wybranego dostawcy i może automatycznie zatwierdzać propozycje. Postęp zobaczysz w drugim terminalu przez `genesis status --workspace biblioteka --watch`. Diagnostyka sprawdza lokalny status logowania bez wysyłania treści projektu do modelu.
+Aby użyć [własnego serwera API](models.md#własny-serwer-api), skonfiguruj `genesis ai connect --grantoza /sciezka/do/grantoza` lub zmienne środowiskowe API. Dla klientów CLI zaloguj wybrany program poleceniem `codex login` lub `claude auth login` i sprawdź `genesis doctor`. `genesis process --workspace biblioteka` przekazuje materiał do wybranego dostawcy i może automatycznie zatwierdzać propozycje. Postęp zobaczysz w drugim terminalu przez `genesis status --workspace biblioteka --watch`. Diagnostyka sprawdza lokalny status logowania bez wysyłania treści projektu do modelu.
 
 ## Usługi i praca bez baz
 
@@ -105,7 +105,7 @@ Jeden projekt Compose o nazwie `genesis-indexes` obsługuje wszystkie lokalne pr
 
 W każdym trybie sekcje dokumentów trafiają do [lokalnej bazy SQLite](markdown.md). Jeśli potrzebujesz [grafu](indexes.md), po przygotowaniu struktury uruchom `genesis project indexes --workspace biblioteka`. Wyłączenie przez `genesis project indexes --workspace biblioteka --disable` usuwa także lokalne zlecenie synchronizacji.
 
-Bez Neo4j dostępne są import, standardowa analiza, wyszukiwanie Markdown i oba tryby audytu. `services start` i `restart` po uruchomieniu grafu ponawiają zaległe żądania aktualizacji. `services sync` ponawia je bez uruchamiania kontenera.
+Bez Neo4j dostępne są import, standardowa analiza i wyszukiwanie Markdown. `services start` i `restart` po uruchomieniu grafu ponawiają zaległe żądania aktualizacji. `services sync` ponawia je bez uruchamiania kontenera.
 
 ## Pliki użytkownika
 

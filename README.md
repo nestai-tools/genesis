@@ -88,7 +88,7 @@ Releases lack Apple Developer ID signing and notarization. If macOS blocks the d
 
 **Five PDFs, one collection, one question.** A printer at a library has stopped working. The ticket, manual, parts catalog, inventory and technician assignments are all in separate files. See how Genesis connects them.
 
-**[Download the five sample PDFs (ZIP)](docs/examples/library-en.zip?raw=true)**, extract the archive and open a terminal in the folder containing the PDFs. You’ll need Git, Poppler and a [configured AI provider](#ai-analysis). Run `genesis doctor` to check your setup. Docker is optional.
+**[Download the five sample PDFs (ZIP)](docs/examples/library-en.zip?raw=true)**, extract the archive and open a terminal in the folder containing the PDFs. You’ll need Git and Poppler to import the PDFs. Configure an [AI provider](#ai-analysis) before step 2. Run `genesis doctor` to check your setup. Docker is optional.
 
 ### 1. Create a collection and add the documents
 
@@ -103,6 +103,8 @@ genesis list --workspace library
 ```
 
 The last command lists all five documents in the `library` workspace. Run `genesis list --workspaces` to see all your collections.
+
+**You can stop here without using AI.** Each `add` saves the original and writes the source text to `sources/<id>/content.md`. [Choose how far to process the documents](#adding-files-to-an-existing-workspace) when you’re ready.
 
 ### 2. Analyze the collection
 
@@ -139,6 +141,27 @@ After importing another edition with the same `--id manual`, use `genesis histor
 
 Run `genesis list --workspaces --all` to inspect the registry. After moving, copying or upgrading a workspace, run `genesis init` inside it. A copy retains the project UUID in `genesis.init.json`, gets its own local identity and can share matching indexes until its data changes. `genesis workspace register .` registers a folder, `genesis workspace unregister <alias>` removes the alias and `genesis gc` reports unused projections.
 
+### Adding files to an existing workspace
+
+When you receive a repair report for the printer, add it with a new ID. Reuse that ID for later editions of the same report.
+
+```bash
+genesis add report.pdf --id repair --workspace library
+genesis plan --workspace library
+```
+
+Both commands run locally. The plan lists pending work across the workspace and estimates input tokens. You can import more files before running any analysis.
+
+| Goal | What to do after import | Result |
+| --- | --- | --- |
+| Lightweight import without AI | Stop after `add` | Genesis saves the original, metadata, Markdown source text and available images locally. Shared knowledge cards stay unchanged. |
+| Search the document’s sections | `genesis process --workspace library --until structure` | AI divides the text into sections. Once published, they are searchable with `retrieve --markdown`. Knowledge integration is still pending. |
+| Integrate the document | `genesis process --workspace library` | Genesis completes missing stages, automatically approves current proposals, including those from previous runs, and updates relationships and views. |
+
+**A full run is incremental.** If the five earlier documents already have current structures and approved knowledge, only the report needs structure and extraction. If Genesis confirms that the printer is the same one, its card will also cite the report. Relationship and timeline analysis can involve older sources. Schema extensions can also require updates to selected sections. These shared analyses contribute to AI usage.
+
+The structure-only step is optional. To [inspect proposals](#run-in-stages) before approval, use `--until knowledge`.
+
 ### Supported files
 
 | Input | Import details |
@@ -146,7 +169,8 @@ Run `genesis list --workspaces --all` to inspect the registry. After moving, cop
 | MD, TXT, CSV, HTML, JSON, XML | Genesis stores the original and normalizes text for analysis. |
 | EPUB, DOCX, ODT, DOC | Legacy DOC files require `wvWare`. |
 | XLSX, XLSM, ODS | Includes cell addresses, saved values and formulas. |
-| PDF | Install Poppler with `pdftotext` and `pdfimages`. Scans without a text layer stay in `no_text` until you supply a text edition. |
+| PDF | Install Poppler with `pdftotext` and `pdfimages`. [OCR](docs/ocr.md) for scans also requires `pdftoppm`. |
+| PNG, JPG, JPEG | [Optional OCR](docs/ocr.md) extracts text on import or before structure analysis. |
 | TeX, PDF + TeX | Pair a PDF with the matching TeX edition to preserve equations. |
 
 ```bash
@@ -162,10 +186,15 @@ Run `genesis setup` to choose defaults for your user account. `genesis setup --s
 | Mode | Use it for | Example |
 | --- | --- | --- |
 | Core | Local files and Git. AI commands require an explicit provider or an external agent. | `genesis setup --mode core` |
-| AI | Analysis with a signed-in Codex CLI or Claude Code. | `genesis setup --mode ai --provider codex --language en` |
+| AI | Analysis via Codex CLI, Claude Code or a Chat Completions API. | `genesis setup --mode ai --provider codex --language en` |
 | Full | AI and settings for optional external services. | `genesis setup --mode full --provider claude --language en` |
 
-Sign in with `codex login` or `claude auth login`. Check your sign-in status, inspect the model choices and preview the work locally. You can override models and reasoning effort per stage in `genesis.models.json`.
+To use a Chat Completions server configured in Grantoza, run
+`genesis ai connect --grantoza /path/to/grantoza` and `genesis ai test --provider api`.
+For a standalone server, set `GENESIS_API_BASE_URL`, `GENESIS_API_KEY` and `GENESIS_API_MODEL`
+in the environment. Use `--provider api` for analysis. Connecting preserves your default provider.
+
+For CLI providers, sign in with `codex login` or `claude auth login`. Check your sign-in status, inspect the model choices and preview the work locally. You can override models and reasoning effort per stage in `genesis.models.json`.
 
 ```bash
 genesis ai status
@@ -229,8 +258,7 @@ Open the dashboard in another terminal to see progress, elapsed time, ETA, worke
 ### Profiles and optional checks
 
 - **Profiles** guide extraction. Use `genesis init call --profile grants` for a grant call or `genesis schema use technical --workspace library` for manuals. Other profiles include `auto`, `generic`, `legal`, `literature` and `scientific`. Inspect the result with `genesis schema show --workspace library`.
-- **Cross-check** looks for missing links between artifacts and source passages before review. Add `--crosscheck strict` to `plan` or `process` for full coverage, or `--crosscheck adaptive` for a selection based on local text, evidence and links.
-- **Reconcile** compares claims about the same entity across sources. Add `--reconcile` to `plan` to estimate the work or to `process` to include it. Both Reconcile and Cross-check are off by default.
+- **Reconcile** compares claims about the same entity across sources. Add `--reconcile` to `plan` to estimate the work or to `process` to include it. Reconcile is off by default.
 - **Temporal Discovery** runs separately after Temporal. Preview with `genesis knowledge temporal-discovery --workspace library --plan`. Remove `--plan` to have AI link event descriptions, narrow dates and identify conflicts or storylines. Read `projections/chronology/discovery.md`.
 
 ## Search

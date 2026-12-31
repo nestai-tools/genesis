@@ -28,7 +28,7 @@
                 "properties": {
                   "@path": {"type": "string", "enum": [
                     "/metrics/remaining","/metrics/pending","/metrics/reused",
-                    "/metrics/drafts","/metrics/evidence","/metrics/findings"
+                    "/metrics/drafts","/metrics/evidence"
                   ]}
                 }
               }

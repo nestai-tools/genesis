@@ -43,7 +43,7 @@ func (g discoveryGroup) partition() (discoveryGroup, discoveryGroup, bool) {
 	right := candidates[len(candidates)/2:]
 	child := func(second bool) discoveryGroup {
 		c := discoveryGroup{Stage: g.Stage, Via: g.Via, Context: g.Context,
-			Labels: map[string]string{g.Via: g.Labels[g.Via]}, Findings: []discoveryFinding{}}
+			Labels: map[string]string{g.Via: g.Labels[g.Via]}}
 		for _, f := range g.Premises {
 			id := neighbor(f, g.Via)
 			if f.Source.DocumentID == side && slices.Contains(right, id) != second {
@@ -57,13 +57,6 @@ func (g discoveryGroup) partition() (discoveryGroup, discoveryGroup, bool) {
 			_, b := c.Labels[f.Target]
 			if a && b {
 				c.Existing = append(c.Existing, f)
-			}
-		}
-		for _, f := range g.Findings {
-			_, a := c.Labels[f.Artifact]
-			_, b := c.Labels[f.Target]
-			if a && (b || f.Target == "") {
-				c.Findings = append(c.Findings, f)
 			}
 		}
 		return c

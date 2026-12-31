@@ -26,13 +26,18 @@ func TestImportOfficeAndTextFormats(t *testing.T) {
 	}{
 		{
 			format: "docx",
-			parts: map[string]string{"word/document.xml": `<w:document xmlns:w="urn:word"><w:body>
+			parts: map[string]string{"word/styles.xml": `<w:styles xmlns:w="urn:word">
+                <w:style w:type="paragraph" w:styleId="Nagwek3"><w:name w:val="heading 3"/></w:style>
+                <w:style w:type="paragraph" w:styleId="Rozdzial"><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>
+                </w:styles>`, "word/document.xml": `<w:document xmlns:w="urn:word"><w:body>
 				<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>Instrukcja</w:t></w:r></w:p>
-				<w:p><w:r><w:t>Włącz </w:t></w:r><w:r><w:t>drukarkę.</w:t></w:r></w:p>
+				<w:p><w:pPr><w:pStyle w:val="Nagwek3"/></w:pPr><w:r><w:t>Warunki</w:t></w:r></w:p>
+                <w:p><w:pPr><w:pStyle w:val="Rozdzial"/></w:pPr><w:r><w:t>Wymogi</w:t></w:r></w:p>
+                <w:p><w:r><w:t>Włącz </w:t></w:r><w:r><w:t>drukarkę.</w:t></w:r></w:p>
 				<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Kod</w:t></w:r></w:p></w:tc>
 				<w:tc><w:p><w:r><w:t>E123</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
 				</w:body></w:document>`},
-			want: []string{"## Instrukcja", "Włącz drukarkę.", "- Kod | E123"},
+			want: []string{"## Instrukcja", "### Warunki", "## Wymogi", "Włącz drukarkę.", "- Kod | E123"},
 		},
 		{
 			format: "odt",

@@ -42,7 +42,7 @@ func writable(id string) bool {
 	case "instance.generate", "instance.graph.add-node", "instance.graph.add-edge", "instance.graph.annotate", "instance.graph.remove", "instance.graph.sync", "instance.create", "instance.update", "instance.record", "instance.migrate", "instance.extract", "instance.validate":
 		return true
 	case "source.page", "process", "analyze.structure", "analyze.knowledge", "analyze.media", "ask", "research",
-		"knowledge.review", "knowledge.accept", "knowledge.revise", "knowledge.crosscheck", "knowledge.discover", "knowledge.delta", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile",
+		"knowledge.review", "knowledge.accept", "knowledge.revise", "knowledge.discover", "knowledge.delta", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile",
 		"schema.use", "schema.import", "schema.override", "schema.discover", "schema.review", "schema.enrich",
 		"project.markdown", "project.media", "project.knowledge", "project.indexes", "project.sqlite", "project.use", "project.import", "project.build", "project.validate", "project.design", "project.review", "project.enhance":
 		return true
@@ -132,7 +132,7 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 	// A workspace API token does not grant access to local private repositories.
 	in.InstanceStore = instance.Files{Root: root}
 	in.SkipAutoStart = !s.opts.Write
-	if in.Workers < 0 || in.Workers > 32 || in.Limit < 0 || in.Offset < 0 || in.Depth < 0 || in.Budget < 0 || in.GroupSize < 0 || in.GroupSize > 100 {
+	if in.Workers < 0 || in.Workers > 32 || in.Limit < 0 || in.Offset < 0 || in.Depth < 0 || in.Budget < 0 {
 		problem(w, 400, "invalid bounds for action")
 		return
 	}
@@ -158,7 +158,7 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 			problem(w, 400, "invalid model")
 			return
 		}
-		if c.Action == "knowledge.review" || c.Action == "knowledge.crosscheck" {
+		if c.Action == "knowledge.review" {
 			in.Auto = true
 		}
 		var err error
