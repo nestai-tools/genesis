@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/nestai-tools/genesis/internal/generation"
 	"github.com/nestai-tools/genesis/internal/workspace"
 	"github.com/nestai-tools/genesis/projection"
 )
@@ -60,7 +61,12 @@ func buildRecipe(ctx context.Context, root string, b projection.Bundle, opt proj
 			if err := checkpoint(ctx); err != nil {
 				return nil, err
 			}
-			return generate(ctx, Task{Prompt: "Answer in " + settings.Language + ".\n" + prompt, Schema: schema})
+			batch := generation.Rows(ctx)
+			w := workload{stage: "projection.enrich", model: settings.Model, units: batch.Rows, managed: batch.Rows > 1}
+			if batch.Rows > 0 {
+				w.expected = 300 + batch.Rows*(50+batch.Fields*150)
+			}
+			return generate(ctx, Task{work: w, Prompt: "Answer in " + settings.Language + ".\n" + prompt, Schema: schema})
 		}
 	}
 	return buildProjections(ctx, root, r, opt, backend, &b, "")

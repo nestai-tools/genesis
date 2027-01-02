@@ -1,5 +1,12 @@
 # Historia zmian
 
+## v0.5.0 · 2027-01-02 · Planowanie zadań AI i weryfikacja ekstrakcji
+
+- [Analiza dokumentów](docs/process.md) dobiera rozmiar partii do przewidywanej odpowiedzi. Po wyczerpaniu limitu dzieli zadania, które można przetworzyć w częściach. Liczba równoległych zadań dostosowuje się do obciążenia.
+- [Adapter API](docs/models.md) wykrywa obsługę Structured Outputs i przekazuje schemat bezpośrednio do modelu. Profile Mistral 5 Nano uwzględniają osobne budżety rozumowania i odpowiedzi.
+- Genesis sprawdza kompletność wyników i zgodność cytatów ze źródłami. Opcja [`--reverify`](docs/cli.md) pozwala ponownie zweryfikować jedną zapisaną propozycję.
+- Odpowiedź [`instance-suggest`](docs/GenesisSchemas/instance-suggest/response.schema.json) zawiera teraz pole `value` z tekstem, liczbą lub wartością logiczną. Zastępuje ono `value_json`.
+
 ## v0.4.0 · 2026-12-31 · OCR, lokalny podział dokumentów i własne API
 
 - [OCR](docs/ocr.md) odczytuje skany PDF oraz pliki PNG i JPEG przez Tesseract, lokalny serwer lub zewnętrzne API. Genesis zachowuje numery stron i wznawia pracę od brakujących wyników.

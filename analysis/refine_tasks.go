@@ -205,7 +205,7 @@ func (w *refinementWork) prepareTask(action string, opt RefineOptions, out *Refi
 		prompt += " Use " + opt.Language + " for explanations."
 	}
 	prompt += "\nInput JSON\n" + string(data)
-	job.task = Task{Prompt: prompt, Schema: schema, Ticket: refinementHash(w.v.Snapshot, prompt, schema, job.lead, evolution.Policy)}
+	job.task = Task{work: workload{stage: "refine-" + action, model: opt.Model}, Prompt: prompt, Schema: schema, Ticket: refinementHash(w.v.Snapshot, prompt, schema, job.lead, evolution.Policy)}
 	return job, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/nestai-tools/genesis/internal/wire"
@@ -17,6 +18,8 @@ type StageProvider struct {
 }
 
 type ProcessOptions struct {
+	Reverify     string // Recheck one unaccepted proposal without extraction.
+	Recovery     *RecoveryPolicy
 	NoGraph      bool
 	NextOnly     bool
 	ReviewSeries bool
@@ -28,8 +31,20 @@ type ProcessOptions struct {
 	Parallel          bool
 	BatchSections     int  // Provider extraction defaults to four sections per batch.
 	BatchBytes        int  // Default target is 16,000 source bytes.
-	AdaptiveBatching  bool // Additional batching for revision comparisons.
+	VerifyKnowledge   bool // Provider-only post-extraction verification before proposals.
+	staging           *verificationDocument
+	KeepHardEffort    bool               // Preserve hard routing even for short passages with a later coverage audit.
+	PreferLow         bool               // Extend low effort to simple instructions and conditions.
+	AnswerBudget      func(Settings) int `json:"-"` // Optional per-profile answer reserve for smart grouping.
+	SmartGrouping     bool               // Opt-in topic and load based extraction batches.
+	AdaptiveBatching  bool               // Additional batching for revision comparisons.
 	collectSchema     bool
+	groupEnds         map[int]bool
+	guidance          map[int]groupHint
+	learning          *extractionLearning
+	effortProfiles    map[string]StageProvider
+	knowledgeHelper   *StageProvider
+	coverageHelper    *StageProvider
 	knowledgeSimple   *StageProvider
 	knowledgeFallback *StageProvider
 	knowledgePrior    *Settings
@@ -69,6 +84,16 @@ func (p WorkPlan) scope(parallel bool) string {
 // Process advances from published state, so recovery needs no mutable queue.
 // Replan after every publication phase. Identity decisions must be serialized.
 func Process(ctx context.Context, root string, opt ProcessOptions, generate Generate) (ProcessResult, error) {
+	if opt.KeepHardEffort {
+		model := opt.Providers["analyze.knowledge"].Settings.Model
+		if opt.Until == "structure" {
+			model = opt.Providers["analyze.structure"].Settings.Model
+		}
+		if model == "" {
+			model = opt.Model
+		}
+		ctx = WithTaskPlanning(ctx, model)
+	}
 	result := ProcessResult{Completed: []CompletedStep{}}
 	if err := validateBoundary(opt.Until); err != nil {
 		return result, err
@@ -84,6 +109,17 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 	}
 	if (generate == nil && opt.batching()) || opt.BatchSections < 0 || opt.BatchSections > 16 || opt.BatchBytes < 0 || opt.BatchBytes > 64000 {
 		return result, errors.New("batching requires a provider, batch sections 1..16 and batch bytes 1..64000")
+	}
+	if opt.Recovery != nil {
+		if err := opt.Recovery.ValidateForWorkers(opt.Workers); err != nil {
+			return result, err
+		}
+	}
+	if opt.VerifyKnowledge && generate == nil {
+		return result, errors.New("knowledge verification requires a provider")
+	}
+	if opt.Reverify != "" && (!opt.VerifyKnowledge || opt.NextOnly || opt.Until != "" || !changeID.MatchString(opt.Reverify)) {
+		return result, errors.New("reverify requires a pending change SHA, provider verification and no step boundary")
 	}
 	baseGenerate := generate
 	var slots callPool
@@ -116,9 +152,22 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 	}
 	if tracker != nil && generate != nil {
 		tracker.snapshot.Workers = opt.Workers
+		if opt.Recovery != nil {
+			tracker.recovery = *opt.Recovery
+		}
 	}
 	phase := "failed"
 	defer func() { tracker.close(phase) }()
+	if opt.Reverify != "" {
+		r, err := reverifyPending(ctx, root, tracker, opt, slots, generate)
+		if err == nil {
+			phase = "complete"
+		} else if errors.Is(err, ErrBlocked) {
+			phase = "blocked"
+			r.Status = "blocked"
+		}
+		return r, err
+	}
 	if o, _ := ctx.Value(ocrContextKey{}).(ocrOptions); o.config.Enabled {
 		if generate == nil || opt.NextOnly {
 			return result, errors.New("OCR requires a provider run without --next")
@@ -137,7 +186,7 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 				return result, err
 			}
 		}
-		plan := PlanOptions{finalGraph: !opt.NoGraph && !opt.ReviewSeries, Until: opt.Until, Reconcile: opt.Reconcile}
+		plan := PlanOptions{VerifyKnowledge: opt.VerifyKnowledge, finalGraph: !opt.NoGraph && !opt.ReviewSeries, Until: opt.Until, Reconcile: opt.Reconcile}
 		p, err := planWorkspace(ctx, root, plan)
 		if err != nil {
 			return result, err
@@ -226,14 +275,63 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 			}
 			stageOpt.collectSchema = scan == stageOpt.Settings
 		}
+		if (first.Action == "schema.discover" || first.Action == "schema.review") && generate != nil {
+			if fb, ok := opt.Providers[first.Action+".fallback"]; ok && fb.Settings.Model != stageOpt.Model {
+				if fb.Generate == nil || blank(fb.Settings.Model) || fb.Settings.Provider != stageOpt.Provider || fb.Settings.Language != stageOpt.Language {
+					return result, errors.New("schema fallback requires a model with the same provider and language")
+				}
+				fb.Generate = slots.wrap(fb.Generate)
+				stageOpt.schemaFallback = &fb
+			}
+		}
 		// Apply the defaults only to provider extraction. Keep the agent
 		// protocol and independent audit, review and delta settings intact.
 		if first.Action == "analyze.knowledge" && generate != nil {
 			if stageOpt.BatchSections == 0 {
 				stageOpt.BatchSections = 4
+				if stageOpt.SmartGrouping {
+					stageOpt.BatchSections = 16
+				}
 			}
 			if stageOpt.BatchBytes == 0 {
 				stageOpt.BatchBytes = 16000
+			}
+			if stageOpt.SmartGrouping {
+				helper := StageProvider{Settings: stageOpt.Settings, Generate: stageGenerate}
+				if h, ok := opt.Providers["analyze.knowledge.assistant"]; ok {
+					if h.Generate == nil || blank(h.Settings.Model) || h.Settings.Provider != stageOpt.Provider || h.Settings.Language != stageOpt.Language {
+						return result, errors.New("knowledge assistant requires a model with the same provider and language")
+					}
+					helper = StageProvider{Settings: h.Settings, Generate: slots.wrap(h.Generate)}
+				}
+				stageOpt.knowledgeHelper = &helper
+			}
+			for _, class := range []string{"fast", "low", "easy", "normal", "hard", "rescue"} {
+				profile, ok := opt.Providers["analyze.knowledge.effort."+class]
+				if !ok {
+					continue
+				}
+				cfg := profile.Settings
+				if profile.Generate == nil || cfg.Model != stageOpt.Model || cfg.Provider != stageOpt.Provider || cfg.Language != stageOpt.Language || blank(cfg.Effort) {
+					return result, errors.New("adaptive effort requires the same model, provider and language")
+				}
+				if stageOpt.effortProfiles == nil {
+					stageOpt.effortProfiles = map[string]StageProvider{}
+				}
+				profile.Generate = slots.wrap(profile.Generate)
+				stageOpt.effortProfiles[class] = profile
+			}
+			if stageOpt.SmartGrouping && stageOpt.PreferLow && stageOpt.KeepHardEffort && stageOpt.AnswerBudget != nil && stageOpt.AnswerBudget(stageOpt.Settings) > 0 &&
+				stageOpt.effortProfiles["fast"].Generate != nil && stageOpt.effortProfiles["low"].Generate != nil &&
+				stageOpt.effortProfiles["normal"].Generate != nil && stageOpt.effortProfiles["hard"].Generate != nil {
+				stageOpt.learning = new(extractionLearning)
+			}
+			if h, ok := opt.Providers["analyze.knowledge.coverage"]; ok && stageOpt.PreferLow && stageOpt.VerifyKnowledge {
+				if h.Generate == nil || blank(h.Settings.Model) || h.Settings.Provider != stageOpt.Provider || h.Settings.Language != stageOpt.Language {
+					return result, errors.New("coverage requires the extraction provider and language")
+				}
+				h.Generate = slots.wrap(h.Generate)
+				stageOpt.coverageHelper = &h
 			}
 			if old, ok := opt.Providers["analyze.knowledge.reuse"]; ok {
 				if old.Generate != nil || blank(old.Settings.Model) || old.Settings == stageOpt.Settings ||
@@ -278,16 +376,57 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 		var pending *Task
 		stageCtx := ctx
 		var plans []*documentBatchPlan
-		if count > 1 {
-			plans, err = tracker.planDocuments(stageCtx, root, p.Steps[:count], stageOpt)
+		var verification *verificationRun
+		if first.Action == "analyze.knowledge" && stageOpt.VerifyKnowledge {
+			verification, err = newVerification(stageOpt, stageGenerate, slots, count)
 			if err != nil {
 				return result, err
 			}
 		}
-		err = workers(tracker.task(stageCtx, 0), count, opt.Workers, func(ctx context.Context, i int) error {
+		// Include AI-assisted grouping in the same retry budget. Once work
+		// has started, rebuild unfinished plans per document on resume so their
+		// new progress entries include the restored batch totals.
+		var prepare func() error
+		if count > 1 {
+			planned := false
+			prepare = func() error {
+				if planned {
+					plans = nil
+					return nil
+				}
+				var e error
+				plans, e = tracker.planDocuments(stageCtx, root, p.Steps[:count], stageOpt)
+				planned = e == nil
+				return e
+			}
+		}
+		check := func() error {
+			latest, e := planWorkspace(ctx, root, plan)
+			if e != nil {
+				return e
+			}
+			if latest.sourceKey() != sources || latest.SchemaSHA != p.SchemaSHA {
+				return errors.New("workspace sources or schema changed, run process again")
+			}
+			for i, step := range p.Steps[:count] {
+				if done[i].Action == "" && !slices.ContainsFunc(latest.Steps, func(candidate Step) bool {
+					// Remaining token estimates can shrink as siblings finish.
+					candidate.Tokens = step.Tokens
+					return candidate == step
+				}) {
+					return errors.New("pending work changed, run process again")
+				}
+			}
+			return nil
+		}
+		err = runStage(tracker.task(stageCtx, 0), tracker, opt, p.Steps[:count], check, prepare, func(ctx context.Context, i int) error {
 			ctx = tracker.task(ctx, i)
 			step := p.Steps[i]
 			options := stageOpt
+			if verification != nil {
+				options.staging = &verification.documents[i]
+				*options.staging = verificationDocument{}
+			}
 			if plans != nil {
 				options.batchPlan, plans[i] = plans[i], nil
 			}
@@ -303,6 +442,14 @@ func Process(ctx context.Context, root string, opt ProcessOptions, generate Gene
 			}
 			return nil
 		})
+		if err == nil && verification != nil {
+			result.Completed = append(result.Completed, done...)
+			done = make([]CompletedStep, count)
+			err = check()
+			if err == nil {
+				err = verification.run(ctx, root, tracker, stageOpt, p.Steps[:count], &p.WorkspaceStatus, done, check)
+			}
+		}
 		if err != nil {
 			if errors.Is(err, ErrBlocked) {
 				phase, result.Status = "blocked", "blocked"

@@ -230,7 +230,8 @@ func temporalReviewBatch(ctx context.Context, root *temporalGroup) workflowBatch
 			reportTemporalReview(ctx, g, false)
 			return nil
 		}
-		b := workflowBatch{input: g, cacheScope: g.scope(), adaptive: true, partID: path,
+		n := len(g.Events) + len(g.Links)
+		b := workflowBatch{input: g, units: n, expected: 300 + n*185, cacheScope: g.scope(), adaptive: true, partID: path,
 			apply: func(raw []byte) error { return apply(g.review(raw)) },
 			recoverInvalid: func(raw []byte) error {
 				checked, err := checkedResponse("temporal-review", raw)

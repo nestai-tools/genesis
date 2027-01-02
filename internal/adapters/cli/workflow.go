@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/nestai-tools/genesis"
+	"github.com/nestai-tools/genesis/ai"
 	"github.com/nestai-tools/genesis/analysis"
 	"github.com/nestai-tools/genesis/internal/watchui"
 )
@@ -90,10 +91,25 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		flags.BoolVar(&in.Reconcile, "reconcile", false, "Include full comparison of claims about shared subjects across documents after Temporal.")
 	}
 	if action == "process" {
+		policy := analysis.DefaultRecovery()
+		in.Recovery = &policy
+		flags.IntVar(&policy.Attempts, "auto-resume", policy.Attempts, "Automatic resumes after blocked batches without fresh results (0 disables).")
+		flags.DurationVar(&policy.Delay, "resume-delay", policy.Delay, "Wait after blocked batches, e.g. 15m.")
+		flags.BoolVar(&policy.AdaptiveWorkers, "adaptive-workers", policy.AdaptiveWorkers, "Reduce concurrency on provider timeouts and restore it gradually after validated results.")
+		flags.IntVar(&policy.WorkerStart, "worker-start", 0, "Initial adaptive concurrency, up to --workers (0 starts at the ceiling).")
+		flags.IntVar(&policy.WorkerSuccesses, "worker-successes", policy.WorkerSuccesses, "Consecutive fresh validated replies required to raise concurrency by up to two (0 disables increases).")
+		flags.DurationVar(&policy.WorkerCooldown, "worker-cooldown", policy.WorkerCooldown, "Minimum time after a timeout or limit change before raising concurrency.")
+		flags.StringVar(&in.FallbackModel, "fallback-model", "", "Same-provider backup for exhausted schema and knowledge batches (off disables).")
 		flags.BoolVar(&in.NextOnly, "next", false, "Run only the next planned step, grouping independent documents for structure and extraction.")
 		flags.BoolVar(&in.NoGraph, "no-graph", false, "Skip final Neo4j publication for this run.")
 		flags.BoolVar(&in.ReviewSeries, "review-series", false, "With --next, auto-review and approve the current series in order. Update the Markdown projection after each approval. Stop before the next stage.")
 		flags.StringVar(&in.ExpectedStep, "expect-step", "", "With --next, require this plan token from the dashboard.")
+		flags.StringVar(&in.Reverify, "reverify", "", "Verify one pending change SHA again using its saved extraction, then stop.")
+		flags.BoolVar(&in.PreferLow, "prefer-low", true, "Prefer easy extraction for text and check draft coverage when a helper and verification are available.")
+		flags.BoolVar(&in.AdaptiveEffort, "adaptive-effort", true, "Plan effort and response budgets for supported AI tasks using model-specific capabilities.")
+		flags.BoolVar(&in.SkipVerifyLow, "skip-verify-low", false, "Skip the automatic low-effort verification pass when System One is absent.")
+		flags.BoolVar(&in.SkipVerification, "skip-verification", false, "Use legacy inline literal validation instead of the provider knowledge.verify phase.")
+		flags.BoolVar(&in.SmartGrouping, "smart-grouping", false, "Plan knowledge groups from a compact outline (default maximum 16 sections).")
 		flags.IntVar(&in.BatchSections, "batch-sections", 0, "Group 1..16 neighboring sections per extraction call (default 4).")
 		flags.IntVar(&in.BatchBytes, "batch-bytes", 0, "Target source bytes per extraction batch (1..64000, default 16000, never cuts a block).")
 		flags.BoolVar(&in.AdaptiveBatching, "adaptive-batching", false, "Adapt revision comparison batches. Extraction and identity review already use batching by default.")
@@ -146,6 +162,10 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	agent := prepare || submit != ""
+	if in.Reverify != "" && (agent || dry || in.NextOnly || in.SkipVerification || in.Until != "" || ocrConfig != "") {
+		fmt.Fprintln(stderr, "--reverify requires provider mode without --dry-run, --next, --until, OCR or --skip-verification")
+		return 2
+	}
 	if retryBlocked && (agent || len(in.Override) > 0 || in.Settings != (analysis.Settings{})) || in.RetryRun != "" && !retryBlocked {
 		fmt.Fprintln(stderr, "Use --retry-blocked with the original settings, without provider, model, agent or override options.")
 		return 2
@@ -158,8 +178,11 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Use --plan without a provider, agent ticket or override.")
 		return 2
 	}
-	invalidSize, watchWorkers := false, false
+	invalidSize, watchWorkers, explicitEffort := false, false, false
 	flags.Visit(func(f *flag.Flag) {
+		if (f.Name == "prefer-low" || f.Name == "adaptive-effort") && f.Value.String() == "true" {
+			explicitEffort = true
+		}
 		if action == "status" && f.Name == "workers" {
 			watchWorkers = true
 		}
@@ -175,12 +198,27 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		flags.Usage()
 		return 2
 	}
-	if invalidSize || agent && (in.AdaptiveBatching || in.BatchSections != 0 || in.BatchBytes != 0) || in.BatchSections < 0 || in.BatchSections > 16 || in.BatchBytes < 0 || in.BatchBytes > 64000 {
+	// Agents supply their own answers. Only provider runs have effort defaults.
+	// Grantoza always passes the selected level, including the default.
+	// Keep knowledge routing active on standard Nano runs. FAST and EXTREME
+	// are explicit fixed runs unless adaptive routing is requested.
+	pinned := in.Provider == "api" && ai.IsNanoModel(in.Model) && (in.Effort == "fast" || in.Effort == "extreme" || in.Effort == "max")
+	if (agent || pinned) && !explicitEffort {
+		in.AdaptiveEffort = false
+	}
+	in.PreferLow = in.AdaptiveEffort && in.PreferLow
+	if invalidSize || agent && (in.SmartGrouping || in.AdaptiveEffort || in.AdaptiveBatching || in.BatchSections != 0 || in.BatchBytes != 0) || in.BatchSections < 0 || in.BatchSections > 16 || in.BatchBytes < 0 || in.BatchBytes > 64000 {
 		fmt.Fprintln(stderr, "Batching requires a provider, --batch-sections 1..16 and --batch-bytes 1..64000.")
 		return 2
 	}
 	badAgent := prepare && submit != "" || (submit == "") != (in.Ticket == "") ||
 		agent && (dry || in.Provider != "" || in.Effort != "") || in.Parallel && !agent
+	if in.Recovery != nil {
+		if err := in.Recovery.ValidateForWorkers(in.Workers); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	}
 	badSize := execute && (in.Workers < 1 || in.Workers > 32)
 	override := len(in.Override) > 0
 	if override && (agent || in.Provider != "" || strings.TrimSpace(in.Reason) == "") || !override && in.Reason != "" {
@@ -225,7 +263,8 @@ func runWorkflow(action string, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	var generate analysis.Generate
-	if dry {
+	if dry || action == "plan" {
+		in.Plan = true
 		action = "plan"
 	} else if execute && !agent && !override && !in.Plan {
 		generate, err = prepareProvider(action, &in)
@@ -490,7 +529,14 @@ func prepareProvider(action string, in *genesis.Input) (analysis.Generate, error
 	}
 	selection := in.Settings
 	if action == "process" {
-		in.Providers, err = processProviders(root, in.Settings, defaults)
+		if in.Recovery == nil {
+			policy := analysis.DefaultRecovery()
+			in.Recovery = &policy
+		}
+		in.Providers, err = processProvidersWithFallback(root, in.Settings, defaults, in.FallbackModel)
+		if err == nil {
+			err = configureKnowledgeEfforts(in, selection.Provider != "")
+		}
 		// Process uses a non-nil callback to distinguish provider and agent mode.
 		primary := in.Providers["analyze.structure"]
 		in.Settings, generate = primary.Settings, primary.Generate

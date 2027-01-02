@@ -3,6 +3,7 @@ package analysis
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -290,33 +291,89 @@ func (r Review) generateChoices(ctx context.Context, root string, opt ReviewOpti
 	reportTotal(ctx, len(batches))
 	results := make([][]Decision, len(batches))
 	err = runBatches(ctx, len(batches), max(1, opt.workers), 0, func(ctx context.Context, i int) (bool, error) {
-		batch := batches[i]
-		part := r.part(batch, plan.eligible)
-		req, err := policy.request(part, i*reviewBatchSize, nil)
-		if err != nil {
-			return false, err
-		}
-		key := req.task.Ticket
-		for _, id := range batch {
-			key += memoKeys[id]
-		}
-		req.task.Ticket = digest([]byte(key))
-		return runner.run(ctx, req.task, false, func(raw []byte) error {
-			choices, err := req.choices(part, raw)
+		results[i] = make([]Decision, len(batches[i]))
+		var visit func(int, []string) (bool, error)
+		visit = func(offset int, batch []string) (bool, error) {
+			part := r.part(batch, plan.eligible)
+			req, err := policy.request(part, i*reviewBatchSize+offset, nil)
 			if err != nil {
-				return err
+				return false, err
 			}
-			if len(choices) != len(batch) {
-				return fmt.Errorf("incomplete review batch")
+			key := req.task.Ticket
+			for _, id := range batch {
+				key += memoKeys[id]
 			}
-			results[i] = choices
-			reportTask(ctx, func(p *TaskProgress) {
-				for _, c := range choices {
-					p.Review.count(c, 1)
+			req.task.Ticket = digest([]byte(key))
+			req.task.work = workload{stage: "identity.review", model: opt.Model, units: len(batch), expected: 300 + len(batch)*210 + len(part.Matches)*55}
+			var retained map[string]Decision
+			recovery := &batchRecovery{stage: "identity.review", model: opt.Model}
+			if len(batch) > 1 {
+				recovery.focusInvalid = func(_ string, raw []byte) error {
+					valid := req.partialChoices(part, raw)
+					if len(valid) == 0 || len(valid) >= len(batch) {
+						return errors.New("no independent partial decisions")
+					}
+					retained = valid
+					return nil
 				}
-			})
-			return nil
-		})
+			}
+			cached, err := runner.runRecoverable(ctx, req.task, nil, len(batch) > 1, func(_ string, raw []byte) error {
+				choices, err := req.choices(part, raw)
+				if err != nil {
+					return err
+				}
+				if len(choices) != len(batch) {
+					return fmt.Errorf("incomplete review batch")
+				}
+				copy(results[i][offset:], choices)
+				reportTask(ctx, func(p *TaskProgress) {
+					for _, c := range choices {
+						p.Review.count(c, 1)
+					}
+				})
+				return nil
+			}, recovery)
+			if err == nil && len(retained) > 0 {
+				reportTask(ctx, func(p *TaskProgress) {
+					if !cached {
+						p.Retries++
+					}
+					for _, c := range retained {
+						p.Review.count(c, 1)
+					}
+				})
+				// Keep output positions stable even if a failed leaf is deferred.
+				for start := 0; start < len(batch); {
+					if c, ok := retained[batch[start]]; ok {
+						results[i][offset+start] = c
+						start++
+						continue
+					}
+					end := start + 1
+					for end < len(batch) && retained[batch[end]].Incoming == "" {
+						end++
+					}
+					hit, e := visit(offset+start, batch[start:end])
+					if e != nil {
+						return false, e
+					}
+					cached = cached && hit
+					start = end
+				}
+				return cached, nil
+			}
+			if !errors.Is(err, errSplit) {
+				return cached, err
+			}
+			mid := len(batch) / 2
+			l, err := visit(offset, batch[:mid])
+			if err != nil {
+				return false, err
+			}
+			right, err := visit(offset+mid, batch[mid:])
+			return l && right, err
+		}
+		return visit(0, batches[i])
 	})
 	if err != nil {
 		return nil, err

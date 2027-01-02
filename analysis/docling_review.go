@@ -131,6 +131,7 @@ func (s *session) reviewGroup(ctx context.Context, runner batchRunner, group hyb
 	if err != nil {
 		return false, err
 	}
+	task.work.units, task.work.expected = len(group), 400+len(group)*290+len(blocks)*90
 	recovery := &batchRecovery{stage: "analyze.structure", document: s.id, model: r.Model}
 	setLocation(ctx, blocks[0].ID, nil)
 	cached, err := runner.runRecoverable(ctx, task, nil, len(group) > 1, func(ticket string, raw []byte) error {

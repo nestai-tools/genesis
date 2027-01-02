@@ -201,6 +201,35 @@ func (c comparison) jobs() []*comparisonJob {
 	}
 	return out
 }
+
+// Every left claim must be compared against the entire opposite set.
+func (j *comparisonJob) batch(adaptive bool) workflowBatch {
+	pieces := map[int][]matchPair{}
+	var window func(int, int, string) workflowBatch
+	window = func(lo, hi int, path string) workflowBatch {
+		part := *j
+		part.Left = j.Left[lo:hi:hi]
+		b := workflowBatch{input: &part, adaptive: adaptive, partID: path, units: hi - lo, expected: 300 + (hi-lo)*(75+len(j.Right)*75), apply: func(raw []byte) error {
+			if err := part.apply(raw); err != nil {
+				return err
+			}
+			pieces[lo] = part.matches
+			j.matches = nil
+			for _, start := range slices.Sorted(maps.Keys(pieces)) {
+				j.matches = append(j.matches, pieces[start]...)
+			}
+			return nil
+		}}
+		if hi-lo > 1 {
+			b.split = func() (workflowBatch, workflowBatch) {
+				mid := (lo + hi) / 2
+				return window(lo, mid, path+"L"), window(mid, hi, path+"R")
+			}
+		}
+		return b
+	}
+	return window(0, len(j.Left), "")
+}
 func (c comparison) estimate() int {
 	tokens := 0
 	for _, j := range c.jobs() {

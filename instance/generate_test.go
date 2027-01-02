@@ -159,11 +159,11 @@ func TestGenerateFormPreservesPrivacyAndValidates(t *testing.T) {
 	if _, err := e.Run(t.Context(), "generate", Request{ID: "one", Path: "private", Options: q.Options}); err == nil {
 		t.Fatal("private field")
 	}
-	e.Generate = scripted(t, `{"value_json":"\"Too long for this\""}`)
+	e.Generate = scripted(t, `{"value":"Too long for this"}`)
 	if _, err := e.Run(t.Context(), "generate", q); err == nil {
 		t.Fatal("limit")
 	}
-	e.Generate = scripted(t, `{"value_json":"\"New\""}`, `{"findings":[{"paths":["x"],"status":"consistent","reason":"OK"}]}`)
+	e.Generate = scripted(t, `{"value":"New"}`, `{"findings":[{"paths":["x"],"status":"consistent","reason":"OK"}]}`)
 	planned := run(t, e, "generate", q)
 	e.Generate = nil
 	r := run(t, e, "generate", Request{Revision: 2, Apply: true, Options: Options{GenerationPlan: planned.GenerationPlan}})
@@ -273,7 +273,7 @@ func TestGenerateFormRuleBeforeReview(t *testing.T) {
 	d.Rules = []Rule{{Kind: "equal", Target: "y", Inputs: []string{"x"}}}
 	create(t, e, d)
 	run(t, e, "update", patch(t, 1, `{"x":"old","y":"old"}`))
-	e.Generate = scripted(t, `{"value_json":"\"new\""}`)
+	e.Generate = scripted(t, `{"value":"new"}`)
 	q := Request{ID: "one", Path: "x", Options: Options{Intent: "Draft text"}}
 	if _, err := e.Run(t.Context(), "generate", q); err == nil || !strings.Contains(err.Error(), "local form rule") {
 		t.Fatal(err)

@@ -119,7 +119,7 @@ func (s *SchemaState) globalInput(b SchemaBundle, inv *inventory) globalInput {
 }
 
 func (s *SchemaState) globalBatch(inv *inventory, in globalInput, settings Settings) workflowBatch {
-	return workflowBatch{input: in, adaptive: true, apply: func(raw []byte) error {
+	apply := func(raw []byte, model Settings) error {
 		var reply struct {
 			Reviewed   []string          `json:"reviewed_types"`
 			Summary    string            `json:"summary"`
@@ -130,16 +130,16 @@ func (s *SchemaState) globalBatch(inv *inventory, in globalInput, settings Setti
 		}
 		slices.Sort(reply.Reviewed)
 		if !slices.Equal(reply.Reviewed, slices.Sorted(maps.Keys(in.Active.Types))) {
-			return errors.New("list each active type exactly once in reviewed_types")
+			return validationIssue("list each active type exactly once in reviewed_types")
 		}
 		if blank(reply.Summary) || len(reply.Summary) > 4096 || len(reply.Operations) > 512 {
-			return errors.New("invalid global review summary or operation count")
+			return validationIssue("invalid global review summary or operation count")
 		}
 		b := in.Active
-		round := GlobalReview{Through: len(s.Proposals), Input: b.fingerprint(), Model: settings, Summary: reply.Summary, Reviewed: reply.Reviewed, Decisions: []GlobalDecision{}}
+		round := GlobalReview{Through: len(s.Proposals), Input: b.fingerprint(), Model: model, Summary: reply.Summary, Reviewed: reply.Reviewed, Decisions: []GlobalDecision{}}
 		for _, op := range reply.Operations {
 			if blank(op.Source, op.Target, op.Reason) || len(op.Source) > 150 || len(op.Target) > 150 || len(op.Reason) > 1600 {
-				return errors.New("expected a concise reason and two references per schema operation")
+				return validationIssue("expected a concise reason and two references per schema operation")
 			}
 			d := GlobalDecision{SchemaOperation: op, Status: "applied"}
 			if op.Action == "ambiguous" || op.Action == "keep_separate" {
@@ -171,7 +171,8 @@ func (s *SchemaState) globalBatch(inv *inventory, in globalInput, settings Setti
 		round.Output = b.fingerprint()
 		s.GlobalReviews = append(s.GlobalReviews, round)
 		return nil
-	}}
+	}
+	return workflowBatch{input: in, adaptive: true, applySchema: apply, apply: func(raw []byte) error { return apply(raw, settings) }}
 }
 
 // Combine only a complete small queue with a stable catalog. A separate

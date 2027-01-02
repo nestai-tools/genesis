@@ -236,7 +236,7 @@ func (e Engine) propose(ctx context.Context, s *State, q Request, out Result) (R
 		input["graph"], input["targets"] = packet, q.Targets
 	} else {
 		stage = "suggest"
-		instruction = "Suggest a single answer for the requested form field consistent with its rules, supplied sources and other answers. Return value_json as a string containing a single JSON scalar of the declared type. Do not invent personal or factual details."
+		instruction = "Suggest a single answer for the requested form field consistent with its rules, supplied sources and other answers. Return value as a native scalar of the declared type. Use YYYY-MM-DD for dates. Do not invent personal or factual details."
 		r, err := e.buildContext(ctx, s, q, out)
 		if err != nil {
 			return out, err
@@ -253,29 +253,42 @@ func (e Engine) propose(ctx context.Context, s *State, q Request, out Result) (R
 		}
 		q.Ticket, q.Answer = "", nil
 	}
-	if len(plan.Draft) > 8<<20 || schemas.Validate("instance-"+stage+".response", plan.Draft) != nil {
+	var value Scalar
+	// Only a previously issued plan may use the legacy scalar envelope.
+	legacy := false
+	if q.GenerationPlan != nil && stage == "suggest" && len(plan.Draft) <= 8<<20 {
+		var old struct {
+			Value *string `json:"value_json"`
+		}
+		if decode(plan.Draft, &old) == nil && old.Value != nil {
+			if err := json.Unmarshal([]byte(*old.Value), &value); err != nil {
+				return out, err
+			}
+			legacy = true
+		}
+	}
+	if len(plan.Draft) > 8<<20 || !legacy && schemas.Validate("instance-"+stage+".response", plan.Draft) != nil {
 		return out, errors.New("invalid draft")
 	}
 	var changes []GraphChange
 	var ids []string
-	var value Scalar
 	if q.Path == "" {
 		extra, changes, ids, err = stageAdditions(base, extra, packet, q, plan.Draft)
 		if err != nil {
 			return out, err
 		}
 	} else {
-		var proposal struct {
-			Value string `json:"value_json"`
-		}
-		if err = decode(plan.Draft, &proposal); err != nil {
-			return out, err
+		if !legacy {
+			var proposal struct {
+				Value Scalar `json:"value"`
+			}
+			if err = decode(plan.Draft, &proposal); err != nil {
+				return out, err
+			}
+			value = proposal.Value
 		}
 		field, err := s.Definition.field(q.Path)
 		if err != nil {
-			return out, err
-		}
-		if err := json.Unmarshal([]byte(proposal.Value), &value); err != nil {
 			return out, err
 		}
 		value, err = field.checkValue(value)

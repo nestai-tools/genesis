@@ -161,3 +161,53 @@ func (req reviewRequest) choices(part DecisionLog, raw []byte) ([]Decision, erro
 	}
 	return part.checkChoices(reply.Decisions)
 }
+
+// Keep only independently valid, unambiguous decisions. Run each through
+// the same schema, local-ID mapping and eligibility checks as a full reply.
+func (req reviewRequest) partialChoices(part DecisionLog, raw []byte) map[string]Decision {
+	var reply struct {
+		Decisions []wire.Element `json:"decisions"`
+	}
+	if wire.UnmarshalStrict(raw, &reply) != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	valid := map[string]Decision{}
+	var compact bool
+	for i, row := range reply.Decisions {
+		var key struct {
+			Incoming string `json:"incoming"`
+		}
+		if row.Decode(&key, false) != nil {
+			return nil
+		}
+		id, local := req.original[key.Incoming]
+		if i > 0 && local != compact {
+			return nil
+		}
+		compact = local
+		if !local {
+			id = key.Incoming
+		}
+		if part.Profiles[id] == nil {
+			return nil
+		}
+		if seen[id] {
+			delete(valid, id)
+			continue
+		}
+		seen[id] = true
+		var item Decision
+		if row.Decode(&item, true) != nil {
+			continue
+		}
+		single, err := json.Marshal(map[string]any{"decisions": []Decision{item}})
+		if err != nil {
+			continue
+		}
+		if decisions, err := req.choices(part, single); err == nil && len(decisions) == 1 {
+			valid[id] = decisions[0]
+		}
+	}
+	return valid
+}

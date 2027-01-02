@@ -188,6 +188,19 @@ func (s *source) validateDelta(d *delta, known []artifact, addContext bool) erro
 			last = batch
 		}
 	}
+	for _, profile := range r.Efforts {
+		if profile.Model != r.Model || profile.Provider != r.Provider || profile.Language != r.Language || blank(profile.Effort) || profile.Effort == r.Effort || len(profile.Batches) == 0 {
+			return fmt.Errorf("invalid adaptive effort profile")
+		}
+		last := 0
+		for _, n := range profile.Batches {
+			if n <= last || n > len(r.Batches) || assigned[n] {
+				return fmt.Errorf("invalid adaptive batch index")
+			}
+			last = n
+			assigned[n] = true
+		}
+	}
 	if r.Stage != "knowledge" || r.DocumentID != s.id || r.Revision != s.rev.Number || r.SourceSHA != s.rev.SHA256 || r.ExtractionSHA != s.extractionSHA || report.StructureSHA != d.StructureSHA {
 		return fmt.Errorf("proposal for %s is stale, analyze the current revision again", s.id)
 	}
@@ -270,6 +283,12 @@ func (s *source) prepareProposal(d *delta, result Result, dry bool, amendment *a
 		return result, nil
 	}
 	id := digest(data)
+	if amendment != nil && amendment.Previous == id {
+		result.Status = "proposed"
+		result.Index = "knowledge/reviews/" + id + "/index.md"
+		result.Path = "knowledge/changes/" + id + ".gfb"
+		return result, nil
+	}
 	result.Status = "proposed"
 	result.Path = "knowledge/changes/" + id + ".gfb"
 	files := map[string][]byte{result.Path: data}

@@ -3,7 +3,9 @@ package analysis
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	schemas "github.com/nestai-tools/genesis/docs/GenesisSchemas"
@@ -116,15 +118,40 @@ func (j *schemaJob) prepareEnrichment(ctx context.Context, root string) error {
 				if err != nil {
 					return err
 				}
-				j.batches = append(j.batches, workflowBatch{input: input, adaptive: true, apply: func(raw []byte) error {
-					d := &delta{}
-					if err := d.extend(src, batch, known, key, raw, nil); err != nil {
-						return err
+				pieces := map[int]*delta{}
+				var window func(int, int, string) workflowBatch
+				window = func(lo, hi int, path string) workflowBatch {
+					part := input
+					part.Blocks = input.Blocks[lo:hi:hi]
+					scope := key
+					if path != "" {
+						scope = refinementHash(key, path)
 					}
-					d.Run.Batches = []string{digest(append([]byte(key), raw...))}
-					j.additions[i] = d
-					return nil
-				}})
+					b := workflowBatch{input: part, partID: path, adaptive: true, units: hi - lo, expected: 500 + (hi-lo)*440, apply: func(raw []byte) error {
+						d := &delta{}
+						if err := d.extend(src, batch[lo:hi], known, scope, raw, nil); err != nil {
+							return err
+						}
+						d.Run.Batches = []string{digest(append([]byte(scope), raw...))}
+						pieces[lo] = d
+						merged := &delta{}
+						for _, start := range slices.Sorted(maps.Keys(pieces)) {
+							leaf := pieces[start]
+							merged.appendPart(*leaf)
+							merged.Run.Batches = append(merged.Run.Batches, leaf.Run.Batches...)
+						}
+						j.additions[i] = merged
+						return nil
+					}}
+					if hi-lo > 1 {
+						b.split = func() (workflowBatch, workflowBatch) {
+							mid := (lo + hi) / 2
+							return window(lo, mid, path+"L"), window(mid, hi, path+"R")
+						}
+					}
+					return b
+				}
+				j.batches = append(j.batches, window(0, len(batch), ""))
 			}
 		}
 		return nil

@@ -315,13 +315,75 @@ Po dodaniu nowej wersji pod tym samym identyfikatorem Genesis porównuje każdą
 
 Zmiana jednego bloku wymaga ponownego przetworzenia całej jego partii. Przy częstych poprawkach `--batch-sections 1` ogranicza ten zakres, ale zwiększa liczbę zapytań i powtórzeń instrukcji w pierwszym przebiegu. [Test dwóch wersji PDF-u](../analysis/schema_focus_pdf_test.go) wymienia ostatnią stronę. Przy jednej sekcji na stronę domyślny przebieg powtarza partię ze stronami 9–10. Przy `--batch-sections 1` powtarza tylko stronę 10.
 
+### Automatyczne wznowienie po blokadzie
+
+W trybie z dostawcą AI polecenie `genesis process` po wyczerpaniu zwykłych prób i zakończeniu niezależnej pracy domyślnie czeka 15 minut. Następnie ponawia niedokończone zadania jeden raz. Zachowuje zakres `--next` lub `--until`, sprawdza aktualność źródeł i ponownie korzysta z poprawnych wyników na dysku. Zapis nowej, zweryfikowanej odpowiedzi, także dla części podzielonej partii, odnawia limit. Odczyt z pamięci podręcznej go nie odnawia. Kolejna blokada bez postępu kończy przebieg.
+
+```sh
+genesis process --workers 12 --auto-resume 1 --resume-delay 15m
+genesis process --workers 12 --auto-resume 0 --adaptive-workers=false
+```
+
+Jeżeli model zwróci niepoprawny JSON, `null` albo urwaną odpowiedź z `finish_reason=length`, Genesis kieruje taką odpowiedź do naprawy paczki. Podczas ekstrakcji ponawia zadanie, może dzielić paczkę na mniejsze części i użyć skonfigurowanego profilu ratunkowego. Pozostałe dokumenty mogą być przetwarzane dalej. Weryfikacja wiedzy przechodzi do następnego dostępnego profilu, a przy błędzie planowania grup Genesis może obliczyć podział lokalnie.
+
+Chwilowe błędy dostawcy (HTTP 408, 429, 500, 502, 503 i 504, zerwane połączenie lub uszkodzona odpowiedź transportowa) uruchamiają odczekanie i ponowienie etapu w tym samym limicie `--auto-resume`. Zapobiega to dzieleniu paczek z powodu awarii usługi. Kod nie dołącza surowej odpowiedzi API do diagnostyki naprawy. Błędy HTTP 400, 401 i 403 kończą przetwarzanie.
+
+W czasie oczekiwania proces pozostaje aktywny i utrzymuje blokadę przebiegu. `genesis status --json` pokazuje termin `resume_at`, numer próby `resume_attempt` i liczbę wykonanych wznowień `auto_resumes`. Przerwanie procesu anuluje oczekiwanie. Błędy konfiguracji, logowania, zapisu i ręczne zatrzymanie nie uruchamiają wznowienia. Po wyłączeniu procesu potrzebne jest ponowne uruchomienie polecenia. W Go można przekazać `analysis.DefaultRecovery()` przez wskaźnik `ProcessOptions.Recovery`. Wartość `nil` zachowuje dotychczasowe zachowanie SDK.
+
+Po dwóch przekroczeniach czasu w ciągu 15 minut przy tym samym limicie Genesis zmniejsza go o dwa, do minimum jednego pracownika. Trwające wywołania kończą się normalnie. Ich opóźnione błędy nie obniżą limitu ponownie. Po 10 kolejnych nowych, sprawdzonych i zapisanych odpowiedziach Genesis próbuje podnieść limit o dwa. Od ostatniego przekroczenia czasu lub zmiany limitu musi upłynąć co najmniej 5 minut. Zwiększenie następuje przy poprawnej odpowiedzi po spełnieniu obu warunków. Błąd zeruje serię. Odczyty z dysku oraz wyniki zapytań rozpoczętych przed zmianą limitu nie zwiększają licznika. Górną granicą jest `--workers` albo ostatnia ręcznie ustawiona wartość. Dla początkowej wartości 12 powrót z minimum przebiega kolejno przez 1, 2, 4, 6, 8, 10 i 12.
+
+Progi można zmienić przez `--worker-successes 10 --worker-cooldown 5m`. Opcja `--worker-successes 0` wyłącza zwiększanie, a `--adaptive-workers=false` wyłącza oba kierunki. W `status --json` pola `workers`, `worker_ceiling`, `worker_reductions` i `worker_increases` pokazują aktualny limit, pułap i liczbę zmian w obu kierunkach.
+
+Podczas ekstrakcji wiedzy oczekujące wywołania roli `easy` (zwykle `low`) mają pierwszeństwo do jednej czwartej bieżącego limitu, z zaokrągleniem w górę. Przy 4 workerach to 1 miejsce, przy 6 lub 8 to 2 miejsca. Aktywne wywołania `easy` wliczają się do tego minimum. Jeśli wszystkie miejsca są zajęte, pierwszeństwo działa od najbliższego zwolnienia miejsca. Genesis nie przerywa trwających wywołań. Bez oczekujących zadań `easy` pełna pula jest dostępna dla innych zadań. Pozostałe miejsca są przydzielane w kolejności zgłoszeń, tak samo jak przy jednym workerze. Zasada dotyczy gotowych wywołań u dostawcy i działa także przy stałym limicie.
+
+W jednym przebiegu `genesis process` wspólny limit obowiązuje wywołania modeli AI, także przy zmianie etapu, ponowieniach i użyciu modelu zapasowego. Zwiększanie limitu opiera się na zapisanych odpowiedziach partii analizy. Lokalny odczyt dokumentów, OCR, budowa indeksów i publikacja grafu mają odrębne mechanizmy. Samodzielne polecenia poza `process` nie włączają automatycznie tej regulacji.
+
+Dla `schema.discover`, `schema.review` i `analyze.knowledge` po dwóch nieudanych próbach na najmniejszej części Genesis może użyć innego modelu tego samego dostawcy. Wybiera profil spośród `schema.review`, `analyze.knowledge.fallback` i `knowledge.verify` o najwyższym ustawionym poziomie rozumowania. Przy remisie preferuje profil recenzji schematu dla schematu i profil zapasowy ekstrakcji dla ekstrakcji. To wybór na podstawie konfiguracji. API nie podaje rankingu jakości. Użyj `--fallback-model NAZWA`, aby wskazać konkretny model, lub `--fallback-model off`, aby wyłączyć dodatkowe wywołanie. Gdy dostępny jest tylko jeden model, Genesis pomija tę próbę.
+
 ### Wznowienie rozpoznawania schematu
 
-W etapie `schema.discover` Genesis sprawdza każdą definicję i jej dosłowny cytat. Jeśli odpowiedź wymaga poprawienia, model dostaje wskazówkę dotyczącą naruszonej reguły. Po kolejnej nieudanej próbie Genesis może podzielić obszerną partię na granicy bloków. Dopuszcza dwa poziomy podziału, czyli maksymalnie cztery fragmenty jednej partii. Każdy z nich ma osobne źródła cytatów i osobny zapis wyniku.
+W etapie `schema.discover` Genesis sprawdza każdą definicję i jej dosłowny cytat. Jeśli jedyną różnicą są odstępy lub podziały wierszy, wyszukuje jednoznaczne dopasowanie w przypisanym bloku, kopiuje oryginalny fragment i ponownie sprawdza całą odpowiedź. Jeśli odpowiedź wymaga poprawienia, model dostaje wskazówkę dotyczącą naruszonej reguły. Po kolejnej nieudanej próbie Genesis może podzielić obszerną partię na granicy bloków. Dopuszcza dwa poziomy podziału, czyli maksymalnie cztery fragmenty jednej partii. Każdy z nich ma osobne źródła cytatów i osobny zapis wyniku.
 
 Po usunięciu przyczyny blokady wznów ten sam przebieg. Genesis odtworzy podziały i sprawdzi poprawne odpowiedzi z dysku. W polu `blocked[].part` zobaczysz, która część wymaga dalszej pracy, np. `L` oznacza pierwszą połowę. Genesis połączy wyniki w kolejności tekstu i opublikuje propozycje po zweryfikowaniu wszystkich części.
 
-Podczas oddzielnego przeglądu propozycji w `schema.review` Codex i Claude otrzymują krótkie identyfikatory, np. `P1`, ważne tylko dla konkretnej partii. Genesis przypisuje decyzje do pełnych identyfikatorów i sprawdza, czy każda propozycja ma dokładnie jedną decyzję. Wznowienie wykorzystuje też poprawne odpowiedzi zapisane we wcześniejszym formacie.
+### Weryfikacja propozycji schematu
+
+W `schema.review` podczas oddzielnego przeglądu lokalnego API, Codex i Claude otrzymują identyfikatory `P1`, `P2` itd. ważne w obrębie danego zapytania. Genesis wiąże je z pełnymi identyfikatorami, wymaga jednej decyzji dla każdej propozycji i przywraca kolejność źródłową. Wznowienie najpierw sprawdza wyniki zapisane ze starszymi, pełnymi identyfikatorami.
+
+Po przekroczeniu czasu albo dwóch niepoprawnych odpowiedziach Genesis dzieli problematyczną partię. Z 20 propozycji tworzy grupy po 10, następnie po 5, a w razie potrzeby sprawdza pojedyncze propozycje. Każdy poprawny fragment zapisuje oddzielnie. `blocked[].part` podaje pozycje w pierwotnej partii, np. `6-10`. Dla pojedynczej propozycji po dwóch nieudanych próbach może użyć modelu zapasowego. Po zebraniu wszystkich decyzji system weryfikuje schemat jako całość. Przegląd globalny wymaga pełnego katalogu i nie podlega podziałowi.
+
+W `.genesis/analysis/<ticket>.failures` znajdują się przyczyny odrzucenia odpowiedzi dla danej partii lub fragmentu, m.in. naruszona reguła formatu, niewłaściwy identyfikator, błędna liczba decyzji, powtórzenie, brak uzasadnienia lub błędny cel połączenia. Diagnostyka pomija treść odpowiedzi i cytaty. Walidator przekazuje wskazówkę do ponownej próby.
+
+### Grupowanie sekcji i korekta cytatów przez AI
+
+Opcja `genesis process --smart-grouping` działa w `analyze.knowledge` w trybie dostawcy. Model pomocniczy otrzymuje konspekt maksymalnie 48 kolejnych sekcji. Dla automatycznych profili Nano używa poziomu `medium`. Widzi krótkie tytuły, streszczenia, tematy, szacowaną złożoność i oznaczenia zależności oraz tabel. Wyznacza granice grup. Genesis sprawdza kolejność i pokrycie sekcji, wydziela tabele oraz pilnuje limitów rozmiaru. Domyślna górna granica to 16 sekcji. Można ją zmniejszyć przez `--batch-sections`. Błędny podział lub przekroczenie czasu planowania uruchamia lokalny podział według tematów i złożoności. Plan jest zapisywany w `.genesis/analysis/*.groups`. Przy wznowieniu użyj tych samych opcji.
+
+Dla wszystkich zadań przez Chat Completions Genesis sprawdza obsługę `response_format=json_schema` krótkim zapytaniem bez treści dokumentu. Wynik pamięta w danym generatorze. Gdy serwer wymusza schemat, w każdym zadaniu trafia on do `response_format` z opcją `strict`. Instrukcja zachowuje zasady znaczeniowe i zasady cytowania. Jeżeli serwer ignoruje format albo odrzuca schemat (HTTP 400 lub 422), Genesis umieszcza schemat w instrukcji i dla Nano ponownie liczy tokeny wejściowe. W obu wariantach lokalnie sprawdza wynik.
+
+Z opcją `--smart-grouping` przed wysłaniem nowej grupy Genesis szacuje rozmiar odpowiedzi na podstawie liczby spodziewanych faktów, relacji, cytatów i obiektów. Gdy szacunek przekracza rezerwę odpowiedzi wybranego profilu, dzieli grupę według sekcji, bloków lub pełnych wierszy tabeli. Zachowuje pierwotne granice partii w liczniku postępu oraz wcześniejsze wyniki. W SDK rezerwę wskazuje `ProcessOptions.AnswerBudget`, np. `ai.AnswerTokenBudget`. Bez znanej rezerwy ten dodatkowy podział jest wyłączony.
+
+Przy `finish_reason=length` Genesis odrzuca urwaną odpowiedź i od razu dzieli partię ekstrakcji. Zapisuje decyzję w pliku `.split`, dzięki czemu wznowienie nie wysyła ponownie całej grupy. Jeśli pozostaje jeden niepodzielny blok lub wiersz, trafia do skonfigurowanego modelu ratunkowego (dla Nano do profilu `extreme`). Bez takiej możliwości Genesis zgłasza blokadę. Zwykłe błędy walidacji przy pełnej odpowiedzi zachowują dotychczasową procedurę naprawy.
+
+W trybie zgodności z opcją `--skip-verification` obowiązuje dotychczasowa ścieżka. Jeżeli walidator wskaże konkretną wzmiankę lub cytat w obrębie znanego bloku, model w trybie `low` proponuje dosłowną poprawkę. Druga próba obejmuje tylko ten fragment i korzysta z głównych ustawień ekstrakcji. Genesis sprawdza dopasowanie do źródła i ponownie waliduje całą odpowiedź. Korekta nie może zmienić faktu, wskazania bloku ani relacji. Niejednoznaczny wynik zatrzymuje daną partię. Osobny plik `.citation` zawiera niezatwierdzoną odpowiedź do wznowienia, usuwaną po zapisie poprawnej partii. Maksymalnie cztery poprawki w jednej partii przypadają na przebieg. Pozostałe błędy, np. nieczytelny JSON, podlegają standardowej procedurze ponawiania.
+
+Limity wywołania w tym trybie wynoszą 5 minut na plan, kontrolę kompletności lub korektę i 25 minut na ekstrakcję oraz uzupełnienie wskazanych bloków. W SDK `analyze.knowledge.coverage` wskazuje pomocnika do [kontroli kompletności](models.md#kontrola-kompletności). Wymaga `PreferLow`, weryfikacji oraz odrębnych poziomów `easy` i `hard`. Wszystkie te wywołania korzystają ze wspólnej puli workerów. Ekstrakcja `easy` i kontrola kompletności współdzielą rezerwację dla lekkich zadań. [Adaptacyjny dobór wysiłku](models.md#adaptacyjny-poziom-rozumowania) i `--prefer-low` są domyślnie włączone dla dostawcy i działają niezależnie od liczby workerów. Nadal działa anulowanie i limit równoległości. Dla SDK wybór `SmartGrouping` pozwala też wskazać dostawcę `analyze.knowledge.assistant` z tym samym językiem i dostawcą. Domyślnie SDK używa przekazanej funkcji ekstrakcji.
+
+### Zbiorcza weryfikacja po ekstrakcji
+
+W trybie dostawcy `genesis process` domyślnie wykonuje `knowledge.verify` po ekstrakcji dokumentów i przed przeglądem tożsamości. `--until knowledge` oraz krok ekstrakcji z `--next` obejmują weryfikację. `process --dry-run` pokazuje ją w planie. W SDK włącz `ProcessOptions.VerifyKnowledge`. Pojedyncze polecenie `analyze` i protokół agenta zachowują dotychczasową walidację.
+
+1. Genesis sprawdza schemat odpowiedzi, powiązania i zakres bloków. Odpowiedzi robocze zapisuje w `.genesis/analysis/*.draft`. Przy wznowieniu odczytuje także zgodne starsze odpowiedzi i oczekujące naprawy `.citation`. Błąd formy gramatycznej pozostaje do weryfikacji.
+2. Lokalny kod wyszukuje jednoznaczne wystąpienia, uwzględniając część różnic fleksyjnych i typograficznych. Nazwa obiektu może mieć formę „wniosek o dofinansowanie”, a wzmianka formę „wniosku o dofinansowanie”. Weryfikator ocenia znaczenie do 20 ustaleń w grupie, na podstawie przydzielonych bloków. Szczegóły opisuje [konfiguracja System One](models.md#system-one-i-weryfikacja-wiedzy).
+3. Genesis sprawdza dosłowne położenie dowodu w oryginalnym źródle, zakres wierszy i wybrane ograniczenia liczbowe. Model może wskazać tekst cytatu i formę wystąpienia. Nie może przepisać wartości faktu ani zmienić końców relacji.
+4. Do propozycji trafiają pozycje `verified` i `corrected`. Raport `knowledge/reviews/<SHA>/verification.json` obejmuje też `ambiguous`, `contradicted`, `unsupported` i przypadki odłożone z powodu zależności. Zawiera treść niepotwierdzonych propozycji. Wykorzystuj go tylko do audytu. Brak poprawnej odpowiedzi dostawcy może zatrzymać weryfikację. Wznowienie korzysta z zapisanych odpowiedzi i decyzji.
+
+Po zmianie profilu weryfikatora można sprawdzić ponownie jedną oczekującą propozycję, łącznie z odłożonymi ustaleniami.
+
+```sh
+genesis process --workspace library --reverify SHA_OCZEKUJACEJ_PROPOZYCJI --workers 8
+```
+
+Potrzebne są oryginalny raport, lokalny zapis `.genesis/analysis/*.extracted` oraz aktualne źródło, struktura i schemat. Zgodne decyzje `.verdict` można wykorzystać ponownie. Zmiana wyniku tworzy nową propozycję i oznacza poprzednią jako zastąpioną. Polecenie nie zatwierdza wiedzy. Nie działa na zatwierdzonych ani już zastąpionych propozycjach.
 
 ### Wznowienie ekstrakcji artefaktów
 

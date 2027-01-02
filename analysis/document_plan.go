@@ -14,6 +14,7 @@ type documentBatchPlan struct {
 	revision                            int
 	sourceSHA, extractionSHA, domainSHA string
 	groups                              []span
+	guidance                            map[int]groupHint
 	legacy                              []string
 	prefix                              *delta
 	known                               []artifact
@@ -25,6 +26,9 @@ func (p *documentBatchPlan) matches(s *session) bool {
 }
 
 func (s *session) planKnowledge(ctx context.Context, opt Options, process ProcessOptions, known []artifact) (*documentBatchPlan, error) {
+	if process.learning != nil {
+		process.guidance = make(map[int]groupHint)
+	}
 	groups, err := s.planGrouped(ctx, opt, process, known)
 	if err != nil {
 		return nil, err
@@ -40,11 +44,12 @@ func (s *session) planKnowledge(ctx context.Context, opt Options, process Proces
 	})
 	return &documentBatchPlan{
 		revision: s.rev.Number, sourceSHA: s.rev.SHA256, extractionSHA: s.extractionSHA, domainSHA: s.run.DomainSHA,
-		groups: groups, legacy: s.run.Batches, prefix: s.delta, known: known,
+		groups: groups, guidance: process.guidance, legacy: s.run.Batches, prefix: s.delta, known: known,
 	}, nil
 }
 
-// Finish planning the whole stage before scheduling a single provider call.
+// Finish planning the whole stage before scheduling extraction. Smart grouping
+// may use one low-effort call per compact outline during the planning pass.
 // The two worker passes never wait on each other inside a worker slot.
 func (t *progressTracker) planDocuments(ctx context.Context, root string, steps []Step, process ProcessOptions) ([]*documentBatchPlan, error) {
 	var known []artifact

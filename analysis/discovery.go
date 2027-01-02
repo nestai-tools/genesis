@@ -319,32 +319,47 @@ func runDiscovery(ctx context.Context, root string, r *DiscoveryReport, groups [
 			continue
 		}
 		g.Stage = "discovery-review"
-		b := workflowBatch{input: *g, adaptive: true, onFallback: func() { g.usedFallback = true }, apply: func(raw []byte) error {
-			if err := g.review(raw); err != nil {
-				return err
-			}
-			reportTask(ctx, func(p *TaskProgress) {
-				for _, item := range g.Proposals {
-					d := &p.Discovery
-					d.Reviewed++
-					switch item.verdict() {
-					case "accept":
-						d.Accepted++
-					case "reject":
-						d.Rejected++
-					case "ambiguous":
-						d.Ambiguous++
-					case "explicit":
-						d.Explicit++
-					}
+		var window func(int, int, string) workflowBatch
+		window = func(lo, hi int, path string) workflowBatch {
+			// Only proposals are partitioned. Each verdict retains the entire
+			// premise graph, existing links and independent local ID dictionary.
+			part := *g
+			part.Proposals = g.Proposals[lo:hi:hi]
+			b := workflowBatch{input: part, partID: path, units: hi - lo, expected: 300 + (hi-lo)*200, adaptive: true, onFallback: func() { g.usedFallback = true }, apply: func(raw []byte) error {
+				if err := part.review(raw); err != nil {
+					return err
 				}
-			})
-			return nil
-		}}
-		if generate != nil {
-			b.cacheScope = g.cacheScope()
-			b.input = g.providerInput()
+				reportTask(ctx, func(p *TaskProgress) {
+					for _, item := range part.Proposals {
+						d := &p.Discovery
+						d.Reviewed++
+						switch item.verdict() {
+						case "accept":
+							d.Accepted++
+						case "reject":
+							d.Rejected++
+						case "ambiguous":
+							d.Ambiguous++
+						case "explicit":
+							d.Explicit++
+						}
+					}
+				})
+				return nil
+			}}
+			if generate != nil {
+				b.cacheScope = part.cacheScope()
+				b.input = part.providerInput()
+			}
+			if hi-lo > 1 {
+				b.split = func() (workflowBatch, workflowBatch) {
+					mid := (lo + hi) / 2
+					return window(lo, mid, path+"L"), window(mid, hi, path+"R")
+				}
+			}
+			return b
 		}
+		b := window(0, len(kept), "")
 		reviews = append(reviews, b)
 	}
 	reportTask(ctx, func(p *TaskProgress) { p.Discovery.Proposed = len(seen) - len(r.Proposals) })

@@ -243,13 +243,54 @@ func (in timeDiscoveryInput) run(ctx context.Context, root string, header Synthe
 	batches := make([]workflowBatch, 0, len(groups))
 	for i := range groups {
 		g := &groups[i]
-		batches = append(batches, workflowBatch{input: *g, adaptive: true, apply: func(raw []byte) error {
-			if err := g.propose(raw, in.events); err != nil {
-				return err
+		// Keep every event and link for cross-window threads and bounds.
+		// Partition only responsibility for the first event of a finding.
+		base := *g
+		pieces := map[int][]TemporalFinding{}
+		var window func(int, int, string) workflowBatch
+		window = func(lo, hi int, path string) workflowBatch {
+			part := base
+			n := hi - lo
+			b := workflowBatch{input: part, partID: path, adaptive: true, units: n, expected: 500 + n*300}
+			owners := map[string]bool{}
+			if path != "" {
+				ids := []string{}
+				for _, e := range part.Events[lo:hi] {
+					ids = append(ids, e.ID)
+					owners[e.ID] = true
+				}
+				b.input = struct {
+					timeGroup
+					First []string `json:"allowed_first_event_ids"`
+				}{part, ids}
+				b.guide = "Only propose findings whose first event ID is listed in allowed_first_event_ids. All other events remain available for comparison. For symmetric findings place the earliest event in input order first.\n"
 			}
-			reportTask(ctx, func(p *TaskProgress) { p.Synthesis.Cases += len(g.Findings) })
-			return nil
-		}})
+			b.apply = func(raw []byte) error {
+				if err := part.propose(raw, in.events); err != nil {
+					return err
+				}
+				for _, f := range part.Findings {
+					if path != "" && !owners[f.Events[0]] {
+						return validationIssue("first event outside the assigned window")
+					}
+				}
+				pieces[lo] = part.Findings
+				g.Findings = nil
+				for _, first := range slices.Sorted(maps.Keys(pieces)) {
+					g.Findings = append(g.Findings, pieces[first]...)
+				}
+				reportTask(ctx, func(p *TaskProgress) { p.Synthesis.Cases += len(part.Findings) })
+				return nil
+			}
+			if n > 1 {
+				b.split = func() (workflowBatch, workflowBatch) {
+					mid := (lo + hi) / 2
+					return window(lo, mid, path+"L"), window(mid, hi, path+"R")
+				}
+			}
+			return b
+		}
+		batches = append(batches, window(0, len(base.Events), ""))
 	}
 	task, err := exchangePhase(ctx, root, "temporal-discovery", header.Snapshot, &opt, generate, batches, 0)
 	if err != nil || task != nil {
@@ -331,7 +372,7 @@ func timeReviewBatch(ctx context.Context, group *timeGroup) workflowBatch {
 	window = func(lo, hi int, path string) workflowBatch {
 		g := *group
 		g.Findings = slices.Clone(group.Findings[lo:hi])
-		b := workflowBatch{input: g, adaptive: true, partID: path, apply: func(raw []byte) error {
+		b := workflowBatch{input: g, units: hi - lo, expected: 300 + (hi-lo)*200, adaptive: true, partID: path, apply: func(raw []byte) error {
 			if err := g.review(raw); err != nil {
 				return err
 			}

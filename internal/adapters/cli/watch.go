@@ -33,6 +33,15 @@ func batches(done, total int) string {
 
 func progressLine(p *analysis.Progress) string {
 	parts := []string{printable(p.Phase), printable(p.Stage)}
+	if !p.ResumeAt.IsZero() {
+		parts = append(parts, fmt.Sprintf("auto-resume #%d at %s", p.ResumeAttempt, p.ResumeAt.Local().Format(time.RFC3339)))
+	}
+	if p.AutoResumes > 0 {
+		parts = append(parts, fmt.Sprintf("%d automatic resumes", p.AutoResumes))
+	}
+	if p.WorkerReductions > 0 || p.WorkerIncreases > 0 {
+		parts = append(parts, fmt.Sprintf("%d/%d workers · %d reductions · %d increases", p.Workers, p.WorkerCeiling, p.WorkerReductions, p.WorkerIncreases))
+	}
 	if p.PlanningBatches {
 		parts = append(parts, "batch plan · "+watchui.BatchPlanSummary(p))
 		return strings.Join(parts, " · ")
@@ -86,6 +95,9 @@ func progressLine(p *analysis.Progress) string {
 	if reused > 0 {
 		parts = append(parts, fmt.Sprintf("%d reused", reused))
 	}
+	if levels := p.ExtractionTotals().EffortSummary(); levels != "" {
+		parts = append(parts, printable(levels))
+	}
 	if e := p.ExtractionTotals(); e.FallbackModel != "" {
 		parts = append(parts, "fallback "+printable(e.FallbackModel))
 		if e.FallbackCalls > 0 {
@@ -117,6 +129,10 @@ func showProgress(out io.Writer, p *analysis.Progress) {
 	fmt.Fprintf(out, "%s · %s\n", label, progressLine(p))
 	if name := p.ModelLabel(); name != "" {
 		fmt.Fprintf(out, "Model · %s\n", printable(name))
+	}
+	if p.Stage == "knowledge.verify" {
+		v := p.ExtractionTotals()
+		fmt.Fprintf(out, "Verification · %d verified · %d corrected · %d ambiguous · %d contradicted · %d unsupported · calls %d System One / %d low / %d primary / %d fallback\n", v.Verified, v.Corrected, v.Ambiguous, v.Contradicted, v.Unsupported, v.DecisionCalls, v.LowCalls, v.VerifyCalls, v.Escalations)
 	}
 	if p.Workers > 0 && p.Phase == "running" {
 		active, queued, retries, splits := 0, 0, 0, 0

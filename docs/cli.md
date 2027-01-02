@@ -262,7 +262,7 @@ Poniższe cztery opcje dotyczą `process`, `analyze`, `schema discover/review/en
 | --- | --- |
 | `--provider codex\|claude\|api` | Wybiera klienta CLI lub serwer API. Zwykle wynika z `ai.provider` w `genesis.init.json`, początkowo `codex`. |
 | `--model <model>` | Nazwa lub identyfikator modelu. Jeśli pominiesz flagę, Genesis dobiera model dla etapu i dostawcy. |
-| `--effort <poziom>` | `low`, `medium`, `high`, `xhigh` lub `max` (tylko API) zależnie od modelu. Profile etapów obsługują też `default`, które pozostawia wybór klientowi. |
+| `--effort <poziom>` | `low`, `medium`, `high`, `xhigh` lub `max` zależnie od modelu i adaptera. Profile etapów obsługują też `default`, które pozostawia wybór klientowi. |
 | `--language <język>` | Język opisów i odpowiedzi, np. `pl` lub `en`. Cytaty zachowują brzmienie źródła. |
 
 Jawne ustawienia `process` obejmują cały przebieg. Jeśli chcesz przypisać różne modele poszczególnym etapom, użyj [genesis.models.json](models.md). Przed uruchomieniem sprawdź ustawienia przez `genesis ai models --workspace biblioteka`.
@@ -309,6 +309,12 @@ Pełny przebieg obejmuje zaległą pracę w całym projekcie. Zachowuje gotową 
 | `--batch-sections <n>` | Limit sąsiednich sekcji na partię ekstrakcji, od 1 do 16. Domyślnie 4. |
 | `--batch-bytes <n>` | Cel 1–64 000 bajtów na partię ekstrakcji, domyślnie 16 000. Cały blok może przekroczyć cel. |
 | `--adaptive-batching` | Pozwala dzielić partie podczas porównywania wydań. Ekstrakcja wiedzy i [przegląd tożsamości](knowledge.md#równoległa-kontrola-scaleń) korzystają z partii domyślnie. |
+| `--reverify SHA` | Ponownie sprawdza jedną oczekującą propozycję z lokalnego zapisu ekstrakcji i kończy pracę. |
+| `--worker-start <n>` | Początkowa liczba workerów przy włączonej adaptacji. Przykładowo `--workers 8 --worker-start 2` uruchamia dwa i pozwala dojść do ośmiu po udanych odpowiedziach. Domyślne `0` oznacza start od limitu. |
+| `--prefer-low` | Domyślnie włączone. Z pomocnikiem i weryfikacją kieruje także trudniejsze teksty do `easy`, sprawdza [kompletność](models.md#kontrola-kompletności) i zleca `hard` uzupełnienie braków. Użyj `--prefer-low=false`, aby zachować ostrożniejszy podział. |
+| `--adaptive-effort` | Domyślnie [dobiera poziom rozumowania](models.md#adaptacyjny-poziom-rozumowania) do paczki i możliwości modelu. `--adaptive-effort=false` wyłącza też `--prefer-low`. |
+| `--skip-verify-low` | Pomija pierwszą ocenę modelem ekstrakcji z niskim poziomem rozumowania, gdy nie ustawiono System One. |
+| `--skip-verification` | Zachowuje starszą walidację dosłowną w trakcie ekstrakcji i wyłącza osobną weryfikację znaczenia. |
 | `--discovery-fallback` | W razie wyczerpania prób Relation Discovery pozwala na dodatkową próbę modelem `knowledge.verify` tego samego dostawcy. Tylko w trybie dostawcy. |
 | `--parallel` | Podział pracy dla koordynatora w [trybie agentowym](#tryb-agentowy). |
 

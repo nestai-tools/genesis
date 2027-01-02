@@ -238,6 +238,12 @@ func (m *model) batchMap(p *analysis.Progress, w int) []string {
 		}
 		out = append(out, metricsLine("WORKERS", w, values...)...)
 		e := p.ExtractionTotals()
+		if levels := e.EffortSummary(); levels != "" {
+			out = append(out, metricsLine("EFFORT", w, clean(levels))...)
+		}
+		if p.Stage == "knowledge.verify" {
+			out = append(out, metricsLine("VERIFY", w, fmt.Sprintf("%d verified · %d corrected · %d withheld", e.Verified, e.Corrected, e.Unsupported+e.Contradicted+e.Ambiguous), fmt.Sprintf("%d System One · %d low · %d primary · %d fallback · %d cached", e.DecisionCalls, e.LowCalls, e.VerifyCalls, e.Escalations, e.VerifyReused))...)
+		}
 		if e.SimpleCalls > 0 {
 			out = append(out, metricsLine("SIMPLE", w, clean(e.SimpleModel), fmt.Sprintf("%d calls", e.SimpleCalls))...)
 		}

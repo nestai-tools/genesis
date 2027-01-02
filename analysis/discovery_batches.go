@@ -114,7 +114,11 @@ func discoveryBatch(root *discoveryGroup, snapshot string, cache *comparisonCach
 	}
 	var window func(discoveryGroup, string, int) workflowBatch
 	window = func(g discoveryGroup, path string, start int) workflowBatch {
-		b := workflowBatch{input: g, adaptive: true, partID: path,
+		cost := 400
+		for _, window := range g.windows() {
+			cost += 200 + len(window.Premises)*145
+		}
+		b := workflowBatch{units: g.comparisons(), expected: cost, input: g, adaptive: true, partID: path,
 			onFallback: func() { root.usedFallback = true },
 			apply: func(raw []byte) error {
 				if err := g.propose(snapshot, raw); err != nil {
@@ -133,8 +137,8 @@ func discoveryBatch(root *discoveryGroup, snapshot string, cache *comparisonCach
 		if len(g.parts) > 0 {
 			b.response = "discovery-pack"
 		}
-		// At most four leaves per original group, even on persistent errors.
-		if len(path) < 2 {
+		// Each partition reduces the number of comparisons or neighbors.
+		if len(g.parts) > 1 || len(g.Premises) > 2 {
 			if left, right, ok := g.partition(); ok {
 				b.split = func() (workflowBatch, workflowBatch) {
 					next := start

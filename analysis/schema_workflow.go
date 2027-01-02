@@ -88,11 +88,11 @@ func (inv *inventory) hasPartialKnowledge(dir *os.Root) bool {
 		return false
 	}
 	var p Progress
-	if workspace.LoadProgress(dir, &p) != nil || p.Stage != "analyze.knowledge" || p.Phase == "complete" {
+	if workspace.LoadProgress(dir, &p) != nil || (p.Stage != "analyze.knowledge" && p.Stage != "knowledge.verify") || p.Phase == "complete" {
 		return false
 	}
 	for _, task := range p.Tasks {
-		if task.Finished || task.Done == 0 && task.Splits == 0 || task.StructureSHA == "" {
+		if task.Finished || p.Stage != "knowledge.verify" && task.Done == 0 && task.Splits == 0 && task.Extraction.CitationCalls == 0 || task.StructureSHA == "" {
 			continue
 		}
 		doc := inv.current[task.ID]
@@ -177,7 +177,7 @@ func (j *schemaJob) addScan(doc DocumentStatus, st structure, blocks []InputBloc
 // after its right sibling. Keep successful leaves by path for ordered replay.
 func (j *schemaJob) scanBatch(input scanInput, path string, doc DocumentStatus, settings Settings, results map[string]scanResult) workflowBatch {
 	blocks := input.Blocks
-	b := workflowBatch{input: input, adaptive: true, partID: path, apply: func(data []byte) error {
+	apply := func(data []byte, profile Settings) error {
 		var response struct {
 			Proposals   []schemaCandidate
 			Occurrences []TypeOccurrence
@@ -188,13 +188,13 @@ func (j *schemaJob) scanBatch(input scanInput, path string, doc DocumentStatus, 
 		if err := validateCandidates(blocks, response.Proposals); err != nil {
 			return err
 		}
-		results[path] = scanResult{doc.ID, j.proposals(doc, settings, response.Proposals),
+		results[path] = scanResult{doc.ID, j.proposals(doc, profile, response.Proposals),
 			scanOccurrences(blocks, response.Occurrences, response.Proposals)}
 		return nil
-	}}
-	// Bound recovery to at most four leaves. Preserve the parent catalog
-	// and outline, but only accept evidence from the assigned child blocks.
-	if len(blocks) > 1 && len(path) < 2 {
+	}
+	b := workflowBatch{units: len(blocks), input: input, adaptive: true, partID: path, applySchema: apply, apply: func(data []byte) error { return apply(data, settings) }}
+	// Keep the parent catalog and outline. Each child owns fewer blocks.
+	if len(blocks) > 1 {
 		b.split = func() (workflowBatch, workflowBatch) {
 			left, right := input, input
 			mid := len(blocks) / 2
@@ -325,39 +325,6 @@ type schemaReviewReply struct {
 	Decisions []struct{ ID, Decision, Target, Reason string }
 }
 
-// Only shorten transport IDs in a standalone provider batch. Targets are
-// canonical type names, not proposal IDs. Resolve each answer by its local
-// ID, then check completeness and uniqueness against the original proposals.
-func (in schemaReviewInput) compact(b workflowBatch) workflowBatch {
-	in.Proposals = slices.Clone(in.Proposals)
-	ids := make(map[string]string, len(in.Proposals))
-	for i := range in.Proposals {
-		id := fmt.Sprintf("P%d", i+1)
-		ids[id], in.Proposals[i].ID = in.Proposals[i].ID, id
-	}
-	apply := b.apply
-	b.input = in
-	b.apply = func(raw []byte) error {
-		var reply schemaReviewReply
-		if err := wire.Decode(raw, &reply); err != nil {
-			return err
-		}
-		for i, d := range reply.Decisions {
-			id, ok := ids[d.ID]
-			if !ok {
-				return errors.New("use only the proposal IDs in this batch, including the P prefix")
-			}
-			reply.Decisions[i].ID = id
-		}
-		data, err := wire.Marshal(reply)
-		if err != nil {
-			return err
-		}
-		return apply(data)
-	}
-	return b
-}
-
 func (j *schemaJob) prepareReview(inv *inventory, settings Settings) {
 	var pending []SchemaProposal
 	for i, p := range j.state.Proposals {
@@ -373,34 +340,11 @@ func (j *schemaJob) prepareReview(inv *inventory, settings Settings) {
 	}
 	j.decisions = make([]SchemaDecision, len(pending))
 	for start := 0; start < len(pending); start += 20 {
-		part := pending[start:min(start+20, len(pending))]
-		input := schemaReviewInput{j.state.Active, part}
-		j.batches = append(j.batches, workflowBatch{input: input, adaptive: true, apply: func(data []byte) error {
-			var response schemaReviewReply
-			if err := wire.Decode(data, &response); err != nil {
-				return err
-			}
-			if len(response.Decisions) != len(part) {
-				return errors.New("review every schema proposal once")
-			}
-			byID := map[string]SchemaDecision{}
-			for _, d := range response.Decisions {
-				if blank(d.Reason) || len(d.Reason) > 1600 || byID[d.ID].Actor != "" || (d.Decision == "merge") != (d.Target != "") || d.Target != "" && !typeIdent.MatchString(d.Target) {
-					return errors.New("invalid or duplicate schema decision")
-				}
-				byID[d.ID] = SchemaDecision{d.Decision, d.Target, d.Reason, "ai", settings}
-			}
-			for k, p := range part {
-				d, ok := byID[p.ID]
-				if !ok {
-					return errors.New("review is missing a schema proposal")
-				}
-				j.decisions[start+k] = d
-			}
-			return nil
-		}})
+		end := min(start+20, len(pending))
+		j.batches = append(j.batches, reviewBatch(j.state.Active, pending[start:end], j.decisions[start:end], settings, 0))
 	}
 }
+
 func (j *schemaJob) reconcile(inv *inventory) {
 	active := j.state.Active
 	for k, i := range j.pending {

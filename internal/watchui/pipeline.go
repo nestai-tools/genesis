@@ -43,6 +43,8 @@ func stageLabel(action string) string {
 		return "Enrich"
 	case "analyze.knowledge":
 		return "Extract"
+	case "knowledge.verify":
+		return "Verify"
 	case "knowledge.review":
 		return "Review"
 	case "knowledge.discover":

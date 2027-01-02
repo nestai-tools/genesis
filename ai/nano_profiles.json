@@ -1,0 +1,30 @@
+{
+  "default_profile": "medium",
+  "profiles": {
+    "fast": {
+      "reasoning_effort": "low",
+      "thinking_token_budget": 307,
+      "answer_token_budget": 3600
+    },
+    "low": {
+      "reasoning_effort": "low",
+      "thinking_token_budget": 1229,
+      "answer_token_budget": 3600
+    },
+    "medium": {
+      "reasoning_effort": "high",
+      "thinking_token_budget": 4915,
+      "answer_token_budget": 3600
+    },
+    "high": {
+      "reasoning_effort": "high",
+      "thinking_token_budget": 14400,
+      "answer_token_budget": 3600
+    },
+    "extreme": {
+      "reasoning_effort": "high",
+      "thinking_token_budget": 38400,
+      "answer_token_budget": 9600
+    }
+  }
+}

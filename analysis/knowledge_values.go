@@ -102,6 +102,9 @@ func literalIndex(v any) (int, bool) {
 
 // Expand local references before normal ownership, quote and domain checks.
 func (b batchLiterals) expand(data map[string][]map[string]any) error {
+	return b.expandFor(data, nil)
+}
+func (b batchLiterals) expandFor(data map[string][]map[string]any, bindings draftBindings) error {
 	citations := data["evidence"]
 	for j, c := range citations {
 		block, ok := literalIndex(c["block"])
@@ -137,7 +140,9 @@ func (b batchLiterals) expand(data map[string][]map[string]any) error {
 			return knowledgeIssue("assertions", j, "expected a quotation")
 		}
 		start := strings.Index(b.blocks[block], quote)
-		if start < 0 || h.start < start || h.end > start+len(quote) {
+		if bindings != nil {
+			bindings.require(j, h)
+		} else if start < 0 || h.start < start || h.end > start+len(quote) {
 			return knowledgeIssue("assertions", j, "quotation must include the selected expression")
 		}
 		value := h.value

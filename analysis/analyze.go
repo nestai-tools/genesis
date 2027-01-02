@@ -184,7 +184,7 @@ func makeTask(in any, r run, schema json.RawMessage, instructions, inputSHA stri
 	if err != nil {
 		return Task{}, err
 	}
-	return Task{Ticket: digest(append(provenance, inputSHA+prompt...)), Prompt: prompt, Schema: schema}, nil
+	return Task{work: workload{stage: r.Stage, model: r.Model, base: r.Effort}, Ticket: digest(append(provenance, inputSHA+prompt...)), Prompt: prompt, Schema: schema}, nil
 }
 
 // Analyze runs to completion with a Generate callback. With nil it returns the
@@ -303,6 +303,13 @@ func analyze(ctx context.Context, root string, opt Options, generate Generate, p
 		}
 		if d.StructureSHA != latest.StructureSHA {
 			return Result{}, errors.New("structure changed during analysis, run again")
+		}
+		if process.staging != nil {
+			// Preserve only candidates and their owned ranges. Verification
+			// reopens and pins the same revision before publishing anything.
+			process.staging.draft = d
+			result.Status = "extracted"
+			return result, nil
 		}
 		return s.propose(lock, d, result, opt.ValidateOnly, nil)
 	}
@@ -523,6 +530,17 @@ func exchangeBatch(ctx context.Context, dir *os.Root, number int, opt *Options, 
 			answer = opt.Answer
 			opt.Ticket = ""
 		case generate != nil:
+			_, generation := workerCapacity(ctx, 0)
+			defer func() { recordProviderResult(ctx, generation, failure) }()
+			if task.work.stage == "knowledge" {
+				task.work.stage = "standalone.knowledge"
+			}
+			task, _ = task.planned(ctx, false)
+			defer func() {
+				if failure == nil || errors.Is(failure, ErrInvalidModelResponse) {
+					task.observe(ctx, failure)
+				}
+			}()
 			answer, err = generateWithPages(ctx, dir, generate, task)
 			if err != nil {
 				return nil, fmt.Errorf("batch %d: %w", number, err)

@@ -74,6 +74,8 @@ func stageName(action string) string {
 		return "Relation discovery + review"
 	case "knowledge.delta":
 		return "Revision comparison"
+	case "knowledge.verify":
+		return "Source verification"
 	case "knowledge.review":
 		return "Identity review"
 	case "project.markdown":

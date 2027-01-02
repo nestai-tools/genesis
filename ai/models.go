@@ -82,6 +82,16 @@ func LoadModels(root string, defaults analysis.Settings) (Models, error) {
 	// Older workspace overrides can contain a retired stage. Ignore it on load.
 	delete(custom, "knowledge.crosscheck")
 	for stage, choices := range custom {
+		// Optional decision model. Never infer this role from a general model.
+		if stage == "knowledge.verify.system-one" {
+			models[stage] = map[string]StageModel{}
+			for provider := range choices {
+				if _, ok := models["knowledge.verify"][provider]; !ok {
+					return nil, fmt.Errorf("invalid System One provider %q", provider)
+				}
+				models[stage][provider] = StageModel{}
+			}
+		}
 		if _, ok := models[stage]; !ok || len(choices) == 0 {
 			return nil, fmt.Errorf("genesis.models.json: invalid or empty stage %q", stage)
 		}
@@ -115,7 +125,10 @@ func validModelName(name string) bool {
 }
 
 func validModelEffort(provider, effort string) bool {
-	if provider == "api" && effort == "max" {
+	if provider == "claude" && effort == "max" {
+		return true
+	}
+	if provider == "api" && EffortRank(effort) >= 0 {
 		return true
 	}
 	switch effort {
@@ -129,11 +142,11 @@ func validModelEffort(provider, effort string) bool {
 // Explicit model/effort overrides must not inherit a different model's opt-in.
 func (m Models) PriorKnowledge(selected analysis.Settings) (analysis.Settings, bool) {
 	cfg := m["analyze.knowledge"][selected.Provider]
-	if cfg.ReuseFrom == nil || cfg.Model != selected.Model || normalizeEffort(cfg.Effort) != selected.Effort {
+	if cfg.ReuseFrom == nil || cfg.Model != selected.Model || modelEffort(selected.Provider, cfg.Model, cfg.Effort) != selected.Effort {
 		return analysis.Settings{}, false
 	}
 	selected.Model = cfg.ReuseFrom.Model
-	selected.Effort = normalizeEffort(cfg.ReuseFrom.Effort)
+	selected.Effort = modelEffort(selected.Provider, selected.Model, cfg.ReuseFrom.Effort)
 	return selected, true
 }
 
@@ -163,6 +176,6 @@ func (m Models) Select(stage string, flags, defaults analysis.Settings) (analysi
 	if flags.Effort == "" {
 		flags.Effort = choice.Effort
 	}
-	flags.Effort = normalizeEffort(flags.Effort)
+	flags.Effort = modelEffort(flags.Provider, flags.Model, flags.Effort)
 	return flags, nil
 }

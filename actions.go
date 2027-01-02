@@ -17,6 +17,8 @@ import (
 // Input describes the arguments of a UI action listed in skills.Actions.
 // Root is an explicit workspace path chosen by the trusted host.
 type Input struct {
+	Recovery      *analysis.RecoveryPolicy `json:"-"`
+	FallbackModel string                   `json:"fallback_model,omitempty"`
 	// Only trusted hosts may select local storage paths.
 	InstanceStore instance.Store       `json:"-"`
 	ProjectDir    string               `json:"-"`
@@ -91,6 +93,13 @@ type Input struct {
 	Override         map[string]string `json:"override,omitempty"`
 	Reason           string            `json:"reason,omitempty"`
 	Workers          int               `json:"workers,omitempty"`
+	Reverify         string            `json:"reverify,omitempty"`
+	KeepHardEffort   bool              `json:"-"`
+	PreferLow        bool              `json:"prefer_low,omitempty"`
+	AdaptiveEffort   bool              `json:"adaptive_effort,omitempty"`
+	SkipVerifyLow    bool              `json:"skip_verify_low,omitempty"`
+	SkipVerification bool              `json:"skip_verification,omitempty"`
+	SmartGrouping    bool              `json:"smart_grouping,omitempty"`
 	BatchSections    int               `json:"batch_sections,omitempty"`
 	BatchBytes       int               `json:"batch_bytes,omitempty"`
 	AdaptiveBatching bool              `json:"adaptive_batching,omitempty"`
@@ -121,6 +130,9 @@ func (in Input) GraphOptions() indexes.GraphOptions {
 // For analyze.* a nil callback exchanges one task with the calling agent.
 // No separate model process is started unless the host supplies ai.Local.
 func Invoke(ctx context.Context, action string, in Input, generate analysis.Generate) (any, error) {
+	if action != "process" && in.Provider == "api" && ai.IsNanoModel(in.Model) && (in.Effort == "" || in.Effort == "default" || in.AdaptiveEffort) {
+		ctx = analysis.WithTaskPlanning(ctx, in.Model)
+	}
 	if action != "add" && !in.SkipAutoStart {
 		if err := ensureServices(ctx, action, in); err != nil {
 			return nil, err
@@ -231,7 +243,7 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 	case "status":
 		return analysis.Status(ctx, in.Root)
 	case "plan":
-		return analysis.Plan(ctx, in.Root, analysis.PlanOptions{Until: in.Until, Reconcile: in.Reconcile})
+		return analysis.Plan(ctx, in.Root, analysis.PlanOptions{Until: in.Until, Reconcile: in.Reconcile, VerifyKnowledge: in.Plan && !in.SkipVerification})
 	case "process", "knowledge.delta", "knowledge.discover", "knowledge.structural-discovery", "knowledge.temporal", "knowledge.temporal-discovery", "knowledge.reconcile":
 		opt := analysis.WorkflowOptions{Settings: in.Settings, Workers: in.Workers, Ticket: in.Ticket, Answer: in.Answer}
 		if in.DiscoveryFallback {
@@ -270,8 +282,8 @@ func invoke(ctx context.Context, action string, in Input, generate analysis.Gene
 		if action == "knowledge.delta" {
 			return analysis.KnowledgeDelta(ctx, in.Root, analysis.DeltaOptions{WorkflowOptions: opt, ID: in.ID, From: in.From, To: in.To}, generate)
 		}
-		return analysis.Process(ctx, in.Root, analysis.ProcessOptions{Until: in.Until, NextOnly: in.NextOnly, ReviewSeries: in.ReviewSeries, ExpectedStep: in.ExpectedStep, Providers: in.Providers, WorkflowOptions: opt, Reconcile: in.Reconcile, Parallel: in.Parallel,
-			NoGraph: in.NoGraph, BatchSections: in.BatchSections, BatchBytes: in.BatchBytes, AdaptiveBatching: in.AdaptiveBatching}, generate)
+		return analysis.Process(ctx, in.Root, analysis.ProcessOptions{Recovery: in.Recovery, Until: in.Until, NextOnly: in.NextOnly, ReviewSeries: in.ReviewSeries, ExpectedStep: in.ExpectedStep, Providers: in.Providers, WorkflowOptions: opt, Reconcile: in.Reconcile, Parallel: in.Parallel,
+			NoGraph: in.NoGraph, Reverify: in.Reverify, VerifyKnowledge: generate != nil && !in.SkipVerification && in.Providers["knowledge.verify"].Generate != nil, PreferLow: in.PreferLow, KeepHardEffort: in.KeepHardEffort, SmartGrouping: in.SmartGrouping, AnswerBudget: ai.AnswerTokenBudget, BatchSections: in.BatchSections, BatchBytes: in.BatchBytes, AdaptiveBatching: in.AdaptiveBatching}, generate)
 	case "schema.show", "schema.export":
 		r, err := analysis.ShowSchema(in.Root)
 		if action == "schema.export" && err == nil {

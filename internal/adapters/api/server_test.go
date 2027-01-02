@@ -177,6 +177,9 @@ func TestProcessStreamsAndControls(t *testing.T) {
 		t.Run(map[bool]string{true: "cancel", false: "complete"}[cancelRun], func(t *testing.T) {
 			started, release := make(chan struct{}, 1), make(chan struct{})
 			s := fixture(t, Options{Write: true, AllowAI: true, Prepare: func(_ string, in *genesis.Input) (analysis.Generate, error) {
+				if !in.AdaptiveEffort || in.PreferLow == cancelRun {
+					t.Errorf("unexpected process defaults: adaptive=%v prefer=%v", in.AdaptiveEffort, in.PreferLow)
+				}
 				in.Settings = analysis.Settings{Provider: "mock", Language: "pl"}
 				return func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
 					started <- struct{}{}
@@ -190,6 +193,9 @@ func TestProcessStreamsAndControls(t *testing.T) {
 			}})
 			setupBook(t, s)
 			body := `{"action":"process","ai":true,"input":{"until":"structure","workers":2}}`
+			if cancelRun {
+				body = `{"action":"process","ai":true,"input":{"until":"structure","workers":2,"prefer_low":false}}`
+			}
 			response := hit(t, s, 202, "POST", "workspaces/books/runs", body)
 			var v runView
 			if err := json.Unmarshal([]byte(response), &v); err != nil || v.ID == "" {

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -86,12 +87,21 @@ func Status(ctx context.Context, provider string) (ProviderStatus, error) {
 // Local returns a callback for analysis.Analyze. Keep document text on stdin
 // and run in an empty directory outside the selected workspace.
 func Local(config analysis.Settings) (analysis.Generate, error) {
+	return EffortCatalog(nil).Local(config)
+}
+
+// Local permits additional labels only from this model's resolved profile.
+func (catalog EffortCatalog) Local(config analysis.Settings) (analysis.Generate, error) {
+	declared := false
+	if set, ok := catalog[config.Model]; ok && set.Roles != nil {
+		declared = slices.Contains(set.Levels, config.Effort) && effortToken.MatchString(config.Effort)
+	}
 	var generate analysis.Generate
 	var err error
 	if config.Provider == "api" {
-		generate, err = apiGenerator(config)
+		generate, err = apiGenerator(config, declared)
 	} else {
-		generate, err = cliGenerator(config)
+		generate, err = cliGenerator(config, declared)
 	}
 	if err != nil {
 		return nil, err
@@ -112,7 +122,7 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 				Result json.RawMessage `json:"result"`
 			}
 			if err := json.Unmarshal(answer, &wrapped); err != nil || len(wrapped.Result) == 0 {
-				return nil, errors.New("invalid visual response envelope")
+				return nil, fmt.Errorf("%w: invalid visual response envelope", analysis.ErrInvalidModelResponse)
 			}
 			return wrapped.Result, nil
 		}
@@ -120,13 +130,18 @@ func Local(config analysis.Settings) (analysis.Generate, error) {
 	}, nil
 }
 
-func cliGenerator(config analysis.Settings) (analysis.Generate, error) {
+func generationTimeout(task analysis.Task, normal time.Duration) time.Duration {
+	if task.LongExtraction {
+		return 25 * time.Minute
+	}
+	return normal
+}
+
+func cliGenerator(config analysis.Settings, declared bool) (analysis.Generate, error) {
 	if config.Provider != "codex" && config.Provider != "claude" {
 		return nil, fmt.Errorf("expected provider codex, claude or api, got %q", config.Provider)
 	}
-	switch config.Effort {
-	case "", "low", "medium", "high", "xhigh":
-	default:
+	if config.Effort != "" && (config.Effort == "default" || !validModelEffort(config.Provider, config.Effort) && !(declared && config.Provider == "codex" && (config.Effort == "max" || config.Effort == "ultra"))) {
 		return nil, fmt.Errorf("invalid effort %q", config.Effort)
 	}
 	return func(ctx context.Context, task analysis.Task) (json.RawMessage, error) {
@@ -135,7 +150,7 @@ func cliGenerator(config analysis.Settings) (analysis.Generate, error) {
 			return nil, err
 		}
 		defer os.RemoveAll(dir)
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, generationTimeout(task, 10*time.Minute))
 		defer cancel()
 		stdin := []byte(task.Prompt)
 		var args []string

@@ -128,6 +128,12 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, c call, async bool
 		problem(w, 400, "invalid action input")
 		return
 	}
+	if c.Action == "process" && c.AI {
+		if !params["adaptive_effort"] {
+			in.AdaptiveEffort = true
+		}
+		in.PreferLow = in.AdaptiveEffort && (!params["prefer_low"] || in.PreferLow)
+	}
 	in.Root = root
 	// A workspace API token does not grant access to local private repositories.
 	in.InstanceStore = instance.Files{Root: root}

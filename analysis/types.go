@@ -25,13 +25,18 @@ type Options struct {
 type Generate func(context.Context, Task) (json.RawMessage, error)
 
 type Task struct {
-	Pages  []PageRef       `json:"available_pages,omitempty"`
-	Images []PageImage     `json:"images,omitempty"`
-	Ticket string          `json:"ticket"`
-	Prompt string          `json:"prompt"`
-	Schema json.RawMessage `json:"schema"`
-	Parts  []Part          `json:"parts,omitempty"`
-	Known  []artifact      `json:"known,omitempty"`
+	work workload
+	// LongExtraction permits more generation time for grouped extraction only.
+	// AnswerTokens is a per-call reserve, separate from the reasoning budget.
+	AnswerTokens   int             `json:"-"`
+	LongExtraction bool            `json:"-"`
+	Pages          []PageRef       `json:"available_pages,omitempty"`
+	Images         []PageImage     `json:"images,omitempty"`
+	Ticket         string          `json:"ticket"`
+	Prompt         string          `json:"prompt"`
+	Schema         json.RawMessage `json:"schema"`
+	Parts          []Part          `json:"parts,omitempty"`
+	Known          []artifact      `json:"known,omitempty"`
 }
 
 // Part is an independent assignment. Block IDs always refer to the full source.
@@ -74,13 +79,14 @@ type run struct {
 	ExtractionSHA string `json:"extraction_sha256"`
 	Stage         string `json:"stage"`
 	Settings
-	SkillSHA   string           `json:"skill_sha256"`
-	SchemaSHA  string           `json:"response_schema_sha256"`
-	Batches    []string         `json:"batches"`
-	DomainSHA  string           `json:"domain_schema_sha256,omitempty"`
-	Simple     *extractionModel `json:"simple,omitempty"`
-	Fallback   *extractionModel `json:"fallback,omitempty"`
-	ReusedFrom *extractionModel `json:"reused_from,omitempty"`
+	SkillSHA   string            `json:"skill_sha256"`
+	SchemaSHA  string            `json:"response_schema_sha256"`
+	Batches    []string          `json:"batches"`
+	DomainSHA  string            `json:"domain_schema_sha256,omitempty"`
+	Efforts    []extractionModel `json:"efforts,omitempty"`
+	Simple     *extractionModel  `json:"simple,omitempty"`
+	Fallback   *extractionModel  `json:"fallback,omitempty"`
+	ReusedFrom *extractionModel  `json:"reused_from,omitempty"`
 }
 
 // Batches holds one-based positions in the final, source-ordered run.

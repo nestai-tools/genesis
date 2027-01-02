@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -23,6 +24,12 @@ import (
 // Progress describes one stage of one process invocation. It contains no
 // source text, model output, prompts or tickets. A batch counts after validation.
 type Progress struct {
+	ResumeAt         time.Time      `json:"resume_at,omitzero"`
+	ResumeAttempt    int            `json:"resume_attempt,omitempty"`
+	AutoResumes      int            `json:"auto_resumes,omitempty"`
+	WorkerReductions int            `json:"worker_reductions,omitempty"`
+	WorkerIncreases  int            `json:"worker_increases,omitempty"`
+	WorkerCeiling    int            `json:"worker_ceiling,omitempty"`
 	ReviewNumber     int            `json:"review_number,omitempty"`
 	ReviewTotal      int            `json:"review_total,omitempty"`
 	RateBaseline     int            `json:"rate_baseline,omitempty"`
@@ -46,13 +53,16 @@ type Progress struct {
 }
 
 type WorkerProgress struct {
-	ID        int       `json:"id"`
-	Batch     int       `json:"batch"`
-	Started   time.Time `json:"started_at"`
-	Block     int       `json:"block,omitempty"`
-	FirstRow  int       `json:"first_row,omitempty"`
-	LastRow   int       `json:"last_row,omitempty"`
-	TotalRows int       `json:"total_rows,omitempty"`
+	AnswerTokens int       `json:"answer_tokens,omitempty"`
+	Effort       string    `json:"effort,omitempty"`
+	Difficulty   string    `json:"difficulty,omitempty"`
+	ID           int       `json:"id"`
+	Batch        int       `json:"batch"`
+	Started      time.Time `json:"started_at"`
+	Block        int       `json:"block,omitempty"`
+	FirstRow     int       `json:"first_row,omitempty"`
+	LastRow      int       `json:"last_row,omitempty"`
+	TotalRows    int       `json:"total_rows,omitempty"`
 }
 
 // BatchPlanCounts reports only documents whose boundaries are already known.
@@ -94,7 +104,16 @@ type ProjectionProgress struct {
 	ReusedEdges   int     `json:"reused_edges,omitempty"`
 	SharedFiles   int     `json:"shared_files,omitempty"`
 }
+type TaskProfile struct {
+	Stage     string `json:"stage"`
+	Effort    string `json:"effort"`
+	Validated int    `json:"validated"`
+	Rejected  int    `json:"rejected"`
+	Limited   int    `json:"limited"`
+}
+
 type TaskProgress struct {
+	Profiles     []TaskProfile      `json:"task_profiles,omitempty"`
 	OCRPages     []int              `json:"ocr_pages,omitempty"`
 	Projection   ProjectionProgress `json:"projection,omitzero"`
 	GlobalTypes  int                `json:"global_schema_types,omitempty"`
@@ -120,6 +139,42 @@ type TaskProgress struct {
 }
 
 type ExtractionProgress struct {
+	FastStats         EffortStats `json:"fast_stats,omitzero"`
+	FastEffort        string      `json:"fast_effort,omitempty"`
+	FastCalls         int         `json:"fast_calls,omitempty"`
+	LowStats          EffortStats `json:"light_stats,omitzero"`
+	LowEffort         string      `json:"light_effort,omitempty"`
+	LightCalls        int         `json:"light_calls,omitempty"`
+	SampleChecks      int         `json:"sample_checks,omitempty"`
+	Promoted          int         `json:"promoted,omitempty"`
+	PartialRepairs    int         `json:"partial_repairs,omitempty"`
+	HelperStats       EffortStats `json:"coverage_stats,omitzero"`
+	HelperEffort      string      `json:"coverage_effort,omitempty"`
+	HelperCalls       int         `json:"coverage_calls,omitempty"`
+	CheckedDrafts     int         `json:"checked_drafts,omitempty"`
+	GapBlocks         int         `json:"gap_blocks,omitempty"`
+	SupplementalFacts int         `json:"supplemental_facts,omitempty"`
+	CoverageReused    int         `json:"coverage_reused,omitempty"`
+	DismissedBlocks   int         `json:"dismissed_blocks,omitempty"`
+	EasyStats         EffortStats `json:"easy_stats,omitzero"`
+	NormalStats       EffortStats `json:"normal_stats,omitzero"`
+	HardStats         EffortStats `json:"hard_stats,omitzero"`
+	RescueStats       EffortStats `json:"rescue_stats,omitzero"`
+	EasyEffort        string      `json:"easy_effort,omitempty"`
+	NormalEffort      string      `json:"normal_effort,omitempty"`
+	HardEffort        string      `json:"hard_effort,omitempty"`
+	RescueEffort      string      `json:"rescue_effort,omitempty"`
+	EasyCalls         int         `json:"easy_calls,omitempty"`
+	NormalCalls       int         `json:"normal_calls,omitempty"`
+	HardCalls         int         `json:"hard_calls,omitempty"`
+	RescueCalls       int         `json:"rescue_calls,omitempty"`
+	VerificationProgress
+	OutlineCalls     int `json:"outline_calls,omitempty"`
+	OutlineReused    int `json:"outline_reused,omitempty"`
+	OutlineFallbacks int `json:"outline_fallbacks,omitempty"`
+	CitationCalls    int `json:"citation_calls,omitempty"`
+	CitationFixes    int `json:"citation_fixes,omitempty"`
+
 	SimpleModel       string `json:"simple_model,omitempty"`
 	SimpleCalls       int    `json:"simple_calls,omitempty"`
 	RevisionReused    int    `json:"revision_reused,omitempty"`
@@ -127,6 +182,48 @@ type ExtractionProgress struct {
 	FallbackCalls     int    `json:"fallback_calls,omitempty"`
 	FallbackValidated int    `json:"fallback_validated,omitempty"`
 	FallbackReused    int    `json:"fallback_reused,omitempty"`
+}
+
+// EffortSummary distinguishes pending attempts from started calls.
+func (e ExtractionProgress) EffortSummary() string {
+	var parts []string
+	for _, v := range []struct {
+		class, level string
+		count        int
+		stats        EffortStats
+	}{
+		{"fast", e.FastEffort, e.FastCalls, e.FastStats},
+		{"low", e.LowEffort, e.LightCalls, e.LowStats},
+		{"easy", e.EasyEffort, e.EasyCalls, e.EasyStats},
+		{"helper", e.HelperEffort, e.HelperCalls, e.HelperStats},
+		{"normal", e.NormalEffort, e.NormalCalls, e.NormalStats},
+		{"hard", e.HardEffort, e.HardCalls, e.HardStats},
+		{"rescue", e.RescueEffort, e.RescueCalls, e.RescueStats},
+	} {
+		s := v.stats
+		if v.count == 0 && s.Queued == 0 {
+			continue
+		}
+		label := fmt.Sprintf("%s %s ×%d", v.class, v.level, v.count)
+		if s != (EffortStats{}) {
+			label += fmt.Sprintf(" [q%d active%d ok%d fail%d", s.Queued, s.Active, s.Validated, s.Failed)
+			if s.Timeouts > 0 {
+				label += fmt.Sprintf(" timeout%d", s.Timeouts)
+			}
+			if s.Cancelled > 0 {
+				label += fmt.Sprintf(" cancelled%d", s.Cancelled)
+			}
+			if n := s.Validated + s.Failed; n > 0 {
+				label += fmt.Sprintf(" avg%.1fs", float64(s.ElapsedMS)/1000/float64(n))
+			}
+			label += "]"
+		}
+		parts = append(parts, label)
+	}
+	if e.CheckedDrafts > 0 {
+		parts = append(parts, fmt.Sprintf("coverage %d checked · %d flagged blocks · %d added facts · %d dismissed", e.CheckedDrafts, e.GapBlocks, e.SupplementalFacts, e.DismissedBlocks))
+	}
+	return strings.Join(parts, " · ")
 }
 
 // ExtractionTotals combines model and reuse counters for all documents in this stage.
@@ -137,6 +234,55 @@ func (p *Progress) ExtractionTotals() ExtractionProgress {
 		if e.SimpleModel != "" {
 			total.SimpleModel = e.SimpleModel
 		}
+		total.FastStats.add(e.FastStats)
+		total.FastCalls += e.FastCalls
+		if e.FastEffort != "" {
+			total.FastEffort = e.FastEffort
+		}
+		total.LowStats.add(e.LowStats)
+		total.LightCalls += e.LightCalls
+		if e.LowEffort != "" {
+			total.LowEffort = e.LowEffort
+		}
+		total.SampleChecks += e.SampleChecks
+		total.Promoted += e.Promoted
+		total.PartialRepairs += e.PartialRepairs
+		if e.EasyEffort != "" || e.EasyCalls > 0 {
+			total.EasyStats.add(e.EasyStats)
+			total.EasyEffort = e.EasyEffort
+			total.EasyCalls += e.EasyCalls
+		}
+		if e.NormalEffort != "" || e.NormalCalls > 0 {
+			total.NormalStats.add(e.NormalStats)
+			total.NormalEffort = e.NormalEffort
+			total.NormalCalls += e.NormalCalls
+		}
+		if e.HardEffort != "" || e.HardCalls > 0 {
+			total.HardStats.add(e.HardStats)
+			total.HardEffort = e.HardEffort
+			total.HardCalls += e.HardCalls
+		}
+		if e.RescueEffort != "" || e.RescueCalls > 0 {
+			total.RescueStats.add(e.RescueStats)
+			total.RescueEffort = e.RescueEffort
+			total.RescueCalls += e.RescueCalls
+		}
+		total.HelperStats.add(e.HelperStats)
+		if e.HelperEffort != "" {
+			total.HelperEffort = e.HelperEffort
+		}
+		total.HelperCalls += e.HelperCalls
+		total.CheckedDrafts += e.CheckedDrafts
+		total.GapBlocks += e.GapBlocks
+		total.SupplementalFacts += e.SupplementalFacts
+		total.CoverageReused += e.CoverageReused
+		total.DismissedBlocks += e.DismissedBlocks
+		total.OutlineCalls += e.OutlineCalls
+		total.OutlineReused += e.OutlineReused
+		total.OutlineFallbacks += e.OutlineFallbacks
+		total.CitationCalls += e.CitationCalls
+		total.CitationFixes += e.CitationFixes
+		total.VerificationProgress.add(e.VerificationProgress)
 		total.SimpleCalls += e.SimpleCalls
 		total.RevisionReused += e.RevisionReused
 		if e.FallbackModel != "" {
@@ -204,14 +350,16 @@ func WithProgress(ctx context.Context, observe func(Progress)) context.Context {
 }
 
 type progressTracker struct {
-	live      *liveWorkers
-	nextModel *Settings
-	lock      *os.File
-	ctx       context.Context
-	mu        sync.Mutex
-	snapshot  Progress
-	observe   func(Progress)
-	dir       *os.Root
+	freshResult bool
+	recovery    RecoveryPolicy
+	live        *liveWorkers
+	nextModel   *Settings
+	lock        *os.File
+	ctx         context.Context
+	mu          sync.Mutex
+	snapshot    Progress
+	observe     func(Progress)
+	dir         *os.Root
 }
 type taskReporter struct {
 	tracker *progressTracker
@@ -242,7 +390,7 @@ func (s WorkspaceStatus) LiveProgress(root string) (*Progress, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	if p.Stage == "knowledge.crosscheck" || p.Stage == "knowledge.verify" {
+	if p.Stage == "knowledge.crosscheck" || p.Stage == "knowledge.verify" && p.RunID == "" {
 		return nil, nil
 	}
 	p.readLegacyReview()
@@ -385,6 +533,7 @@ func (t *progressTracker) emit() {
 		value.Tasks = slices.Clone(value.Tasks)
 		for i := range value.Tasks {
 			value.Tasks[i].Active = slices.Clone(value.Tasks[i].Active)
+			value.Tasks[i].Profiles = slices.Clone(value.Tasks[i].Profiles)
 			value.Tasks[i].Blocked = slices.Clone(value.Tasks[i].Blocked)
 		}
 		t.observe(value)
@@ -417,9 +566,11 @@ func (t *progressTracker) stageWithPlan(steps []Step, state *WorkspaceStatus) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.startWorkerControl()
+	t.freshResult = false
+	t.snapshot.ResumeAttempt = 0
 	t.snapshot.Model = t.nextModel
 	t.snapshot.Stage = steps[0].Action
-	t.snapshot.PlanningBatches = len(steps) > 1
+	t.snapshot.PlanningBatches = len(steps) > 1 && steps[0].Action != "knowledge.verify"
 	if t.snapshot.ReviewTotal > 0 && t.snapshot.Stage == "knowledge.review" {
 		t.snapshot.ReviewNumber++
 	}
@@ -459,6 +610,7 @@ func (t *progressTracker) close(phase string) {
 			t.snapshot.PausedFor += time.Since(t.snapshot.PausedAt)
 			t.snapshot.PausedAt = time.Time{}
 		}
+		t.snapshot.ResumeAt = time.Time{}
 		t.snapshot.Phase = phase
 		t.snapshot.PlanningBatches = false
 		for i := range t.snapshot.Tasks {

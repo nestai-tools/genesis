@@ -72,7 +72,7 @@ func (p structuralPack) pages() []PageRef {
 }
 
 func (in structuralInput) localBatch(ctx context.Context, p structuralPack, stage, policy, path string) workflowBatch {
-	b := workflowBatch{adaptive: true, pages: p.pages(), partID: path}
+	b := workflowBatch{units: len(p), adaptive: true, pages: p.pages(), partID: path}
 	var refs *localRefs
 	if policy == "" {
 		// The ticketed host agent keeps the original UUID protocol.

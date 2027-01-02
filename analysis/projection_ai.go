@@ -103,42 +103,64 @@ func reviewBatches(pub projection.Published, b projection.Bundle, v *View, promp
 	}
 	a.Parts = make([]ProjectionPart, len(parts))
 	var batches []workflowBatch
-	for i, p := range parts {
-		input := map[string]any{"request": prompt, "definitions": b.Definitions, "path": p.path, "start": p.start, "rows": p.rows, "entity_counts": counts}
-		evidence := map[string]any{}
-		budget := 30000
-		for _, raw := range p.rows {
-			var id struct {
-				ID string `json:"id"`
-			}
-			if wire.Decode(raw, &id) != nil || v.ByID[id.ID].ID == "" {
-				continue
-			}
-			data := map[string]any{"entity": v.ByID[id.ID], "facts": v.Rows[id.ID][:min(3, len(v.Rows[id.ID]))]}
-			encoded, _ := json.Marshal(data)
-			if len(encoded) <= budget {
-				evidence[id.ID] = data
-				budget -= len(encoded)
-			}
-		}
-		input["evidence_sample"] = evidence
-		batches = append(batches, workflowBatch{input: input, apply: func(raw []byte) error {
-			var r ProjectionPart
-			if err := wire.Decode(raw, &r); err != nil {
-				return err
-			}
-			r.Path, r.Start, r.Count = p.path, p.start, len(p.rows)
-			if blank(r.Summary) {
-				return errors.New("review needs a summary")
-			}
-			for _, f := range r.Findings {
-				if blank(f.Issue, f.Suggestion) || f.Row != -1 && (f.Row < p.start || f.Row >= p.start+len(p.rows)) {
-					return fmt.Errorf("invalid finding for %s row %d", p.path, f.Row)
+	for i, original := range parts {
+		// A single output slot retains every child summary in file order.
+		checked := map[int]ProjectionPart{}
+		var window func(part, string) workflowBatch
+		window = func(p part, path string) workflowBatch {
+			input := map[string]any{"request": prompt, "definitions": b.Definitions, "path": p.path, "start": p.start, "rows": p.rows, "entity_counts": counts}
+			evidence := map[string]any{}
+			budget := 30000
+			for _, raw := range p.rows {
+				var id struct {
+					ID string `json:"id"`
+				}
+				if wire.Decode(raw, &id) != nil || v.ByID[id.ID].ID == "" {
+					continue
+				}
+				data := map[string]any{"entity": v.ByID[id.ID], "facts": v.Rows[id.ID][:min(3, len(v.Rows[id.ID]))]}
+				encoded, _ := json.Marshal(data)
+				if len(encoded) <= budget {
+					evidence[id.ID] = data
+					budget -= len(encoded)
 				}
 			}
-			a.Parts[i] = r
-			return nil
-		}})
+			input["evidence_sample"] = evidence
+			batch := workflowBatch{input: input, adaptive: true, units: len(p.rows), expected: 600 + len(p.rows)*225, partID: path, apply: func(raw []byte) error {
+				var r ProjectionPart
+				if err := wire.Decode(raw, &r); err != nil {
+					return err
+				}
+				r.Path, r.Start, r.Count = p.path, p.start, len(p.rows)
+				if blank(r.Summary) {
+					return errors.New("review needs a summary")
+				}
+				for _, f := range r.Findings {
+					if blank(f.Issue, f.Suggestion) || f.Row != -1 && (f.Row < p.start || f.Row >= p.start+len(p.rows)) {
+						return fmt.Errorf("invalid finding for %s row %d", p.path, f.Row)
+					}
+				}
+				checked[p.start] = r
+				out := ProjectionPart{Path: original.path, Start: original.start, Count: len(original.rows)}
+				var summaries []string
+				for _, key := range slices.Sorted(maps.Keys(checked)) {
+					x := checked[key]
+					summaries = append(summaries, x.Summary)
+					out.Findings = append(out.Findings, x.Findings...)
+				}
+				out.Summary = strings.Join(summaries, "\n")
+				a.Parts[i] = out
+				return nil
+			}}
+			if len(p.rows) > 1 {
+				batch.split = func() (workflowBatch, workflowBatch) {
+					mid := len(p.rows) / 2
+					return window(part{p.path, p.start, p.rows[:mid]}, path+"L"), window(part{p.path, p.start + mid, p.rows[mid:]}, path+"R")
+				}
+			}
+			return batch
+		}
+		batches = append(batches, window(original, ""))
 	}
 	return batches, nil
 }

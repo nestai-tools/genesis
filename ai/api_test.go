@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nestai-tools/genesis/analysis"
 )
@@ -41,7 +42,15 @@ func TestGrantozaBinding(t *testing.T) {
 				t.Error("wrong credentials for completion")
 			}
 			var req map[string]any
-			if json.NewDecoder(r.Body).Decode(&req) != nil || req["model"] != "test/nano" || req["stream"] != false || req["reasoning_effort"] != "max" || req["tools"] != nil {
+			if json.NewDecoder(r.Body).Decode(&req) != nil {
+				t.Error("bad request")
+				return
+			}
+			if req["max_tokens"] == float64(128) && req["response_format"] != nil {
+				acceptProbe(w)
+				return
+			}
+			if req["model"] != "test/nano" || req["stream"] != false || req["reasoning_effort"] != "max" || req["tools"] != nil {
 				t.Error("invalid completion request")
 			}
 			fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","message":{"content":"{\"ok\":true}","reasoning_content":"private"}}]}`)
@@ -114,12 +123,17 @@ func TestAPITransport(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Messages []struct{ Content json.RawMessage }
+			Format   json.RawMessage `json:"response_format"`
 			Model    string
 			Effort   string `json:"reasoning_effort"`
 		}
 		if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Messages) != 2 || req.Effort != "" {
 			t.Error("invalid chat payload")
 			w.WriteHeader(400)
+			return
+		}
+		if strings.Contains(string(req.Messages[1].Content), "key ok and value true") {
+			acceptProbe(w)
 			return
 		}
 		switch req.Model {
@@ -129,7 +143,7 @@ func TestAPITransport(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","message":{"content":"{\"ok\":true}"}}]}`)
 		case "pages":
-			if !strings.Contains(string(req.Messages[0].Content), "request_pages") {
+			if strings.Contains(string(req.Messages[0].Content), "request_pages") || !strings.Contains(string(req.Format), "request_pages") {
 				t.Error("missing page contract")
 			}
 			fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","message":{"content":"{\"result\":{\"request_pages\":[1]}}"}}]}`)
@@ -198,5 +212,14 @@ func TestAPIValidation(t *testing.T) {
 	}
 	if _, err := Local(analysis.Settings{Provider: "codex", Effort: "max"}); err == nil {
 		t.Error("max must be API-specific")
+	}
+}
+
+func TestGenerationTimeout(t *testing.T) {
+	for _, normal := range []time.Duration{10 * time.Minute, 15 * time.Minute} {
+		if generationTimeout(analysis.Task{}, normal) != normal ||
+			generationTimeout(analysis.Task{LongExtraction: true}, normal) != 25*time.Minute {
+			t.Fatal("wrong generation timeout")
+		}
 	}
 }

@@ -154,6 +154,8 @@ set -eu
 cat >/dev/null
 if grep -q '"document_type"' schema.json; then
   echo '{"document_type":"note","sections":[{"first":1,"last":1,"kind":"scene","title":"Boat","summary":"A boat","topics":[],"continues":false}]}' >answer.json
+elif grep -q '"contradicted"' schema.json; then
+  echo '{"decisions":[{"id":1,"status":"verified","name":"","quote":""}]}' >answer.json
 elif grep -q '"events"' schema.json; then
   echo '{"events":[],"links":[]}' >answer.json
 else
@@ -169,7 +171,7 @@ fi
 	for _, name := range []string{"human", "machine"} {
 		runInitOK(t, name)
 		runJSON[map[string]any](t, "add", "input.txt", "--workspace", name, "--id", "note", "--json")
-		args := []string{"process", "--workspace", name, "--provider", "codex"}
+		args := []string{"process", "--workspace", name, "--provider", "codex", "--auto-resume", "0"}
 		if name == "machine" {
 			args = append(args, "--json")
 		}
@@ -181,7 +183,7 @@ fi
 			if !json.Valid(out.Bytes()) || diagnostics.Len() != 0 {
 				t.Fatal(out.String(), diagnostics.String())
 			}
-		} else if !strings.Contains(diagnostics.String(), "analyze.structure · 1/1 batches") || strings.Contains(out.String(), "running ·") {
+		} else if !strings.Contains(diagnostics.String(), "analyze.structure · 1/1 batches") || !strings.Contains(diagnostics.String(), "knowledge.verify") || strings.Contains(out.String(), "running ·") {
 			t.Fatal(out.String(), diagnostics.String())
 		}
 		p, err := analysis.ReadProgress(name)

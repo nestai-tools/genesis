@@ -188,3 +188,66 @@ func TestAgentResponseIsBoundToInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInstanceLimitsKeepContextAndPaths(t *testing.T) {
+	e := setup(t)
+	d := basic()
+	d.Extraction = "background"
+	create(t, e, d)
+	run(t, e, "update", patch(t, 1, `{"x":"alpha","y":"beta","private":"hidden"}`))
+	var batches []int
+	e.Generate = func(_ context.Context, task analysis.Task) (json.RawMessage, error) {
+		_, body, _ := strings.Cut(task.Prompt, "Input JSON\n")
+		var in struct {
+			Batch []candidate `json:"batch"`
+			Paths []string    `json:"review_paths"`
+		}
+		if err := json.Unmarshal([]byte(body), &in); err != nil || strings.Contains(body, "hidden") {
+			return nil, errors.New("bad payload")
+		}
+		if len(in.Batch) > 0 {
+			batches = append(batches, len(in.Batch))
+			if len(in.Batch) > 1 {
+				return nil, analysis.ErrOutputLength
+			}
+			return json.Marshal(map[string]any{"fields": []any{map[string]any{"path": in.Batch[0].Path, "facts": []any{}}}})
+		}
+		if !strings.Contains(body, "alpha") || !strings.Contains(body, "beta") {
+			return nil, errors.New("lost comparison context")
+		}
+		batches = append(batches, len(in.Paths))
+		if len(in.Paths) > 1 {
+			return nil, analysis.ErrOutputLength
+		}
+		return json.Marshal(map[string]any{"findings": []any{map[string]any{"paths": in.Paths, "status": "consistent", "reason": "ok"}}})
+	}
+	run(t, e, "extract", Request{ID: "one", Options: Options{PendingOnly: true}})
+	r := run(t, e, "validate", Request{ID: "one", Path: "y", Options: Options{Semantic: true}})
+	if !slices.Equal(batches, []int{2, 1, 1, 2, 1, 1}) || len(r.Findings) != 2 {
+		t.Fatal(batches, r.Findings)
+	}
+}
+
+func TestInstanceLegacySuggestionReadOnly(t *testing.T) {
+	e := setup(t)
+	create(t, e, basic())
+	q := Request{ID: "one", Path: "x", Options: Options{Intent: "Draft text"}}
+	task := run(t, e, "generate", q).Task
+	if task == nil || !strings.Contains(string(task.Schema), `"value":{"type":"string"}`) || strings.Contains(task.Prompt, "value_json") {
+		t.Fatal(task)
+	}
+	q.Ticket = task.Ticket
+	q.Answer = []byte(`{"value_json":"\"Old\""}`)
+	if _, err := e.Run(t.Context(), "generate", q); err == nil {
+		t.Fatal("new response accepted a nested JSON string")
+	}
+	var plan GenerationPlan
+	if err := json.Unmarshal([]byte(`{"revision":1,"path":"x","intent":"Draft text","budget":24000,"draft":{"value_json":"\"Old\""}}`), &plan); err != nil {
+		t.Fatal(err)
+	}
+	e.Generate = scripted(t, `{"findings":[{"paths":["x"],"status":"consistent","reason":"accepted"}]}`)
+	checked := run(t, e, "generate", Request{ID: "one", Options: Options{GenerationPlan: &plan}})
+	if checked.Status != "planned" {
+		t.Fatal(checked)
+	}
+}

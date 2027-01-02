@@ -59,6 +59,12 @@ type proposal struct {
 }
 
 func (d *delta) extend(s *source, batch []block, known []artifact, ticket string, data []byte, ids map[string]string) error {
+	return d.extendWithBindings(s, batch, known, ticket, data, ids, nil)
+}
+
+// Only a private draft can defer literal matching. All type, reference,
+// block and domain checks still run before writing its checkpoint.
+func (d *delta) extendWithBindings(s *source, batch []block, known []artifact, ticket string, data []byte, ids map[string]string, bindings draftBindings) error {
 	var p proposal
 	if err := wire.Decode(data, &p); err != nil {
 		return err
@@ -91,6 +97,13 @@ func (d *delta) extend(s *source, batch []block, known []artifact, ticket string
 		if c.Block < batch[0].ID || c.Block > batch[len(batch)-1].ID || blank(c.Quote) {
 			return "", knowledgeIssue(kind, i, "expected a nonempty quotation from a block in this batch")
 		}
+		if bindings != nil {
+			id := newID("evidence", len(d.Evidence))
+			owned := batch[c.Block-batch[0].ID]
+			bindings.bind(id, kind, i, owned)
+			d.Evidence = append(d.Evidence, evidence{Schema: "genesis.evidence/v1", ID: id, DocumentID: s.id, Revision: s.rev.Number, SourceSHA: s.rev.SHA256, Fragment: owned.Fragment, Start: -1, End: -1, Quote: c.Quote})
+			return id, nil
+		}
 		b := s.blocks[c.Block-1]
 		text := s.text(b)
 		offset := strings.Index(text, c.Quote)
@@ -113,7 +126,7 @@ func (d *delta) extend(s *source, batch []block, known []artifact, ticket string
 		if ids[m.Artifact] == "" {
 			return knowledgeIssue("mentions", i, "unknown artifact reference")
 		}
-		if blank(m.Name) || !strings.Contains(m.Quote, m.Name) {
+		if blank(m.Name) || bindings == nil && !strings.Contains(m.Quote, m.Name) {
 			return knowledgeIssue("mentions", i, "name must be a nonempty literal substring of the cited quote")
 		}
 		e, err := cite("mentions", i, m.citation)

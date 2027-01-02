@@ -135,7 +135,10 @@ func knowledgeDelta(ctx context.Context, root string, opt DeltaOptions, generate
 	r := DeltaReport{Schema: "genesis.knowledge-delta/v1", ID: c.ID, From: c.From, To: c.To, FromSHA: c.FromSHA, ToSHA: c.ToSHA, Snapshot: c.key(), Counts: map[string]int{}, Batches: len(jobs)}
 	batches := make([]workflowBatch, len(jobs))
 	for i, j := range jobs {
-		batches[i] = workflowBatch{input: j, apply: j.apply, adaptive: adaptive}
+		batches[i] = j.batch(adaptive || ctx.Value(planningKey{}) != nil)
+		if adaptive {
+			batches[i].cacheScope = r.Snapshot
+		}
 	}
 	if len(jobs) > 0 {
 		r.Model = &opt.Settings

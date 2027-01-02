@@ -45,6 +45,33 @@ func TestAnalyzeFromAnotherDirectory(t *testing.T) {
 	}
 }
 
+func TestOptionalSystemOne(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	root := t.TempDir()
+	flags := analysis.Settings{Provider: "codex", Model: "extraction", Effort: "high", Language: "pl"}
+	const role = "knowledge.verify.system-one"
+	choose := func() map[string]analysis.StageProvider {
+		opts, err := processProviders(root, flags, analysis.Settings{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return opts
+	}
+	if _, ok := choose()[role]; ok {
+		t.Fatal("unconfigured System One")
+	}
+	for _, p := range []string{"claude", "codex"} {
+		config := `{"knowledge.verify.system-one":{"` + p + `":{"model":"fast","effort":"low"}}}`
+		if err := os.WriteFile(root+"/genesis.models.json", []byte(config), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, ok := choose()[role]
+		if ok != (p == "codex") || ok && (got.Settings.Model != "fast" || got.Settings.Effort != "low" || got.Generate == nil) {
+			t.Fatal(p, got.Settings)
+		}
+	}
+}
+
 func TestKnowledgeProviderReuseSelection(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -148,5 +175,67 @@ func TestWorkspaceCommandsBelongToGit(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := Run([]string{"history", "--json"}, io.Discard, &stderr); code != 2 || !strings.Contains(stderr.String(), "git log") {
 		t.Errorf("history requires a document ID: %d %s", code, stderr.String())
+	}
+}
+
+func sampleEfforts(t *testing.T, root string) {
+	t.Helper()
+	if err := os.WriteFile(root+"/genesis.efforts.json", []byte(`{"codex":{"demo":["low","medium","high","xhigh"],"fast":["low"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestAutomaticVerificationLow(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	if err := os.WriteFile(root+"/genesis.init.json", []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sampleEfforts(t, root)
+	for _, test := range []struct {
+		effort                    string
+		skip, smart, system, want bool
+	}{
+		{"high", false, false, false, true}, {"high", false, true, false, true}, {"high", true, true, false, false}, {"low", false, false, false, false}, {"high", false, true, true, false},
+	} {
+		if test.system {
+			if err := os.WriteFile(root+"/genesis.models.json", []byte(`{"knowledge.verify.system-one":{"codex":{"model":"fast","effort":"low"}}}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		selected := analysis.Settings{Provider: "codex", Model: "demo", Effort: test.effort, Language: "pl"}
+		in := genesis.Input{Root: root, Settings: selected, SmartGrouping: test.smart, SkipVerifyLow: test.skip}
+		if _, err := prepareProvider("process", &in); err != nil {
+			t.Fatal(err)
+		}
+		low, ok := in.Providers["knowledge.verify.low"]
+		if ok != test.want || ok && (low.Settings.Effort != "low" || low.Settings.Model != "demo" || low.Generate == nil) || in.Providers["knowledge.verify"].Settings != selected {
+			t.Fatal(test, low.Settings)
+		}
+	}
+}
+
+func TestSmartProvider(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	if err := os.WriteFile(root+"/genesis.init.json", []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sampleEfforts(t, root)
+	for _, enabled := range []bool{false, true} {
+		selected := analysis.Settings{Provider: "codex", Model: "demo", Effort: "high", Language: "pl"}
+		in := genesis.Input{Root: root, Settings: selected, SmartGrouping: enabled}
+		if _, err := prepareProvider("process", &in); err != nil {
+			t.Fatal(err)
+		}
+		helper, ok := in.Providers["analyze.knowledge.assistant"]
+		if ok != enabled || in.Providers["analyze.knowledge"].Settings != selected {
+			t.Fatal("wrong model routing")
+		}
+		selected.Effort = "low"
+		if enabled && (helper.Settings != selected || helper.Generate == nil) {
+			t.Fatal(helper.Settings)
+		}
 	}
 }

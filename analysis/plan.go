@@ -14,9 +14,10 @@ import (
 )
 
 type PlanOptions struct {
-	finalGraph bool
-	Until      string
-	Reconcile  bool
+	VerifyKnowledge bool
+	finalGraph      bool
+	Until           string
+	Reconcile       bool
 }
 type Step struct {
 	Local  bool   `json:"local,omitempty"`
@@ -59,7 +60,7 @@ func planWorkspace(ctx context.Context, root string, opt PlanOptions) (WorkPlan,
 	err := inspect(ctx, root, func(dir *os.Root, lock *workspace.RevisionLock, inv *inventory) error {
 		inv.Until = opt.Until
 		inv.ReconcileEnabled = opt.Reconcile
-		if err := p.build(ctx, dir, inv, lock); err != nil {
+		if err := p.build(ctx, dir, inv, lock, opt.VerifyKnowledge); err != nil {
 			return err
 		}
 		p.WorkspaceStatus = inv.WorkspaceStatus
@@ -71,7 +72,7 @@ func planWorkspace(ctx context.Context, root string, opt PlanOptions) (WorkPlan,
 	return p, err
 }
 
-func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock) error {
+func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock *workspace.RevisionLock, verify bool) error {
 	var markdown, structure, knowledge, review, deltas []Step
 	ocrPlan, _, err := pendingOCR(ctx, dir, inv, "")
 	if err != nil {
@@ -197,6 +198,11 @@ func (p *WorkPlan) build(ctx context.Context, dir *os.Root, inv *inventory, lock
 		}
 	}
 	p.Steps = append(p.Steps, knowledge...)
+	if verify {
+		for _, step := range knowledge {
+			p.Steps = append(p.Steps, Step{Action: "knowledge.verify", ID: step.ID})
+		}
+	}
 	if inv.Until == "knowledge" {
 		p.finish(inv)
 		return nil

@@ -41,7 +41,7 @@ func (s WorkspaceStatus) WithProgress(p *Progress) WorkspaceStatus {
 		doc := &s.Documents[i]
 		if doc.KnowledgeRevision != doc.Revision && len(doc.Changes) == 0 {
 			doc.Extracted = Counts{}
-			if p != nil && p.Stage == "analyze.knowledge" {
+			if p != nil && (p.Stage == "analyze.knowledge" || p.Stage == "knowledge.verify") {
 				for _, task := range p.Tasks {
 					if task.ID == doc.ID && task.Revision == doc.Revision && task.StructureSHA == doc.StructureSHA {
 						doc.Extracted = task.Extracted

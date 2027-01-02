@@ -16,6 +16,7 @@ import (
 // The callback must allow concurrent calls when Workers > 1.
 type WorkflowOptions struct {
 	retryCheck        *timeRetryCheck
+	schemaFallback    *StageProvider
 	DiscoveryFallback *StageProvider
 	Settings
 	Workers int
@@ -95,19 +96,23 @@ func workers(ctx context.Context, n, limit int, work func(context.Context, int) 
 }
 
 type workflowBatch struct {
-	scheduled      bool   // Temporal prepared the checkpoint directory and progress slot.
-	local          bool   // All comparison results were restored before scheduling.
-	response       string // optional transport schema for a group of independent jobs
-	pages          []PageRef
-	partID         string
-	onFallback     func()
-	cacheScope     string
-	input          any
-	apply          func([]byte) error
-	recoverInvalid func([]byte) error
-	adaptive       bool
-	block          int
-	split          func() (workflowBatch, workflowBatch)
+	guide           string
+	units, expected int
+	scheduled       bool   // Temporal prepared the checkpoint directory and progress slot.
+	local           bool   // All comparison results were restored before scheduling.
+	response        string // optional transport schema for a group of independent jobs
+	pages           []PageRef
+	partID          string
+	onFallback      func()
+	applySchema     func([]byte, Settings) error
+	cacheScope      string
+	input           any
+	apply           func([]byte) error
+	recoverInvalid  func([]byte) error
+	adaptive        bool
+	block           int
+	split           func() (workflowBatch, workflowBatch)
+	reviewParts     func() []workflowBatch
 }
 
 func exchanges(ctx context.Context, root, stage, snapshot string, opt WorkflowOptions, generate Generate, batches []workflowBatch) (*Task, error) {
@@ -226,11 +231,16 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			config.SchemaSHA = digest(contract)
 		}
 		guide := instructions
+		if stage == "schema-combined-review" && stageName == "schema-review" {
+			_, guide, _ = strings.Cut(skill, "## Model instructions")
+			guide, _, _ = strings.Cut(guide, "## Global review instructions")
+		}
 		req, compact := b.input.(temporalRequest)
 		if compact {
 			guide = strings.ReplaceAll(guide, "UUID", "ID") + temporalGuide
 		}
-		t, err := makeTask(b.input, config, contract, guide, scope)
+		t, err := makeTask(b.input, config, contract, b.guide+guide, scope)
+		t.work.stage, t.work.units, t.work.expected = stageName, b.units, b.expected
 		if err == nil && stageName == "temporal-review" {
 			if compact {
 				t = guideTemporalReview(t, req.reviewGuide())
@@ -269,6 +279,10 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			}
 			setLocation(ctx, b.block, nil)
 			scope := snapshot
+			if stage == "projection-review" || stage == "knowledge-delta" && b.cacheScope == "" {
+				i, _ := ctx.Value(batchKey{}).(int)
+				scope = fmt.Sprintf("%s/%d", snapshot, i-offset)
+			}
 			if b.cacheScope != "" {
 				scope = b.cacheScope
 			}
@@ -312,27 +326,49 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 			if err != nil {
 				return false, err
 			}
-			if in, ok := b.input.(schemaReviewInput); ok && stage == "schema-review" && (opt.Provider == "codex" || opt.Provider == "claude") {
-				// Revalidate completed full-ID batches on resume. A missing
-				// batch gets a separate ticket bound to its original input.
+			var guidance string
+			if in, ok := b.input.(schemaReviewInput); ok && contract == "schema-review" && (opt.Provider == "api" || opt.Provider == "codex" || opt.Provider == "claude") {
+				// Full-ID checkpoints predate compact IDs. Verify them in their own format.
 				recorded, err := recordedTask(dir, task.Ticket)
 				if err != nil {
 					return false, err
 				}
 				if !recorded {
+					scope = task.Ticket
 					b = in.compact(b)
-					task, contract, err = makeBatchTask(b, task.Ticket, r)
+					task, contract, err = makeBatchTask(b, scope, r)
 					if err != nil {
 						return false, err
 					}
+					guidance = reviewGuide(len(in.Proposals))
+					task.Prompt = guidance + task.Prompt
 				}
 			}
 			if stage == "temporal-discovery-review" {
 				task = guideTimeReview(task, b.input.(timeGroup))
 			}
+			canSplit := b.split != nil || b.reviewParts != nil
+			// Unbounded semantic errors should not explode into one
+			// request per graph edge. Only size limits justify deeper
+			// partitions. Keep the existing fallback route for those leaves.
+			task.work.limitOnly = canSplit && ((stage == "discovery" || stage == "schema-discovery") && len(b.partID) >= 2 ||
+				(stage == "discovery-review" || stage == "temporal-discovery") && ctx.Value(planningKey{}) == nil)
 			var recovery *batchRecovery
 			if scan, ok := b.input.(scanInput); ok && stage == "schema-discovery" {
-				recovery = &batchRecovery{stage: stage, document: scan.Document, model: r.Model, part: b.partID}
+				recovery = &batchRecovery{stage: stage, document: scan.Document, model: r.Model, part: b.partID, schemaBlocks: scan.Blocks}
+				guidance = schemaRepairInstructions
+			} else if contract == "schema-review" || contract == "schema-global-review" || contract == "schema-combined-review" {
+				recovery = &batchRecovery{stage: contract, model: r.Model, part: b.partID}
+			}
+			if recovery != nil && (!canSplit || task.work.limitOnly) && opt.schemaFallback != nil {
+				recovery.fallback = opt.schemaFallback
+				alt := r
+				alt.Settings = opt.schemaFallback.Settings
+				recovery.alternate, _, err = makeBatchTask(b, scope, alt)
+				if err != nil {
+					return false, err
+				}
+				recovery.alternate.Prompt = guidance + recovery.alternate.Prompt
 			}
 			temporal := stage == "temporal" || strings.HasPrefix(stage, "temporal-")
 			if temporal || b.onFallback != nil {
@@ -346,7 +382,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 						return opt.retryCheck.missing(dir, ticket, stage, i+1, b)
 					}
 				}
-				if b.onFallback != nil && b.split == nil && opt.DiscoveryFallback != nil {
+				if b.onFallback != nil && (b.split == nil || task.work.limitOnly) && opt.DiscoveryFallback != nil {
 					recovery.fallback = opt.DiscoveryFallback
 					alt := r
 					alt.Settings = recovery.fallback.Settings
@@ -356,7 +392,7 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 					}
 				}
 			}
-			cached, err := runner.runRecoverable(ctx, task, prior, b.split != nil, func(_ string, raw []byte) error {
+			cached, err := runner.runRecoverable(ctx, task, prior, canSplit, func(ticket string, raw []byte) error {
 				raw, err := checkedResponse(contract, raw)
 				if err != nil {
 					if recovery != nil && !wire.IsFrame(raw) && !json.Valid(raw) {
@@ -365,15 +401,35 @@ func exchangePhase(ctx context.Context, root, stage, snapshot string, opt *Workf
 					if temporal {
 						return temporalSchemaIssue(err)
 					}
+					if contract == "schema-review" || contract == "schema-global-review" || contract == "schema-combined-review" {
+						return reviewSchemaIssue(err)
+					}
 					if contract == "schema-discovery" {
 						return validationIssue("schema discovery needs proposals and occurrences in the required JSON format")
 					}
 					return err
 				}
+				if b.applySchema != nil && recovery != nil && recovery.fallback != nil && ticket == recovery.alternate.Ticket {
+					return b.applySchema(raw, recovery.fallback.Settings)
+				}
 				return b.apply(raw)
 			}, recovery)
 			if !errors.Is(err, errSplit) {
 				return cached, err
+			}
+			if b.reviewParts != nil {
+				allCached := true
+				for _, child := range b.reviewParts() {
+					if stage == "schema-combined-review" {
+						child.response = "schema-review"
+					}
+					cached, err := runCheck(ctx, child)
+					if err != nil {
+						return false, err
+					}
+					allCached = allCached && cached
+				}
+				return allCached, nil
 			}
 			left, right := b.split()
 			l, err := runCheck(ctx, left)

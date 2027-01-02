@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/nestai-tools/genesis"
@@ -52,6 +53,7 @@ const projectUsage = `Usage: genesis project markdown <id> [--workspace <name>] 
 Use --workspace and --json on each command. Design, review and enhance support --prepare or --submit <file> --ticket <hash> for agent mode. Provider mode sends task data to AI. Use build --ai for semantic outputs.`
 const aiUsage = `Usage:
   genesis ai connect --grantoza <directory> [--model <id>] [--json]
+  genesis ai efforts --provider codex|claude|api --model <id> [--workspace <name>] [--json]
   genesis ai models [--workspace <name>] [--provider codex|claude|api] [--json]
   genesis ai status [--provider codex|claude|api] [--json]
   genesis ai test --provider codex|claude|api [--model <model>] [--effort <level>] [--json]`
@@ -101,7 +103,7 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 	if args[0] == "connect" {
 		flags.StringVar(&grantoza, "grantoza", "", "Grantoza root containing .panel.")
 	}
-	if args[0] == "models" {
+	if args[0] == "models" || args[0] == "efforts" {
 		flags.StringVar(&workspace, "workspace", "", "Registered workspace.")
 	}
 	provider := flags.String("provider", "", "Local provider.")
@@ -130,6 +132,31 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "api connected · model %s\n", selected)
 		return 0
+	case "efforts":
+		if (*provider != "api" && *provider != "codex" && *provider != "claude") || *model == "" || *model == "default" || *effort != "" {
+			flags.Usage()
+			return 2
+		}
+		root, err := genesis.Resolve(workspace)
+		if err != nil && (workspace != "" || root != "") {
+			return fail(stderr, "ai efforts", err)
+		}
+		profiles, err := ai.LoadEfforts(ctx, root, *provider)
+		if err != nil {
+			return fail(stderr, "ai efforts", err)
+		}
+		cap, ok := profiles[*model]
+		if !ok {
+			cap = ai.EffortSet{Levels: []string{}, Source: "unknown"}
+		}
+		if *asJSON {
+			return writeResultJSON(stdout, stderr, "ai efforts", cap)
+		}
+		fmt.Fprintf(stdout, "%s/%s · %s · %s\n", *provider, *model, cap.Source, strings.Join(cap.Levels, ", "))
+		if r := cap.Roles; r != nil {
+			fmt.Fprintf(stdout, "helper=%s easy=%s normal=%s hard=%s rescue=%s · %s\n", r.Helper, r.Easy, r.Normal, r.Hard, r.Rescue, cap.RolesSource)
+		}
+		return 0
 	case "models":
 		if *provider != "" && *provider != "codex" && *provider != "claude" && *provider != "api" || *model != "default" || *effort != "" {
 			flags.Usage()
@@ -146,6 +173,10 @@ func runAI(args []string, stdout, stderr io.Writer) int {
 		models := value.(ai.Models)
 		if *provider != "" {
 			for stage, pair := range models {
+				if _, ok := pair[*provider]; !ok {
+					delete(models, stage)
+					continue
+				}
 				models[stage] = map[string]ai.StageModel{*provider: pair[*provider]}
 			}
 		}
@@ -209,14 +240,37 @@ func localModel(root, stage string, settings *analysis.Settings, defaults analys
 	if err != nil {
 		return nil, err
 	}
+	requested := settings.Effort
 	*settings, err = models.Select(stage, *settings, defaults)
 	if err != nil {
 		return nil, err
 	}
-	return configuredModel(*settings, explicit)
+	generate, err := configuredModel(*settings, explicit)
+	if err != nil {
+		return nil, err
+	}
+	// Select normalizes "default" to medium. Preserve whether that profile
+	// came from an automatic selection or an explicit workspace/CLI pin.
+	if settings.Provider == "api" && ai.IsNanoModel(settings.Model) &&
+		(requested == "default" || requested == "" && models[stage]["api"].Effort == "default") {
+		catalog, err := ai.LoadEfforts(context.Background(), root, "api")
+		if err != nil {
+			return nil, err
+		}
+		if catalog[settings.Model].RolesSource == "automatic" {
+			model := settings.Model
+			return func(ctx context.Context, t analysis.Task) (json.RawMessage, error) {
+				return generate(analysis.WithTaskPlanning(ctx, model), t)
+			}, nil
+		}
+	}
+	return generate, nil
 }
 
 func configuredModel(settings analysis.Settings, explicit bool) (analysis.Generate, error) {
+	return configuredEffortModel(settings, explicit, nil)
+}
+func configuredEffortModel(settings analysis.Settings, explicit bool, catalog ai.EffortCatalog) (analysis.Generate, error) {
 	cfg, err := system.Load()
 	if err != nil {
 		return nil, err
@@ -227,17 +281,36 @@ func configuredModel(settings analysis.Settings, explicit bool) (analysis.Genera
 			return nil, fmt.Errorf("Core mode: select --provider codex, --provider claude or --provider api, or run genesis setup --mode ai")
 		}, nil
 	}
-	return ai.Local(settings)
+	return catalog.Local(settings)
 }
 
 func processProviders(root string, flags, defaults analysis.Settings) (map[string]analysis.StageProvider, error) {
+	return processProvidersWithFallback(root, flags, defaults, "")
+}
+
+func processProvidersWithFallback(root string, flags, defaults analysis.Settings, backup string) (map[string]analysis.StageProvider, error) {
+	if strings.HasPrefix(backup, "-") || strings.ContainsAny(backup, " \t\r\n") || backup == "default" {
+		return nil, fmt.Errorf("invalid fallback model")
+	}
 	models, err := ai.LoadModels(root, defaults)
 	if err != nil {
 		return nil, err
 	}
 	choices := map[string]analysis.StageProvider{}
 	for stage := range models {
-		settings, err := models.Select(stage, flags, defaults)
+		selection := flags
+		if stage == "knowledge.verify.system-one" {
+			provider := flags.Provider
+			if provider == "" {
+				provider = defaults.Provider
+			}
+			if _, ok := models[stage][provider]; !ok {
+				continue
+			}
+			// An extraction override must not replace the decision model.
+			selection.Model, selection.Effort = "", ""
+		}
+		settings, err := models.Select(stage, selection, defaults)
 		if err != nil {
 			return nil, err
 		}
@@ -246,6 +319,50 @@ func processProviders(root string, flags, defaults analysis.Settings) (map[strin
 			return nil, err
 		}
 		choices[stage] = analysis.StageProvider{Settings: settings, Generate: generate}
+	}
+	// Model IDs are opaque. Use the provider's designated high-tier review
+	// and recovery profiles, never sort names or silently switch providers.
+	for _, stage := range []string{"schema.discover", "schema.review", "analyze.knowledge"} {
+		primary := choices[stage].Settings
+		key := stage + ".fallback"
+		delete(choices, key)
+		if backup == "off" {
+			continue
+		}
+		profiles := []string{"analyze.knowledge.fallback", "knowledge.verify", "schema.review"}
+		if stage == "schema.discover" || stage == "schema.review" {
+			profiles = []string{"schema.review", "analyze.knowledge.fallback", "knowledge.verify"}
+		}
+		var strongest analysis.Settings
+
+		for _, profile := range profiles {
+			fb, e := models.Select(profile, analysis.Settings{Provider: primary.Provider, Language: primary.Language, Model: backup}, defaults)
+			if e != nil {
+				return nil, e
+			}
+			if fb.Model == "default" || fb.Model == primary.Model {
+				if backup != "" {
+					break
+				}
+				continue
+			}
+			if fb.Provider == "api" && backup == "" && models[profile]["api"] == models[stage]["api"] && flags.Model != "" {
+				continue
+			}
+			if fb.Effort == "" {
+				fb.Effort = primary.Effort
+			}
+			if strongest.Model == "" || ai.EffortRank(fb.Effort) > ai.EffortRank(strongest.Effort) {
+				strongest = fb
+			}
+		}
+		if strongest.Model != "" {
+			gen, e := configuredModel(strongest, flags.Provider != "")
+			if e != nil {
+				return nil, e
+			}
+			choices[key] = analysis.StageProvider{Settings: strongest, Generate: gen}
+		}
 	}
 	if prior, ok := models.PriorKnowledge(choices["analyze.knowledge"].Settings); ok {
 		choices["analyze.knowledge.reuse"] = analysis.StageProvider{Settings: prior}

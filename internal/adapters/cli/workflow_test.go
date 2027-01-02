@@ -115,6 +115,7 @@ func TestWorkflowCLI(t *testing.T) {
 		{"timeline", "--from", "0"}, {"timeline", "--to", "10000"}, {"timeline", "--from", "1800", "--to", "1750"},
 		{"knowledge", "temporal", "--override", "id=accept"}, {"knowledge", "reconcile", "--reason", "no target"},
 		{"process", "--batch-sections", "0"}, {"process", "--batch-bytes", "64001"}, {"process", "--adaptive-batching", "--prepare"},
+		{"process", "--smart-grouping", "--prepare"},
 		{"knowledge", "discover", "--override", "foo=accept"}, {"knowledge", "discover", "--reason", "no target"}, {"knowledge", "discover", "--override", "id=unknown", "--reason", "test"}, {"knowledge", "discover", "--prepare", "--provider", "codex"},
 		{"process", "--prepare", "--provider", "codex"}, {"process", "--submit", "answer.json"}, {"process", "--workers", "0"}, {"process", "--dry-run", "--prepare"}, {"plan", "--group-size", "0"}, {"plan", "--crosscheck", "unknown"}, {"status", "note"}, {"knowledge", "delta"}} {
 		if code := Run(append(args, "--workspace", "demo"), io.Discard, io.Discard); code == 0 {
@@ -161,7 +162,11 @@ func TestCLIUntilStructure(t *testing.T) {
 		t.Fatal(preview)
 	}
 	knowledge := runJSON[analysis.WorkPlan](t, "plan", "--workspace", "demo", "--until", "knowledge", "--json")
-	if len(knowledge.Steps) != 3 || knowledge.Steps[2].Action != "analyze.knowledge" {
+	providerPlan := runJSON[analysis.WorkPlan](t, "process", "--workspace", "demo", "--until", "knowledge", "--dry-run", "--json")
+	if len(providerPlan.Steps) != 4 || providerPlan.Steps[3].Action != "knowledge.verify" {
+		t.Fatal(providerPlan)
+	}
+	if !reflect.DeepEqual(knowledge, providerPlan) || knowledge.Steps[2].Action != "analyze.knowledge" {
 		t.Fatal(knowledge)
 	}
 	for _, value := range []string{"", "review", "structures"} {

@@ -157,6 +157,7 @@ func (r Review) recheck(ctx context.Context, runner batchRunner, settings Settin
 	if err != nil {
 		return Decision{}, err
 	}
+	req.task.work = workload{stage: "identity.merge", model: settings.Model, units: 1, expected: 1200}
 	req.task.Ticket = digest([]byte(req.task.Ticket + check.memoKey))
 	prior, err := r.legacyRecheck(settings, check)
 	if err != nil {
